@@ -38,3 +38,12 @@ Native Cocos UI branch update: see docs/NATIVE-BOARD-20261009.md for the current
 Mobile native board revision: see docs/MOBILE-NATIVE-BOARD-20261009.md. Official Cocos 3.8.8 Web build and three viewport touch/recovery cases passed.
 
 Isolated world/R5 integration: docs/WORLD-R5-INTEGRATION-20261009.md. Original UI/scene/GLB retained; three regional witness replays validated; current-session only, no score registration or rewards.
+
+---
+
+## ⚖️ 许可、不可商用与免责声明 · License, Non-Commercial Use & Disclaimer
+
+- **实验留档说明 · Experimental Snapshot**：本仓库为 Cocos Creator 3.8.8 研发与集成诊断快照，**并非正式发行版**。
+- **非商用许可 · Non-Commercial License**：本仓库中由作者（`Funning0423`）编写的集成脚本、配置与诊断文档采用 [Non-Commercial License](./LICENSE)，**仅限个人学习、技术研究与非商业用途**；未经作者书面授权，禁止用于任何商业运营、发行或打包售卖。
+- **第三方开源与资源声明 · Third-Party Notices**：本仓库包含的第三方开源组件、字体（如 Fredoka、LXGW WenKai 等 SIL OFL 字体）、Babel Helpers（MIT）及引擎相关资源均归各自权利人所有，并继续遵循其原协议（完整清单与许可文本保留在仓库内的 `THIRD_PARTY_NOTICES.md` 及 `licenses/` 目录中）。
+- **免责声明 · Disclaimer**：本仓库内容按 **“现状（AS IS）”** 提供，不附带任何明示或暗示担保；使用本仓库代码或构建产物产生的任何风险与后果由使用者自行承担。
