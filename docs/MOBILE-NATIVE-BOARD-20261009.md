@@ -10,6 +10,6 @@ Official Cocos Creator 3.8.8 Web build completed with SUCCESS (exit 36). Chromiu
 
 Safe insets use CSS env values with conservative margins. This is CSS viewport/touch emulation, not physical iPhone/Safari acceptance, real persistent-storage acceptance, mobile FPS or thermal validation. Tools remain disabled prototype controls. Existing gull geometry is visible; new flight animation is not claimed.
 
-Final evidence: evidence/mobile-ui-runtime.json, evidence/mobile-ui-boundary-check.json, evidence/creator-mobile-ui-final-build.log and four output/mobile-ui PNGs. Earlier WIP uploads 10Ca9vlbNWs6WB01n4qTbS38ygyOMczfu and 1apwAcMuJeR0kx_H6rKXU7xJa41_m5Oyc are superseded and must not be used as this candidate.
+Final evidence: evidence/mobile-ui-runtime.json, evidence/mobile-ui-boundary-check.json, evidence/creator-mobile-ui-final-build.log and four output/mobile-ui PNGs. Earlier WIP uploads are superseded and must not be used as this candidate.
 
 The smoothing repair package is queued separately for same-camera asset A/B in an isolated copy. It is not integrated into this UI revision.

@@ -4,7 +4,7 @@
 
 ## 已补足的 Issue
 
-真实读取器/schema 来源已补足，不再要求用户寻找材料。正规授权交接：Drive 1XVhx0hnsVN1jL7oPapVpnUtdBkipitP1，5044 字节，ZIP SHA256 223ccba3bbfc0e327251509cee6bd689c4169adebe9a9ae2ac2e6998f0ef2459。原 progression.js SHA256 a58d6cee97cb2e4e062170e82ff0771464bdb8fe36779dd52e0f417d12a9465a，支持 v1/v2/v3，来源 character/detector_recovery/sourcecheckpoint/fixed/shared/progression.js；包不含实际用户存档。
+读取器与 schema 的来源已核实。授权交接包为 5044 字节，ZIP SHA256 223ccba3bbfc0e327251509cee6bd689c4169adebe9a9ae2ac2e6998f0ef2459。原 progression.js SHA256 a58d6cee97cb2e4e062170e82ff0771464bdb8fe36779dd52e0f417d12a9465a，支持 v1/v2/v3，来源 character/detector_recovery/sourcecheckpoint/fixed/shared/progression.js；包不含实际用户存档。
 
 本机原已登记的 fixed02 和 motion-v21 两份 minigame/shared/progression.js SHA256 均为 3ac328dced21f4ecab1b342e82a231eb2b7b6564b6618f8ebdaadfa77cd64473，只支持 v1/v2，与正规 v3 交接存在版本差异。旧文件只读核对，未修改。
 

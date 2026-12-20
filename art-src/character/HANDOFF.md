@@ -24,7 +24,7 @@
 每个轮次目录的结构都一样：`scripts/`（脚本）、`data/`（params.json、QA json、导出用的 npz）、`tex/`（贴图）、`share/`（压缩对比图，每张 <200 KB）、`README.md`（该轮的改动、数字、穿模表）。
 
 ### 参考图说明（重要）
-- 草坡画画那张参考图是《起风了》的电影截图。`handoff/20261011-棋盘UI美术bot-to-local-cursor.md` §10 写明了**不能把电影截图提交、打包或放进对比图**，所以我**没有提交它**，也把 body-r2、body-r3 的 share/ 对比图在去掉“参考图”列之后重新拼了一遍再提交（文件名里的 `_ref` 和图上的标题没改，但图里已经没有这一列了）。箱子里原来带参考图列的版本还在 `/workspace/yiqifengle/previews/角色建模bot/body-r2/share/` 和 `.../body-r3/share/`。原图在箱子 `/home/box/agent-data/agents/8c7b417d-ced0-405f-97a8-6cb496b2ecc5/attachments/a144e1a3…ec904.jpg`。需要的话 `export FILM_REF=<路径>`，拼图脚本会自动把这一列加回来。这条规则和 PM 让我提交参考图的要求有冲突，**请 PM / 用户来定**。
+- 草坡画画那张参考图是《起风了》的电影截图。`handoff/20261011-棋盘UI美术bot-to-local-cursor.md` §10 写明了**不能把电影截图提交、打包或放进对比图**，所以我**没有提交它**，也把 body-r2、body-r3 的 share/ 对比图在去掉“参考图”列之后重新拼了一遍再提交（文件名里的 `_ref` 和图上的标题没改，但图里已经没有这一列了）。
 - 风掀围裙的参考图 debb2cfc 也没有提交（审查时只用文字描述过）。
 
 ## 1. 环境

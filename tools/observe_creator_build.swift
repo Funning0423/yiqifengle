@@ -2,8 +2,11 @@ import Cocoa
 import Foundation
 import Darwin
 // Build only this isolated Creator project. Observe foreground; never activate it.
-let base="/Users/shineanl/Documents/Codex/2026-10-09/task/cocos-r5-art-candidate-validation-20261010"
-let executable="/Users/shineanl/Documents/Codex/2026-10-09/task/cocos-migration-local-20261009/tooling/creator-3.8.8/CocosCreator.app/Contents/MacOS/CocosCreator"
+guard let base = ProcessInfo.processInfo.environment["COCOS_ISOLATED_ROOT"], base.hasPrefix("/"),
+      let executable = ProcessInfo.processInfo.environment["COCOS_CREATOR_BIN"], executable.hasPrefix("/") else {
+    fputs("Set COCOS_ISOLATED_ROOT and COCOS_CREATOR_BIN to absolute paths.\n", stderr)
+    exit(2)
+}
 let prefix=base+"/evidence/dot-candidate-validation-20261010/build/creator"
 FileManager.default.createFile(atPath:prefix+".log",contents:nil)
 let output=try FileHandle(forWritingTo:URL(fileURLWithPath:prefix+".log"))

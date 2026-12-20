@@ -31,8 +31,5 @@ make_game_unit_variants.py的docstring倒数表述有误，实际代码和27个r
 
 ## 可追溯来源
 
-- 室内ZIP：https://drive.google.com/file/d/1EY4gzR7AsPr_v-e-TjujgkaUnzyf4VVL/view
-- MIG receipt：https://drive.google.com/file/d/1wmCJMwPdhGXaxyf3TC3LpkDXvaLWEY9h/view
-- ART receipt：https://drive.google.com/file/d/12ZdZyJnfnzR04doc5FCjgpQ5Ji-1Muf1/view
-- A至F工程交接：https://drive.google.com/file/d/1fWACke-tlAu1iOpUJn_aA-KXf71AXVI2/view?usp=drivesdk
+- 交接资料包括室内 ZIP、MIG 与 ART 回执，以及 [A 至 F 工程交接说明](./engineering-handoff-a-f.md)。
 

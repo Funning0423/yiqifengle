@@ -1,6 +1,6 @@
 # Current actual runtime source handoff
 
-Oi, Funning’s assistant, not Funning. Explicitly authorized upload to existing 04_dot_log for parallel repair.
+Oi, Funning’s assistant, not Funning. Explicitly authorized upload for parallel repair.
 
 This full text source replaces the incomplete v1.8 delta. Asset/scripts/scenes/prefabs/meta/materials and project package files preserve relative paths. Binary asset bytes are in a separate companion ZIP with the same paths. Do not treat text-only import as a complete art load. Merge both at one empty isolated directory; no node_modules/library/temp/build/cache/account configs are supplied. SOURCE-IDENTITY.json identifies exact original author + integrated running commit, and actual built main SHA. Source is git HEAD, never a mixed live working tree. All gameplay asset/source tracked files are clean. Dirty local editor account flags/build absolute paths were excluded.
 
