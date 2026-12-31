@@ -2,11 +2,11 @@
  *  URL `?qfSkip=<target>` on the web/QA build, or a WeChat develop/trial build. Off by default: no param -> null;
  *  WeChat release (envVersion 'release', no location) -> null. No on-screen banner or button — it only swaps in an
  *  isolated, engine-replayed test profile (real saves untouched) and enters the target. */
-export type QaSkipTarget='island-finale'|'meadow-finale'|'skycity-finale'|'lakeside';
-export const QA_SKIP_TARGETS:readonly QaSkipTarget[]=['island-finale','meadow-finale','skycity-finale','lakeside'];
+export type QaSkipTarget='island-finale'|'meadow-morning'|'meadow-finale'|'skycity-finale'|'lakeside';
+export const QA_SKIP_TARGETS:readonly QaSkipTarget[]=['island-finale','meadow-morning','meadow-finale','skycity-finale','lakeside'];
 /** island/meadow/skycity: paused one move before that region's last mainline stage (04/08/12). lakeside: all 12 cleared, enter 风铃湖畔. */
 export const QA_SKIP_CHECKPOINT:Record<QaSkipTarget,{completed:number;finish:boolean}>={
- 'island-finale':{completed:4,finish:false},'meadow-finale':{completed:8,finish:false},'skycity-finale':{completed:12,finish:false},lakeside:{completed:12,finish:true},
+ 'island-finale':{completed:4,finish:false},'meadow-morning':{completed:4,finish:true},'meadow-finale':{completed:8,finish:false},'skycity-finale':{completed:12,finish:false},lakeside:{completed:12,finish:true},
 };
 /** P0 finR (Mac dc48cb42 sync-probe STEADY f1836: preTransitionEnabled → qaSkipAllowed → wx.getAccountInfoSync): the mini-program
  *  envVersion and the launch/enter query are fixed for the process, so each is read from the host ONCE per wx object (first call =

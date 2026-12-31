@@ -1,5 +1,14 @@
+import {bookSnapshot,previewStore,nextChapter,pictureBook} from './PocketRoute';
+import {openingFor} from './MainlineOpenings';
+import {paceSkyLanding,paceWalk,journeyDelta} from '../region/JourneyPace';
+import {isI4GardenSelection} from '../region/I4GardenProjection';
+import {createI4GardenBackground} from '../region/I4GardenBackground';
+import {createIntroBeach,createTideCoveBackground} from '../region/TideCoveBackground';
+import {nativeTide} from '../region/TideCoveProjection';
 import { createSkycityBoardBackground } from '../region/SkycityBoardLive';
 import {setMeadowBoardStage} from '../region/MeadowStageLens';
+import {beginLakeCrossing} from '../region/LakeCrossing';
+import {registeredNext} from './EndingFlow';
 import {registerSkyLakeContinuous} from '../region/SkyLakeRegister';
 import {LAKESIDE_L12_HOLD_MS,armSkycityWarmOnSailRide,warmMeadowLegStaged,warmSkycityLegStaged} from '../region/TransitionPreload';
 import {SKY_WARM_GAP_FAST_MS,continuousTransitions,preloadTargetForStage,recordFallback,withLegacyTransition} from '../region/TransitionChain';
@@ -23,8 +32,9 @@ import { createIslandBoardBackground } from './IslandBoardBackground';
 import type { Selection } from './ManagedBoardSession';
 import RegionalAPI from '../regional-r05/runtime/index.js';
 import CampaignHost from '../regional-r05/runtime/campaign-host.js';
-import { createPersistentR5Port } from './PersistentR5Port';
-import { createPersistentMainlinePort } from './PersistentMainlinePort';
+import { createPersistentR5Port, R5_TEST_NAMESPACE } from './PersistentR5Port';
+import { createPersistentMainlinePort, MAINLINE_NAMESPACE } from './PersistentMainlinePort';
+import { footprints, prepareVisit, visitFor, type Visit } from './JourneyVisit';
 import R4 from '../r4-cloud-compat/runtime/challenge-controller.js';
 import R4Port from '../r4-cloud-compat/adapter/cocos-port.js';
 import {lakesideLandingToBoard,lakesideViewport,type LakesideLandingDeps} from '../region/LakesideLandingHook';
@@ -102,9 +112,11 @@ export class WorldNativeComposition extends Component {
     const fixture:any=this.smokeFixture.json;
     this.selection={provider:'r4',stageId:fixture.stageId,seed:fixture.seed};
     const composition=this;
-    const levels=createNativeWorldLevelAdapter({uiParent:this.uiParent,fixture,background:context=>requiresMeadowScene(context.selection)?meadowBoardWithGuest(context):requiresLakesideScene(context.selection)?createLakesideBoardBackground(context):requiresSkycityScene(context.selection)?skycityBoardWithGuest(context):createIslandBoardBackground(context),get mainlinePort(){return composition.mainline;},get r4Persistence(){return composition.r4;},get r5Persistence(){return composition.persistence;},onSession:session=>{this.activeSession=session;},
+    const islandBackground=createIntroBeach(()=>world.tideExteriorModel(),()=>this.worldCamera,createIslandBoardBackground);
+    const levels=createNativeWorldLevelAdapter({uiParent:this.uiParent,fixture,wardrobe:{journey:()=>this.mainline.journeySnapshot(),wear:(next,active)=>this.wearCharm(next,active)},background:context=>isI4GardenSelection(context.selection)?createI4GardenBackground(()=>world.tideExteriorModel(),()=>this.worldCamera)(context):context.selection.provider==='r5'&&nativeTide(context.selection.stageId)?createTideCoveBackground(()=>world.tideExteriorModel(),()=>this.worldCamera)(context):requiresMeadowScene(context.selection)?meadowBoardWithGuest(context):requiresLakesideScene(context.selection)?createLakesideBoardBackground(context):requiresSkycityScene(context.selection)?skycityBoardWithGuest(context):islandBackground(context),get mainlinePort(){return composition.mainline;},get r4Persistence(){return composition.r4;},get r5Persistence(){return composition.persistence;},onSession:session=>{this.activeSession=session;},
       select:id=>{if(!this.selection||id!==this.selection.stageId)throw Error('Select provider/stage explicitly first');return {...this.selection};},
-      navigation:{exit:()=>world.commands().exitLevel(),resume:()=>world.commands().snapshot().needsResume?world.commands().resume():undefined},
+      visitFor:selection=>visitFor(this.visit,selection),
+      navigation:{exit:()=>this.leaveBoard(),resume:()=>world.commands().snapshot().needsResume?world.commands().resume():undefined},
     });
     try {const result=await world.initialize(levels,undefined,'motion');if(!result.ok)throw Error(result.reason);}
     catch(error){this.releaseOwned();throw error;}
@@ -119,12 +131,74 @@ export class WorldNativeComposition extends Component {
   }
   /** b17r14: island free-explore taps arrive via IslandLighthouseTouch (it claims the touch), not the global input. */
   exploreFeed():ExploreInput|null{const c=this.node?.getComponent(ExploreInput);return c&&c.isValid?c:null;}
+  /** A registered replay or saved receipt is not permission to open a physical world board.
+   * Keep registered-only regions usable by the isolated provider, never by the live scene host. */
+  private r5SceneAdmission(selection:Selection):Result {
+    const stage=(RegionalAPI as any).getStage(selection.stageId);
+    if(!stage||!stage.seedBank.includes(selection.seed))return {ok:false,reason:'unverified-r5-stage-or-seed'};
+    return (RegionalAPI as any).catalog.some((s:any)=>s.id===stage.id)?{ok:true}:{ok:false,reason:'r5-scene-not-admitted'};
+  }
+  /** No user-facing shortcut through a QA profile, active checkpoint or an
+   * override of the normal persistence classes. Both sides are read-only. */
+  private visit:Visit|null=null;
+  private visitDone:((played:boolean)=>void)|null=null;
+  private previousVisitSelection:Selection|null=null;
+  private visitCopy(){
+    if(MINIGAME||this.testProfile||this.normalPorts||qaSkipTarget()||
+       this.mainline.namespace!==MAINLINE_NAMESPACE||this.persistence.namespace!==R5_TEST_NAMESPACE)
+      throw Error('Practice unavailable');
+    const main=sys.localStorage.getItem(MAINLINE_NAMESPACE+'forest-v33-journey');
+    let lake:string|null=null;
+    try{lake=sys.localStorage.getItem(R5_TEST_NAMESPACE+'forest-regional-r05-progress');}catch{}
+    return {main,lake};
+  }
+  visited(){
+    if(this.visit||!this.world||this.activeSession||this.pendingJourneySelection)return [];
+    try{return footprints(this.visitCopy());}catch{return [];}
+  }
+  practicing(){return !!this.visit;}
+  private finishVisit(owner:Visit,played:boolean){
+    if(owner!==this.visit)return;
+    const notify=this.visitDone;
+    this.visit=null;this.visitDone=null;
+    this.selection=this.previousVisitSelection;this.previousVisitSelection=null;
+    this.pendingJourneySelection=null;
+    owner.dispose();notify?.(played);
+  }
+  private leaveBoard(){
+    const owner=this.visit;
+    const r=this.world!.commands().exitLevel();
+    if(owner&&(r.ok||this.world?.commands().snapshot().state!=='level'))this.finishVisit(owner,true);
+    return r;
+  }
+  async visitStage(n:number,done:(played:boolean)=>void):Promise<Result>{
+    const cmd=this.world?.commands(),s=cmd?.snapshot();
+    if(!cmd||!s||s.hidden||s.needsResume||!['island','home'].includes(s.state)||
+       this.visit||this.activeSession||this.pendingJourneySelection)return {ok:false,reason:'visit-busy'};
+    let owner:Visit;
+    try{owner=prepareVisit(this.visitCopy(),n);}
+    catch{return {ok:false,reason:'visit-unavailable'};}
+    this.previousVisitSelection=this.selection;
+    this.visit=owner;this.visitDone=done;this.selection=owner.selection;
+    try{
+      if(s.state==='home'){
+        const outside=await cmd.leaveHome();
+        if(!outside.ok)return outside;
+      }
+      if(this.visit!==owner||cmd.snapshot().state!=='island')return {ok:false,reason:'cancelled'};
+      return await this.enterSelectedLevel();
+    }finally{
+      // If hide interrupted a leg, never queue a delayed level start against
+      // the old selection. The existing world is still free to resume its walk.
+      if(this.visit===owner&&cmd.snapshot().state!=='level')this.finishVisit(owner,false);
+    }
+  }
   selectProvider(selection:Selection):Result {
+    if(this.visit)return {ok:false,reason:'visit-busy'};
     if(!this.world)return {ok:false,reason:'world-not-ready'};
     if(!['home','island','meadow','skycity','lakeside'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'exit-current-level-first'};
     if(selection.provider==='r5'){
-      const stage=(RegionalAPI as any).getStage(selection.stageId);
-      if(!stage||!stage.seedBank.includes(selection.seed))return {ok:false,reason:'unverified-r5-stage-or-seed'};
+      const admission=this.r5SceneAdmission(selection);if(!admission.ok)return admission;
       const permission=(CampaignHost as any).inspectSelection(this.persistence,selection);if(!permission.ok)return permission;
     }else if(selection.provider==='mainline'){
       const stage=this.mainline.createController().snapshot().stages.find((x:any)=>x.id===selection.stageId);if(!stage?.unlocked)return {ok:false,reason:'stage-locked'};
@@ -136,22 +210,28 @@ export class WorldNativeComposition extends Component {
   }
   async enterSelectedLevel(){
     if(!this.world||!this.selection)throw Error('World not ready');const selection={...this.selection};
-    if(selection.provider==='r5'){const permission=(CampaignHost as any).inspectSelection(this.persistence,selection);if(!permission.ok)return permission;}
+    const practice=visitFor(this.visit,selection);
+    if(selection.provider==='r5'){const admission=this.r5SceneAdmission(selection);if(!admission.ok)return admission;const permission=(CampaignHost as any).inspectSelection(practice?practice.lake:this.persistence,selection);if(!permission.ok)return permission;}
     const region=this.selectionRegion(selection);
     if(region==='meadow')(this as any).warmSkyIfMeadow?.('meadow-level')/* full9c-b: warm during the meadow level */;
     this.pendingJourneySelection=selection;const arrived=await this.ensureRegion(region);if(!arrived.ok){/* r4.2 item 3: a soft stop (player cancel/background pause/double tap) logs nothing; a real failure logs ONE error, lakesideFallback's (it carries the reason) */if(region==='lakeside'&&!LAKESIDE_SOFT_REASONS.includes(String(arrived.reason)))return this.lakesideFallback('journey',arrived.reason);return arrived;}
     // ===== LAKESIDE LANDING → BOARD HOOK (运镜bot owns the transition; swap lakesideLandingToBoard for their hook) =====
     // 运镜bot: lakeside assets still not ready after the hook's 3 s wait → the existing lakeside fallback (toast + island), never an empty board.
     // 运镜bot cand7 D: skycity (L9 after the balloon, L10 from the same lens) hands the live lens to the board lens first (no cut).
-    if(region==='skycity'){const deps=this.regionLandingDeps(region);if(deps&&requiresSkycityScene(selection))await regionBoardHandoff({region,stageId:selection.stageId,deps});}
+    if(region==='skycity'){const deps=this.regionLandingDeps(region);if(deps&&requiresSkycityScene(selection)){
+      const release=paceSkyLanding();
+      try{await regionBoardHandoff({region,stageId:selection.stageId,deps});}
+      finally{release();}
+    }}
     let held=false;
     if(region==='lakeside')(globalThis as any).__qfArrivalMark?.('arrived',{state:this.world?.commands().snapshot().state});
     if(region==='lakeside'){const landed=await lakesideLandingToBoard({stageId:selection.stageId,journey:this.world?.commands().snapshot().journey??null,deps:this.lakesideLandingDeps()});if(landed?.ok===false)return this.lakesideFallback('board',landed.reason);held=true;this.world?.holdEnterLevel?.(true);}
     // 运镜bot (region hooks): 04→05 / 08→09 end on the meadow / skycity board camera (RegionBoardLanding); hold the push-in only
     // when the hook put the world camera ON that pose and that board background will render. Otherwise today's path, unchanged.
-    if(region==='meadow')setMeadowBoardStage(selection.stageId)/* b20 meadow-board-lens: this board frames its own node */;
-    else if(region==='meadow'||region==='skycity'){const deps=this.regionLandingDeps(region);if(deps&&(region==='meadow'?requiresMeadowScene(selection):requiresSkycityScene(selection))){const landed=await regionLandingToBoard({region,stageId:selection.stageId,deps});if(landed.ok){held=true;this.world?.holdEnterLevel?.(true);}}}
+    if(region==='meadow')setMeadowBoardStage(selection.stageId);
+    if(region==='meadow'||region==='skycity'){const deps=this.regionLandingDeps(region);if(deps&&(region==='meadow'?requiresMeadowScene(selection):requiresSkycityScene(selection))){const landed=await regionLandingToBoard({region,stageId:selection.stageId,deps});if(landed.ok){held=true;this.world?.holdEnterLevel?.(true);}}}
     // 运镜bot: the hold is one-shot and only for this enterLevel (the board camera = the landing end, no push-in, no cut back).
+    if(practice!==this.visit||visitFor(this.visit,selection)!==practice){if(held)this.world?.holdEnterLevel?.(false);return {ok:false,reason:'cancelled'};}
     if(region==='lakeside')(globalThis as any).__qfArrivalMark?.('enter-level');let result:Result;try{result=await this.world.commands().enterLevel(selection.stageId);}finally{if(held)this.world?.holdEnterLevel?.(false);}if(region==='lakeside')(globalThis as any).__qfArrivalMark?.('level-'+(result.ok?'interactive':'failed'),{reason:(result as any).reason});if(result.ok){this.pendingJourneySelection=null;this.markExplore(false);}
     // transitions-continuous: the last level of a region warms the next region + its vehicle (04 meadow+sail, 08 skycity+balloon, 12 lakeside+balloon)
     {let target:string|null=null;try{target=result.ok?preloadTargetForStage(selection.stageId):null;}catch{target=null;}if(target){const preload=(this.world.commands() as {preloadHiddenRegion?:(id:string)=>unknown}).preloadHiddenRegion;if(typeof preload==='function')void preload(target);}}
@@ -175,11 +255,11 @@ export class WorldNativeComposition extends Component {
     return {
       readCamera:()=>{const n=camera.node;if(!n.isValid)return null;const p=n.worldPosition,f=n.forward;return {position:[p.x,p.y,p.z],target:[p.x+f.x*10,p.y+f.y*10,p.z+f.z*10],fovVerticalDeg:camera.fov};},
       setCamera:pose=>camera.node.isValid&&applyCameraPose(camera,fromLookAt(pose,pose.fovVerticalDeg??camera.fov),'lakeside.landing-board'),
-      nextFrame:()=>new Promise<number>(resolve=>this.scheduleOnce(()=>resolve(director.getDeltaTime()),0)),
+      nextFrame:()=>new Promise<number>(resolve=>director.once(Director.EVENT_AFTER_DRAW,()=>resolve(director.getDeltaTime()))),
       viewport:()=>lakesideViewport(view.getFrameSize()),
       safe:(w,h)=>boardSafeInsets(w,h),
       preload:()=>prewarmLakesideAssets().then(r=>{void preloadLakesideBoard()/* r4-prep A: board preloaded during the landing (not awaited) */;return r;}),
-      log:entry=>{try{if((globalThis as any).__worldFlowLog||DEBUG)console.info('[QF_LAKESIDE] '+JSON.stringify(entry));}catch{}},
+      log:entry=>{try{if((globalThis as any).__worldFlowLog||(globalThis as any).__windHost?.debug||DEBUG)console.info('[QF_LAKESIDE] '+JSON.stringify(entry));}catch{}},
     };
   }
   /** 运镜bot: world camera read/write, frame clock, the board UI's viewport and the board pose on the journey copy. Never throws. */
@@ -188,7 +268,12 @@ export class WorldNativeComposition extends Component {
     return {
       readCamera:()=>{const n=camera.node;if(!n.isValid)return null;const p=n.worldPosition,f=n.forward;return {position:[p.x,p.y,p.z],target:[p.x+f.x*10,p.y+f.y*10,p.z+f.z*10],fovVerticalDeg:camera.fov};},
       setCamera:pose=>camera.node.isValid&&applyCameraPose(camera,fromLookAt(pose,pose.fovVerticalDeg??camera.fov),region+'.landing-board'),
-      nextFrame:()=>new Promise<number>(resolve=>this.scheduleOnce(()=>resolve(director.getDeltaTime()),0)),
+      // scheduleOnce(0) re-armed inside the loop skipped every other
+      // frame. Advance by the actual draw interval instead.
+      nextFrame:()=>new Promise<number>(resolve=>director.once(Director.EVENT_AFTER_DRAW,()=>{
+        const dt=director.getDeltaTime();
+        resolve(region==='skycity'?journeyDelta(dt):dt);
+      })),
       viewport:()=>lakesideViewport(view.getFrameSize()),
       boardPose:v=>{const src=regionBoardSource(region);return src?regionBoardPose(src,v.width/v.height,v):null;},
       log:entry=>{try{if((globalThis as any).__worldFlowLog||DEBUG)console.info('[QF_REGION] '+JSON.stringify(entry));}catch{}},
@@ -215,19 +300,20 @@ export class WorldNativeComposition extends Component {
     if(current==='meadow'&&order.indexOf(target)>=order.indexOf('skycity'))(this as any).warmSkyIfMeadow?.('ensure')/* full9c-b: last resort; no-op when already warm */;
     if(current==='island'&&order.indexOf(target)>=order.indexOf('skycity')&&typeof armSkycityWarmOnSailRide==='function')armSkycityWarmOnSailRide();/* typeof: method-replay tests eval this body *//* full9c: warm the balloon leg during the sail */
     while(current!==target){const next=order[order.indexOf(current)+1];const result=await commands.travelRegion(next);if(!result.ok)return result;current=next;
-      if(next==='skycity')await this.resumeSkyAtS6()/* full7b: L12 done → she goes on to S6 */;}
+      if(next==='skycity'&&(!this.visit||target==='lakeside'))await this.resumeSkyAtS6()/* full7b: L12 done → she goes on to S6 */;}
     return {ok:true};
   }
   async resumeJourney():Promise<Result>{
     const commands=this.world!.commands(),resumed=commands.resume();if(!resumed.ok)return resumed;
     if(commands.snapshot().state==='level'||!this.pendingJourneySelection)return resumed;
-    this.selection={...this.pendingJourneySelection};return this.enterSelectedLevel();
+    const pending=this.pendingJourneySelection;if(pending.provider==='r5'){const admission=this.r5SceneAdmission(pending);if(!admission.ok)return admission;}
+    this.selection={...pending};return this.enterSelectedLevel();
   }
   /** One read-only target resolver shared by the journal gate and actual entry. */
-  private regionSelection(region:string):any{
+  private regionSelection(region:string,store=this.persistence):any{
     const first=(RegionalAPI as any).catalog.find((s:any)=>s.region===region&&s.ordinal===1);if(!first)return {ok:false,reason:'unknown-region'};
     let stage=first,seed=first.seedBank[0];
-    try{const raw=this.persistence.platform.load('forest-regional-r05-active'),r=raw?JSON.parse(raw as string):null;if(r&&!r.discarded){const run=(RegionalAPI as any).restore(r.checkpoint);if(run.stage.region===region){stage=run.stage;seed=run.seed;if(run.engine.status==='won'){const next=(RegionalAPI as any).catalog.find((x:any)=>x.region===region&&x.ordinal===run.stage.ordinal+1);if(next&&(CampaignHost as any).inspectSelection(this.persistence,{stageId:next.id,seed:next.seedBank[0]}).ok){stage=next;seed=next.seedBank[0];}}}}}catch{return {ok:false,reason:'preserved-active-error'};}
+    try{const raw=store.platform.load('forest-regional-r05-active'),r=raw?JSON.parse(raw as string):null;if(r&&!r.discarded){const run=(RegionalAPI as any).restore(r.checkpoint);if(run.stage.region===region){stage=run.stage;seed=run.seed;if(run.engine.status==='won'){const next=(RegionalAPI as any).catalog.find((x:any)=>x.region===region&&x.ordinal===run.stage.ordinal+1);if(next&&(CampaignHost as any).inspectSelection(store,{stageId:next.id,seed:next.seedBank[0]}).ok){stage=next;seed=next.seedBank[0];}}}}}catch{return {ok:false,reason:'preserved-active-error'};}
     return {ok:true,selection:{provider:'r5',stageId:stage.id,seed}};
   }
   async enterRegion(region:string){
@@ -237,16 +323,42 @@ export class WorldNativeComposition extends Component {
   private createR4Port(){const namespace=this.mainline.namespace+'r4:';const platform=R4Port.createSynchronousStorage({getItem:(k:string)=>sys.localStorage.getItem(namespace+k),setItem:(k:string,v:string)=>sys.localStorage.setItem(namespace+k,v)});return {platform,journey:this.mainline.journey,inspect:()=>['forest-challenges-c01','forest-challenges-c01-active'].map(k=>[k,platform.load(k)])};}
   /** Island browsing never constructs the recovering mainline controller. */
   islandOverview(){return {journey:this.mainline.journeySnapshot()};}
+  // The controller performs the durable write. Re-read the same journey before
+  // touching the costume: a rejected inventory id can still return {ok:true}.
+  onCharmChanged?:(next:string|null)=>void;
+  refreshCostume(){this.onCharmChanged?.(this.mainline.journeySnapshot()?.equippedCharm??null);}
+  wearCharm(next:string|null, active?:(id:string|null)=>any):boolean{
+    if(this.visit)return false;
+    try{
+      const before=this.mainline.journeySnapshot();
+      if(!before||before.readOnly||next!==null&&!before.inventory?.charms?.includes(next))return false;
+      if((before.equippedCharm??null)!==next){
+        const result=active?active(next):this.mainline.createController().equipCharm(next);
+        if(result?.ok!==true||result.result===false)return false;
+      }
+      const saved=this.mainline.journeySnapshot();
+      if(!saved||saved.readOnly||(saved.equippedCharm??null)!==next)return false;
+      this.onCharmChanged?.(next);return true;
+    }catch(e){console.warn('[journey] accessory',String(e));return false;}
+  }
   islandGates(){
+    // One private preview per visit. Some legacy providers finish a pending
+    // award or repair an old journal even when asked for a snapshot.
+    const preview=bookSnapshot(this.mainline.platform);
+    const store={...this.persistence,platform:previewStore(this.persistence.platform)};
     const readOnly={load:(key:string)=>this.r4.platform.load(key),save:()=>false};
     const r4=new (R4 as any)({platform:readOnly,journey:this.mainline.journey}).snapshot().stages;
-    const r5=(RegionalAPI as any).catalog.filter((x:any)=>x.ordinal===1).map((x:any)=>{const target=this.regionSelection(x.region);return target.ok?{id:target.selection.stageId,region:x.region,seed:target.selection.seed,...(CampaignHost as any).inspectSelection(this.persistence,target.selection)}:{id:x.id,region:x.region,ok:false,reason:target.reason};});
+    const r5=(RegionalAPI as any).catalog.filter((x:any)=>x.ordinal===1).map((x:any)=>{const target=this.regionSelection(x.region,store);return target.ok?{id:target.selection.stageId,region:x.region,seed:target.selection.seed,...(CampaignHost as any).inspectSelection(store,target.selection)}:{id:x.id,region:x.region,ok:false,reason:target.reason};});
     // Journal display only (x/4 per region): the provider still owns every gate and write.
     const challenges:Record<string,number>={tide:0,meadow:0,sky:0,lake:0,coast:0,snow:0};
-    try{const raw=this.persistence.platform.load('forest-regional-r05-progress'),d=raw?(typeof raw==='string'?JSON.parse(raw):raw):null;for(const id of Object.keys(d?.records||{})){const m=/^r05-(tide|meadow|sky)-/.exec(id)||/^r0[45]-(lake)-/.exec(id)||/^r06-(coast|snow)-/.exec(id);if(m)challenges[m[1]]++;}noteClaimedRegions(d?.claimedRegions);}catch{}
-    // new-regions: stage refs for hasData (journey bar denominator); allStages once coast/snow data registers, else the shipped catalog.
-    const list=(RegionalAPI as any).allStages||(RegionalAPI as any).catalog||[],stages=list.map((x:any)=>({id:x.id,region:x.region}));
-    return {r4,r5,challenges,stages};
+    let ledger:any=null;
+    try{const raw=store.platform.load('forest-regional-r05-progress'),d=raw?(typeof raw==='string'?JSON.parse(raw):raw):null;ledger=d?.records;for(const id of Object.keys(d?.records||{})){const m=/^r05-(tide|meadow|sky)-/.exec(id)||/^r0[45]-(lake)-/.exec(id)||/^r06-(coast|snow)-/.exec(id);if(m)challenges[m[1]]++;}noteClaimedRegions(d?.claimedRegions);}catch{}
+    // Player-facing stage refs must match the currently admitted regionSelection catalog.
+    // allStages is the isolated logic registry, NOT proof that a new physical scene is ready.
+    const list=(RegionalAPI as any).catalog||[],stages=list.map((x:any)=>({id:x.id,region:x.region}));
+    const r4Stage=(this.smokeFixture?.json as any)?.stageId;
+    const book=pictureBook(preview,r5,ledger,challenges,!!r4?.some((x:any)=>x.id===r4Stage&&x.unlocked));
+    return {r4,r5,challenges,stages,book};
   }
 
   mainlineStatus(){return this.mainline.createController().snapshot();}
@@ -276,7 +388,10 @@ export class WorldNativeComposition extends Component {
   async continueFromSkyFinale(){const stage=this.stage() as any;let camera=null;try{camera=stage?.finaleEndCamera?.()??null;stage?.disarmFinale?.();stage?.markFinaleDeparture?.();}catch{/* optional */}
     const t0=Date.now();let reason='no-continuous-handler';
     /* cand8b: a throw here must not become an unhandled rejection. Logged as an error (acceptance FAIL), counted, bounded fallback. */
-    try{this.leaveFinaleBoard();}catch(error){reason='leave-board-threw:'+String(error);const n=recordFallback('lakeside',(Date.now()-t0)/1000,'sky-finale:'+reason);
+    try{
+     if(!this.leaveFinaleBoard())return {ok:false,reason:'could-not-exit-board'};
+     stage?.handOffSky?.();
+    }catch(error){reason='leave-board-threw:'+String(error);const n=recordFallback('lakeside',(Date.now()-t0)/1000,'sky-finale:'+reason);
       console.error('[QF_TRANSITION_FALLBACK] !!! sky finale leaveFinaleBoard threw → WindWipe fallback (#'+n+', reason '+reason+'). Acceptance requires 0 — report this.');
       return withLegacyTransition(()=>this.enterMainline())/* leave-board fallback */;}
     for(const h of [...this.skyContinueHandlers]){let r:any;try{r=h(camera);}catch(error){reason='handler-threw:'+String(error);console.warn('[QF_TRANSITION] sky-finale-continue '+reason);continue;}
@@ -297,22 +412,48 @@ export class WorldNativeComposition extends Component {
       const actor=this.boundCharacter as any,node=actor?.node;if(!node?.isValid)return null;const g=node.worldPosition;
       const pre=skyLakePreWalk([g.x,g.y,g.z],TRANSITION_STAGING.skyMooring5a as any);if(!pre)return null;
       const camera=this.worldCamera;let st=0,smooth:any=null,rs:SkyResumeState|null=null;let P=pre.path,durS=pre.durationS;let plan:any=null;try{const M5=TRANSITION_STAGING.skyMooring5a as any;const t0=Date.now(),R=skyResumePlanFor(P as any,M5);if(!R)throw Error('no baked plan');plan=R.plan;if(!R.baked){const L0=pre.lengthM;P=R.walk as any;let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1],P[i][2]-P[i-1][2]);durS=Math.max(.5,pre.durationS*L/(L0||1));}/* full9b A: walk to the nearest start, then its baked path (no teleport) */try{const info=JSON.stringify({baked:R.baked,key:R.key,from:R.from,dM:+R.dM.toFixed(3),inRadius:R.inRadius,ms:Date.now()-t0,samples:plan.back.length});if(R.baked)console.info('[QF_SKY_RESUME] lens-plan '+info);else console.warn('[QF_SKY_RESUME] fallback-live (no exact baked plan; reusing the nearest start\'s baked plan) '+info);}catch{}}catch(e){console.warn('[QF_SKY_RESUME] lens-plan failed, full8 lens: '+String(e));plan=null;}const c0=camera?{position:[camera.node.worldPosition.x,camera.node.worldPosition.y,camera.node.worldPosition.z],target:(()=>{const q=camera.node.forward;const p=camera.node.worldPosition;return [p.x+q.x*8,p.y+q.y*8,p.z+q.z*8];})(),fovVerticalDeg:camera.fov}:null;
-      const draw=()=>{if(!camera||!camera.node?.isValid||!node.isValid)return;const dt=Math.min(.1,Math.max(0,director.getDeltaTime()));st+=dt;const w=node.worldPosition,her:[number,number,number]=[w.x,w.y,w.z];
+      const draw=()=>{if(!camera||!camera.node?.isValid||!node.isValid)return;const dt=journeyDelta(Math.min(.1,Math.max(0,director.getDeltaTime())));st+=dt;const w=node.worldPosition,her:[number,number,number]=[w.x,w.y,w.z];
         let k=0,b=Infinity;for(let i=0;i+1<P.length;i++){const a=P[i],c=P[i+1],vx=c[0]-a[0],vz=c[2]-a[2],l2=vx*vx+vz*vz||1,u=Math.max(0,Math.min(1,((her[0]-a[0])*vx+(her[2]-a[2])*vz)/l2)),dx=a[0]+vx*u-her[0],dz=a[2]+vz*u-her[2],d=dx*dx+dz*dz;if(d<b){b=d;k=i;}}
         void k;let pose:any;if(plan){const L=skyResumeLens(plan,her,st,c0 as any,dt,rs);rs=L.state;pose=L.pose;}else{const L=skyPreFollowLens({her,path:P,dt,t:st,live:c0 as any,prev:smooth});smooth=L.state;pose=L.pose;}/* 运镜bot full9: planned lens, 1.1 m clear of the real skycity mesh (baked offline) + clear sightline; fallback = full8 lens */applyCameraPose(camera,fromLookAt(pose,pose.fovVerticalDeg??camera.fov),'skycity.resume-s6');};
       director.on(Director.EVENT_BEFORE_DRAW,draw);
       try{console.info('[QF_SKY_RESUME] '+JSON.stringify({to:'S6',keys:pre.keys,lengthM:+pre.lengthM.toFixed(2),durationS:+pre.durationS.toFixed(2)}));}catch{}
-      try{await runSkyResumeToS6(actor,P,durS);}finally{director.off(Director.EVENT_BEFORE_DRAW,draw);}
+      // A returning player can spend a full minute on the S0 → S6
+      // bridge. Keep the actor and the handheld lens on one motion clock.
+      // Only a successful arrival may hand speed to the lake balloon.
+      const finish=paceWalk(this,'lakeside');let arrived=false;
+      try{arrived=await runSkyResumeToS6(actor,P,durS);}
+      finally{finish(arrived);director.off(Director.EVENT_BEFORE_DRAW,draw);}
       return {fromM:pre.lengthM,keys:pre.keys};
     }catch(error){try{console.warn('[QF_SKY_RESUME] skipped '+String(error));}catch{}return null;}
   }
   private stillInSkycity(){try{const s=this.world?.commands().snapshot();return !!s&&(s.state==='skycity'||s.state==='level'&&s.journey?.region==='skycity');}catch{return false;}}
   /** 继续旅程: from the held sky finale go through the continuation hook; elsewhere the plain mainline entry. */
-  continueJourney(){return this.skyFinaleActive()?this.continueFromSkyFinale():this.enterMainline();}
-  async enterMainline(){const s=this.mainlineStatus();if(s.active?.status!=='playing'&&(RegionCampaign as any).canEnterRegion(s.journey,'lakeside').ok)return this.enterRegion('lake');const id=s.active?.status==='playing'?s.active.stageId:s.nextStageId||s.stages.find((x:any)=>x.unlocked&&!x.record?.bestStars)?.id||'mainline-12';return this.enterMainlineStage(id);}
-  async enterMainlineStage(stageId:string,seed=1){const selected=this.selectProvider({provider:'mainline',stageId,seed});return selected.ok?this.enterSelectedLevel():selected;}
+  continueJourney(){if(this.visit)return Promise.resolve({ok:false,reason:'visit-only'});return this.skyFinaleActive()?this.continueFromSkyFinale():this.enterMainline();}
+  async enterMainline(){
+    if(this.visit)return {ok:false,reason:'visit-only'};
+    const target=nextChapter(this.mainlineStatus());
+    if(!target)return {ok:false,reason:'preserved-active-error'};
+    return target==='lake'?this.enterRegion('lake'):this.enterMainlineStage(target);
+  }
+  async enterMainlineStage(stageId:string,seed=openingFor(stageId)){const selected=this.selectProvider({provider:'mainline',stageId,seed});return selected.ok?this.enterSelectedLevel():selected;}
   async advanceMainline(){
-    const s=this.activeSession?.snapshot();if(s?.provider!=='mainline-v33'||!s.result?.completionRecorded||!s.nextStageId||s.state!=='result.saved')return {ok:false,reason:'next-requires-registered-win'};
+    if(this.visit)return {ok:false,reason:'visit-only'};
+    const s=this.activeSession?.snapshot();
+    // L12 has no *mainline* successor. Board rewards are independent from
+    // travel. Only the forward control advances to the balloon and lake.
+    if(s?.provider==='mainline-v33'&&s?.active?.stageId==='mainline-12'&&s.result?.completionRecorded&&s.state==='result.saved'){
+      const allowed=(RegionCampaign as any).canEnterRegion(s.journey,'lakeside');
+      if(!allowed?.ok)return {ok:false,reason:'stage-locked'};
+      const actor=this.boundCharacter,st=this.stage();
+      if(st&&actor&&this.worldCamera){
+        await (actor as any).__qfWalkTail?.done;
+        st.bindCharacter(actor);await st.playFinale(actor);
+        return this.continueFromSkyFinale();
+      }
+      const ex=this.world!.commands().exitLevel();
+      return ex.ok?this.enterRegion('lake'):ex;
+    }
+    if(s?.provider!=='mainline-v33'||!s.result?.completionRecorded||!s.nextStageId||s.state!=='result.saved')return {ok:false,reason:'next-requires-registered-win'};
     const route=(RegionCampaign as any).transition(s.journey,s.active.stageId,s.nextStageId);if(!route.ok)return route;
     if(route.requiresTravel){const prepared=await this.world!.commands().prepareRegion(route.toRegion);if(!prepared.ok)return prepared;}
     await this.presentNodeWalk(s,!!route.requiresTravel&&typeof continuousTransitions==='function'&&continuousTransitions())/* sail-blue: departure walk hands its live lens to the ride */;
@@ -321,16 +462,33 @@ export class WorldNativeComposition extends Component {
   }
   /** sail-blue: hand the departure walk's live lens + her stand to the prepared ride before exitLevel restores. */
   private adoptLiveForJourney(){try{const c=this.world!.commands() as any;const n=(this.boundCharacter as any)?.node;const p=n?.worldPosition;const e=n?.eulerAngles;c.adoptJourneyLive?.(p?[p.x,p.y,p.z]:null,e?e.y*Math.PI/180:undefined);}catch{/* optional */}}
-  mainlineReward(command:'openChest'|'claimRegion',index:number){if(this.activeSession?.snapshot().provider!=='mainline-v33')return {ok:false,reason:'not-mainline'};const snapshot=this.activeSession.snapshot();if(command==='openChest'){const chest=snapshot.journey.chests?.find((x:any)=>x.level===index);if(snapshot.readOnly||snapshot.state!=='result.saved'||!snapshot.result?.completionRecorded||index!==snapshot.active.level||!chest?.earned)return this.hostReply={ok:false,reason:'chest-not-earned-or-unsaved'};}else{const region=snapshot.journey.regionRewards?.find((x:any)=>x.region===index);if(snapshot.readOnly||snapshot.state!=='result.saved'||!snapshot.result?.completionRecorded||index!==Math.floor(snapshot.active.level/4)||!region?.unlocked)return this.hostReply={ok:false,reason:'region-tool-not-earned-or-unsaved'};}return this.hostReply=this.activeSession.command(command,index);}
+  mainlineReward(command:'openChest'|'claimRegion',index:number){if(this.visit)return {ok:false,reason:'visit-only'};if(this.activeSession?.snapshot().provider!=='mainline-v33')return {ok:false,reason:'not-mainline'};const snapshot=this.activeSession.snapshot();if(command==='openChest'){const chest=snapshot.journey.chests?.find((x:any)=>x.level===index);if(snapshot.readOnly||snapshot.state!=='result.saved'||!snapshot.result?.completionRecorded||index!==snapshot.active.level||!chest?.earned)return this.hostReply={ok:false,reason:'chest-not-earned-or-unsaved'};}else{const region=snapshot.journey.regionRewards?.find((x:any)=>x.region===index);if(snapshot.readOnly||snapshot.state!=='result.saved'||!snapshot.result?.completionRecorded||index!==Math.floor(snapshot.active.level/4)||!region?.unlocked)return this.hostReply={ok:false,reason:'region-tool-not-earned-or-unsaved'};}return this.hostReply=this.activeSession.command(command,index);}
   async enterR4(){const f:any=this.smokeFixture!.json;const selected=this.selectProvider({provider:'r4',stageId:f.stageId,seed:f.seed});return selected.ok?this.enterSelectedLevel():selected;}
-  async advanceRegistered(){const s=this.activeSession?.snapshot();if(!s||s.state!=='result.saved'||!s.result?.completionRecorded||!s.nextStageId)return {ok:false,reason:'next-requires-registered-win'};
-    if(requiresMeadowScene({stageId:s.nextStageId})){try{await preflightMeadowScene();}catch{return {ok:false,reason:'meadow-scene-load-failed'};}}
-    const next=(RegionalAPI as any).getStage(s.nextStageId),permission=(CampaignHost as any).inspectSelection(this.persistence,{stageId:next.id,seed:next.seedBank[0]});if(!permission.ok)return permission;
-    const exited=this.world!.commands().exitLevel();if(!exited.ok)return exited;
-    const selected=this.selectProvider({provider:'r5',stageId:next.id,seed:next.seedBank[0]});return selected.ok?this.enterSelectedLevel():selected;
+  async advanceRegistered(){if(this.visit)return {ok:false,reason:'visit-only'};const owner=this.activeSession,world=this.world,s=owner?.snapshot(),nextId=registeredNext(s);if(!s||s.state!=='result.saved'||!s.result?.completionRecorded||!nextId)return {ok:false,reason:'next-requires-registered-win'};
+    const next=(RegionalAPI as any).getStage(nextId);if(!next)return {ok:false,reason:'unverified-r5-stage-or-seed'};
+    const selection:Selection={provider:'r5',stageId:next.id,seed:next.seedBank[0]};
+    const admission=this.r5SceneAdmission(selection);if(!admission.ok)return admission;
+    // A menu request belongs to this mounted, durably won attempt, not to whichever
+    // board happens to be active when meadow assets finish preloading. A restored
+    // copy of the same attempt is still a different owner.
+    const from=s.active?.stageId,attempt=s.active?.attemptId,target=next.id,port=this.persistence;
+    const sameOwner=()=>!!world&&this.world===world&&this.activeSession===owner&&this.persistence===port;
+    const ownsNext=()=>{if(!sameOwner()||!from||!attempt)return false;
+      const now=owner.snapshot();return now?.provider==='regional-r05'&&now.state==='result.saved'&&!!now.result?.completionRecorded
+        &&now.active?.stageId===from&&now.active?.attemptId===attempt&&registeredNext(now)===target&&sameOwner();};
+    const stale=()=>({ok:false,reason:'stale-next-owner'});
+    if(!ownsNext())return stale();
+    if(requiresMeadowScene(selection)){try{await preflightMeadowScene();}catch{return ownsNext()?{ok:false,reason:'meadow-scene-load-failed'}:stale();}}
+    if(!ownsNext())return stale();
+    const permission=(CampaignHost as any).inspectSelection(port,selection);if(!ownsNext())return stale();if(!permission.ok)return permission;
+    const release=beginLakeCrossing(from,target);
+    try {
+      const exited=world!.commands().exitLevel();if(!exited.ok)return exited;
+      const selected=this.selectProvider(selection);return selected.ok?await this.enterSelectedLevel():selected;
+    }finally{release();}
   }
-  claimRegisteredMemento(){const s=this.activeSession?.snapshot();if(!s||s.state!=='result.saved'||!s.result?.completionRecorded)return {ok:false,reason:'claim-requires-registered-win'};
-    const stages=(RegionalAPI as any).catalog.filter((x:any)=>x.region===s.active.region);if(stages.length!==4||!stages.every((x:any)=>s.progress.records[x.id]))return {ok:false,reason:'region-incomplete'};
+  claimRegisteredMemento(){if(this.visit)return {ok:false,reason:'visit-only'};const s=this.activeSession?.snapshot();if(!s||s.state!=='result.saved'||!s.result?.completionRecorded)return {ok:false,reason:'claim-requires-registered-win'};
+    if(!(RegionalAPI as any).regionComplete(s.active.region,s.progress.records))return {ok:false,reason:'region-incomplete'};
     return this.hostReply=this.activeSession.claimMemento(s.active.region);
   }
   lastHostReply(){return this.hostReply;}
@@ -398,7 +556,7 @@ export class WorldNativeComposition extends Component {
     if(!this.world||!['home','island'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'test-only-outside-level'};
     let profile:any;try{profile=createRegionFlowCheckpoint(checkpoint);}catch(e){return {ok:false,reason:String((e as Error).message)};}
     if(!this.normalPorts)this.normalPorts={mainline:this.mainline,r4:this.r4,persistence:this.persistence,selection:this.selection};
-    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;
+    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;this.refreshCostume();
     if(this.world.commands().snapshot().state==='home'){const r=await this.world.commands().leaveHome();if(!r.ok)return r;}
     return this.enterMainlineStage(profile.stageId,profile.seed);
   }
@@ -409,12 +567,21 @@ export class WorldNativeComposition extends Component {
     const search=qaQuery();
     if(!qaSkipTarget(search)&&!(globalThis as any).__QF_QA_SKIP_API)return {ok:false,reason:'qa-skip-disabled'};
     if(!this.world||!['home','island'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'test-only-outside-level'};
-    const cp=QA_SKIP_CHECKPOINT[target];let profile:any;
-    try{profile=createRegionFlowCheckpoint(cp.completed,{allowQa:true,finish:cp.finish});}catch(e){return {ok:false,reason:String((e as Error).message)};}
+    const cp=QA_SKIP_CHECKPOINT[target],morning=target==='meadow-morning';let profile:any;
+    try{profile=createRegionFlowCheckpoint(cp.completed,{allowQa:true,finish:cp.finish,volatile:morning});}catch(e){return {ok:false,reason:String((e as Error).message)};}
     if(!this.normalPorts)this.normalPorts={mainline:this.mainline,r4:this.r4,persistence:this.persistence,selection:this.selection};
-    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;
+    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;this.refreshCostume();
     try{console.info('[QF_QA_SKIP] '+JSON.stringify({target,namespace:profile.namespace,completed:cp.completed,finish:cp.finish}));}catch{}
-    if(this.world.commands().snapshot().state==='home'){const r=await this.world.commands().leaveHome();if(!r.ok)return r;}
+    const commands=this.world.commands();
+    if(morning)(globalThis as any).__worldDayNight?.set?.('day');
+    if(commands.snapshot().state==='home'){
+     const leaving=commands.leaveHome();
+     if(morning)commands.finishWalk();
+     const r=await leaving;if(!r.ok)return r;
+    }
+    if(morning){
+      return this.ensureRegion('meadow');
+    }
     return cp.finish?this.enterMainline():this.enterMainlineStage(profile.stageId,profile.seed);
   }
   /** Test-only pre-transition setup (PreTransitionRun): swap in an isolated, engine-replayed profile (real saves untouched),
@@ -425,7 +592,7 @@ export class WorldNativeComposition extends Component {
     if(!this.world||!['home','island'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'test-only-outside-level'};
     let profile:any,lk:any=null;try{profile=createRegionFlowCheckpoint(completed,{allowQa:true,finish,anyCheckpoint:true});if(lake)lk=seedLakeCheckpoint(profile,lake.stageId,lake.mode,{allowQa:true});}catch(e){return {ok:false,reason:String((e as Error).message)};}
     if(!this.normalPorts)this.normalPorts={mainline:this.mainline,r4:this.r4,persistence:this.persistence,selection:this.selection};
-    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;
+    this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.hostReply=null;this.refreshCostume();
     try{console.info('[QF_PRE] profile '+JSON.stringify({namespace:profile.namespace,completed,finish,lake:lk&&{stageId:lk.stageId,seed:lk.seed,cleared:lk.cleared}}));}catch{}
     if(lk)return {ok:true,stageId:lk.stageId,seed:lk.seed,lastAction:lk.lastAction,cleared:lk.cleared} as any;
     return {ok:true,stageId:profile.stageId,seed:profile.seed,lastAction:profile.lastAction} as any;
@@ -433,12 +600,12 @@ export class WorldNativeComposition extends Component {
   exitQaSkip():Result{
     if(!this.normalPorts)return {ok:false,reason:'no-test-profile'};
     if(!this.world||!['home','island'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'return-to-island-before-exiting-test'};
-    Object.assign(this,this.normalPorts);this.normalPorts=null;this.testProfile=null;this.activeSession=null;this.hostReply=null;return {ok:true};
+    Object.assign(this,this.normalPorts);this.normalPorts=null;this.testProfile=null;this.activeSession=null;this.hostReply=null;this.refreshCostume();return {ok:true};
   }
   exitRegionFlowTest():Result{
     if(!DEBUG||!this.normalPorts)return {ok:false,reason:'no-test-profile'};
     if(!this.world||!['home','island'].includes(this.world.commands().snapshot().state))return {ok:false,reason:'return-to-island-before-exiting-test'};
-    Object.assign(this,this.normalPorts);this.normalPorts=null;this.testProfile=null;this.activeSession=null;this.hostReply=null;return {ok:true};
+    Object.assign(this,this.normalPorts);this.normalPorts=null;this.testProfile=null;this.activeSession=null;this.hostReply=null;this.refreshCostume();return {ok:true};
   }
   attachCalibratedCharacter(adapter:CharacterAdapter){if(!this.world)throw Error('World not ready');this.boundCharacter=adapter;const st=this.stage();if(st){st.characterSource=()=>this.boundCharacter;st.ensureCharacter();}return this.world.bindCharacter(adapter);}
   /** Reward / next-level: follow the girl to the next node, then the existing board or bridge opens. No character bound (tests, headless) keeps today's order. */
@@ -493,7 +660,7 @@ export class WorldNativeComposition extends Component {
      if(here.state==='level'){const exited=this.world.commands().exitLevel();if(!exited.ok)return exited;here=this.world.commands().snapshot();}
      const profile=createRegionFlowCheckpoint(checkpoint,{allowQa:true});
      if(!this.normalPorts)this.normalPorts={mainline:this.mainline,r4:this.r4,persistence:this.persistence,selection:this.selection};
-     this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;
+     this.mainline=profile.mainline;this.r4=profile.r4;this.persistence=profile.r5;this.testProfile=profile;this.activeSession=null;this.refreshCostume();
      if(here.state==='home'){const left=await this.world.commands().leaveHome();if(!left.ok)return left;}
      const entered=await this.enterMainlineStage(profile.stageId,profile.seed);if(!entered.ok)return entered;
     }
@@ -550,6 +717,6 @@ export class WorldNativeComposition extends Component {
     return {ok:true,phase,yawDeg:r.yawDeg,pitchDeg:r.pitchDeg,maxNdc:r.maxNdc,occludedFrac:r.occludedFrac,edgeCuts:r.edgeCuts,composition:r.composition,fov:pose.fovVerticalDeg,board,pose};
   }
   worldCommands(){if(!this.world)throw Error('World not ready');return this.world.commands();}
-  private releaseOwned(){if(this.worldCamera&&this.previousCameraVisibility!==null)this.worldCamera.visibility=this.previousCameraVisibility;this.owner?.destroy();this.uiParent?.destroy();this.owner=null;this.uiParent=null;this.world=null;this.previousCameraVisibility=null;}
+  private releaseOwned(){this.visitDone=null;if(this.visit)this.finishVisit(this.visit,false);if(this.worldCamera&&this.previousCameraVisibility!==null)this.worldCamera.visibility=this.previousCameraVisibility;this.owner?.destroy();this.uiParent?.destroy();this.owner=null;this.uiParent=null;this.world=null;this.previousCameraVisibility=null;}
   onDestroy(){this.releaseOwned();}
 }

@@ -30,12 +30,26 @@ CCProgram meadow-grass-vs %{
     l = l / max(length(l), 1e-4) * length(windDir.xy);
     // Baked gust phase travels along (0.944, -0.330) at 0.2415 rad/m; re-aim it at the new direction (0 at default).
     float ph = a_texCoord1.y + 0.2415 * dot(a_position.xz, l - vec2(0.944, -0.330));
-    float d = windDir.z * a_color.a * 1.5 * r * r * (0.36 * sin(ph - omega * windParams.x) - 0.26 * sin(omega * windParams.x));
-    vec3 p = a_position + vec3(l.x * d, -0.3 * d * r, l.y * d);
+    // One phase and amplitude per seven-vertex shoot. Keep the roots on
+    // their actual slope. Small folds vary between shoots; long gusts and
+    // light pass through groups so a whole row does not flash at once.
+    float lengthHint=1.5*a_color.a;
+    float phase=a_texCoord1.y;
+    float wisp=sin(phase*41.33+lengthHint*23.87);
+    float group=.55+.32*sin(dot(a_position.xz,vec2(.4481,.7072))+phase*.37)
+                      +.13*sin(dot(a_position.xz,vec2(-1.87,.48))+.92*phase);
+    float cut=clamp(.166+.174*wisp+.249*group,.023,.433);
+    float gust=sin(ph-omega*windParams.x);
+    float strength=windDir.z*(.692-.498*cut);
+    float d=strength*lengthHint*r*r*(.257*gust-.094*sin(omega*windParams.x));
+    float back=.617*cut*lengthHint*r*r;
+    float h=lengthHint*r*(1.08-.09*r)*cut;
+    vec3 p=a_position + vec3(l.x*d-.911*back,-h-.175*d*r,l.y*d+.395*back);
+    float strawLight=.986-r*cut*.681+r*(.036*wisp+.054*group+.045*gust*strength);
     // z = night weight. w = 1 on the region journey: use the world's lit-night grade
     // (DayNight lightScale 0.35 x moon colour [180,198,232] linearised) instead of the board's softer sea tint.
     vec3 nightK = mix(vec3(0.50, 0.62, 0.70), vec3(0.16, 0.20, 0.28), windParams.w);
-    v_color = a_color.rgb * mix(vec3(1.0), nightK, windParams.z);
+    v_color = a_color.rgb * strawLight * mix(vec3(1.0), nightK, windParams.z);
     return cc_matViewProj * cc_matWorld * vec4(p, 1.0);
   }
 }%

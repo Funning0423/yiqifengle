@@ -1,0 +1,413 @@
+#wind-atlas-launch,#wind-passage,#wind-veil,#wind-journey{font:600 16px/1.3 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;letter-spacing:.02em;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation;color:#fff6d8}
+#wind-atlas-launch[hidden],#wind-passage[hidden],#wind-journey [hidden],#wind-journey[hidden]{display:none!important}
+#wind-atlas-launch,#wind-passage{position:fixed;top:max(20px,env(safe-area-inset-top));right:16px;border:1px solid #f4d7a9ae;background:linear-gradient(125deg,#234855e0,#11343ece);border-radius:30px;height:44px;min-width:84px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;margin:0;z-index:36;filter:drop-shadow(0 3px 5px #10213538);cursor:pointer;transition:transform .14s}
+#wind-passage{background:#1d2b39a8;box-shadow:0 1px 2px #14132347}
+#wind-atlas-launch svg{width:24px;height:24px}#wind-passage svg{width:19px;height:19px}
+#wind-atlas-launch:active,#wind-passage:active{transform:scale(.94)}
+#wind-veil{position:fixed;inset:0;pointer-events:none;z-index:9999;background:linear-gradient(150deg,#f7f0d9 0%,#dfecdc 35%,#7ac5c6 120%);opacity:0;display:grid;place-items:center}
+#wind-veil.on{pointer-events:auto;opacity:1;transition:opacity .21s ease-in}
+#wind-veil.past{pointer-events:auto;opacity:0;transition:opacity .31s ease-out}
+#wind-veil svg{width:94px;height:94px;filter:drop-shadow(0 9px 7px #36637136);transform:translate(-250%,100%)}
+#wind-veil.on svg{transform:translate(0,0);transition:transform .35s cubic-bezier(.15,.66,.17,1)}
+#wind-veil.past svg{transform:translate(250%,-80%);transition:transform .36s cubic-bezier(.65,.02,.85,.45)}
+#wind-journey{position:fixed;inset:0;z-index:170;isolation:isolate;overflow:hidden;touch-action:none;font-weight:500;text-align:center;line-height:1.45;--forest:#174e48;--ink:#463420;--bone:#ffefd1;--ocean:#123d44;--dusk:#0a2331c7;--gold:#ffe3a8;color:var(--bone)}
+#wind-journey *{box-sizing:border-box}
+#wind-journey h1,#wind-journey h2,#wind-journey p{margin:0}
+#wind-journey button{appearance:none;background:none;font:inherit;font-weight:700;color:inherit;cursor:pointer;border:0;padding:0;margin:0;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;transition:transform .14s,filter .14s;letter-spacing:.025em}
+#wind-journey button:active{transform:scale(.936);filter:brightness(1.08)}
+#wind-journey button:focus-visible{outline:3px solid #e2ae41;outline-offset:2px}
+#wind-journey svg{display:block;flex-shrink:0}
+#wind-journey .w-round{height:46px;width:46px;border-radius:50%;color:var(--bone);background:linear-gradient(157deg,#21525be8,#142e3cd9);border:1px solid #ffe2aead;box-shadow:inset 0 0 0 3px #16384266,0 3px 9px #34231435}
+.w-scene,.w-playfield,.w-pan,.w-shade,.w-cut{position:absolute;inset:0}
+.w-scene{transition:opacity .25s}
+.w-scene.arriving,.w-scene.shelved,.w-scene.away{opacity:0;pointer-events:none}
+.w-playfield{outline:0;touch-action:none}
+ .w-scene{isolation:isolate}
+/* A held scenic gesture reveals the whole model under the captions.
+   Preserve pointer capture and restore the controls on release. */
+.w-scene.w-map.scouting{opacity:0;transition-delay:.115s}
+.w-map.scouting button{pointer-events:none!important}
+#wind-journey header{position:absolute;z-index:1;left:16px;top:22px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#wind-journey header button{pointer-events:auto}
+#wind-journey .w-map-title{font-size:19px;letter-spacing:.15em;border-radius:24px;padding:0 19px;line-height:1;background:linear-gradient(130deg,#11393ce8,#283e48ce);border:1px solid #fff0c4af;box-shadow:0 2px 13px #13252829}
+.w-map{background:linear-gradient(to bottom,#082a384a,transparent 13%);color:#fff9e7;text-shadow:0 1px 3px #10262adc,0 2px 9px #112d3566}
+/* Keep the original orbit surface. Only soften the lower edge of the view,
+   with a feathered top so there is no horizontal seam at the stage rail. */
+.w-map::before{content:"";position:absolute;inset:auto 0 0;height:348px;pointer-events:none;
+  background:linear-gradient(180deg,#15303a00,#092d395a 37%,#0f304286 65%,#123340ac);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  -webkit-mask-image:linear-gradient(transparent,#000 34%);mask-image:linear-gradient(transparent,#000 34%)}
+.w-pan{bottom:201px;cursor:grab;touch-action:none}
+.w-pan:active{cursor:grabbing}
+.w-route{position:absolute;bottom:228px;left:14px;right:14px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.w-route button{pointer-events:auto}
+.w-place{flex:1;color:#fffbeb;text-shadow:0 2px 3px #041d2aab;animation:inward .42s ease-out}
+#wind-journey h1{font:800 31px/1.32 'Songti SC','STSong','Source Han Serif SC',serif;letter-spacing:.045em}
+#wind-journey .w-place p{font-size:15px;font-weight:600;margin:8px -8px 0}
+.w-paper{color:var(--ink);background:radial-gradient(ellipse at 48% 28%,#fffaf0,#fff3de 75%,#f3deb9);box-shadow:0 -3px 22px #281d1938, inset 0 2px #fffcec}
+.w-ports{position:absolute;inset:auto 0 0;height:201px;display:flex;flex-direction:column;justify-content:space-between;padding:4px 0 10px;color:#fff9e7}
+.w-stages{position:relative;min-height:62px;cursor:grab;overflow:auto hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.w-stages::-webkit-scrollbar,.w-records::-webkit-scrollbar{display:none}
+.w-stages>div{height:62px;display:flex;margin:auto;gap:0;align-items:center;justify-content:center;width:max-content;min-width:100%;padding:0}
+#wind-journey .w-station{position:relative;height:max(52px,var(--wind-hit,44px));width:var(--pitch);font:700 19px/1 'Avenir Next',sans-serif;color:#fff9e7;text-shadow:0 1px 3px #102b33,0 1px 8px #18343c7d;letter-spacing:.005em}
+#wind-journey .w-station b{font-weight:750;font-variant-numeric:tabular-nums}
+#wind-journey .w-station.closed{color:#dce6dd}
+#wind-journey .w-station.now{font-size:28px;color:#ffdf86;font-weight:850}
+.w-station.now::after{content:"";position:absolute;width:23px;bottom:5px;height:4px;transform:rotate(-4deg);border-radius:80% 35%;background:linear-gradient(110deg,#ffce5f,#fff2a2 60%,#ffe6a4);filter:drop-shadow(0 1px 2px #803b236b)}
+.w-station small{position:absolute;top:1px;right:-1px;color:#ffd774;filter:drop-shadow(0 1px 1px #6b301c)}
+.w-choice{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:0 18px 0 26px;min-height:71px}
+.w-choice>div{flex:1;min-width:0}
+#wind-journey h2{font-weight:760;font-size:23px;line-height:1.28;letter-spacing:.022em;color:#28443d}
+#wind-journey .w-choice h2{font-size:22px;color:#fffbea;letter-spacing:.03em}
+#wind-journey .w-choice p{font-size:16px;font-weight:630;color:#fff4d7;display:flex;align-items:center;gap:5px;margin-top:4px;line-height:1.3}
+.w-choice p b{font-size:20px;font-variant-numeric:tabular-nums;line-height:1.15}
+.w-choice p svg{filter:drop-shadow(0 1px 2px #15343985)}
+.w-choice p .w-stars{margin:0;gap:2px;color:#7b9190}
+.w-choice p .w-stars svg{height:17px;width:17px}
+.w-choice p .w-stars i.lit{animation:none}
+#wind-journey .w-action{font-size:18px;line-height:1.2;min-width:116px;padding:0 17px;height:49px;border-radius:24px;color:#fff6d6;background:linear-gradient(#338175,#1d6359 58%,#1b5751);border:1.5px solid #fdde93;box-shadow:0 2px 0 #986940,0 4px 6px #652b1033,inset 0 0 0 3px #ffffff1a;text-shadow:0 1px #051c2c50}
+.w-under{display:flex;justify-content:space-between;align-items:center;padding:0 25px;gap:7px;color:#fff5da;font-size:15px;font-weight:600;line-height:1.3}
+#wind-journey .w-under .w-text{text-decoration:none;color:#fffbea;padding:0 6px;margin-left:-5px;text-shadow:inherit}
+#wind-journey .trial .w-under .w-text{color:#ffe394}
+.w-under span{text-align:right;font-variant-numeric:tabular-nums}
+#wind-journey .w-emblem,#wind-journey .w-paper .w-emblem{
+ position:relative;isolation:isolate;min-width:116px;min-height:60px;border:0;border-radius:0;box-shadow:none;padding:0;
+ background:none;color:#fff9de;text-shadow:0 2px 4px #193331e0}
+.w-emblem::before{content:"";position:absolute;inset:-13px 0;pointer-events:none;background:radial-gradient(ellipse closest-side,#ffc54744,transparent);z-index:-1}
+.w-emblem svg,.w-art{filter:drop-shadow(0 2px 2px #102e318c)}
+#wind-journey .w-action.w-emblem svg{filter:drop-shadow(0 3px 2px #132c3494) drop-shadow(0 1px 6px #ffe29638)}
+#wind-journey .w-emblem:active{transform:scale(.91)}
+#wind-journey .w-text{font-size:16px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#b9a06e;color:var(--forest)}
+.w-playing{background:linear-gradient(to bottom,#081f2f50,transparent 19%,transparent 81%,#06243145)}
+.w-info{display:grid;justify-items:center;min-width:148px;max-width:247px;gap:4px;padding:8px 14px 11px;background:linear-gradient(130deg,#103c44ef,#1a333ed9);border-radius:20px;border:1px solid #fff5d2ac;box-shadow:0 3px 9px #102d3445;text-shadow:0 1px 2px #0b2128;color:#fff7dd}
+.w-info strong{font-size:18px;letter-spacing:.06em}
+.w-targets{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 10px}
+.w-targets span,.w-count,.w-skill{display:flex;align-items:center;justify-content:center;gap:3px;font-weight:770;font-size:19px;line-height:1.17}
+.w-targets svg,.w-list svg{filter:drop-shadow(0 1px 1px #19233370)}
+.w-targets .w-done{color:#b4e68c}
+#wind-journey footer{position:absolute;bottom:42px;left:24px;right:24px;display:flex;align-items:center;justify-content:space-between}
+.w-tools{display:flex;align-items:center;gap:8px}
+.w-count,#wind-journey .w-skill{min-height:48px;padding:0 16px;font-size:16px;background:linear-gradient(145deg,#1b4146ec,#082b34df);color:#fff6d7;border:1px solid #ffebbccc;border-radius:25px;box-shadow:0 3px 9px #132b324d}
+.w-count b{font-size:26px;color:#ffe1a1;margin-right:2px;line-height:1}
+#wind-journey .w-skill{padding:0 12px;}
+#wind-journey .w-skill.armed{background:#fff0b1;color:#19473e;box-shadow:0 0 18px #ffc33d}
+.w-runs{pointer-events:none;position:absolute;inset:0}
+.w-runs b{position:absolute;display:block;white-space:nowrap;color:#fffad0;animation:floatUp .92s ease-out forwards;font:900 23px/1 'Avenir Next','PingFang SC',sans-serif;text-shadow:0 2px 0 #805119,0 0 5px #632e15,0 0 10px #bd6e22}
+#wind-journey aside{position:absolute;bottom:42px;width:100%;pointer-events:none}
+#wind-journey aside .w-return{pointer-events:auto;width:74px;height:62px}
+#wind-journey aside.sculpted .w-return{opacity:0}
+.w-track{position:relative;--pitch:51px}
+.w-track.overflow .w-stages{margin:0 var(--pitch);scroll-snap-type:x mandatory}
+.w-track.overflow .w-station{scroll-snap-align:start}
+.w-track.drag .w-stages{scroll-snap-type:none;cursor:grabbing}
+#wind-journey .w-map :is(header,.w-route) .w-round{width:var(--wind-hit,46px);min-width:46px;min-height:max(46px,var(--wind-hit,46px))}
+#wind-journey .w-map .w-peek{position:absolute;inset-block:0;width:var(--pitch);height:62px;filter:drop-shadow(0 2px 2px #45341688)}
+.w-peek.rewind{left:0}
+.w-peek.advance{right:0}
+.w-peek.rewind svg{transform:scaleX(-1)}
+.w-peek.advance svg{animation:w-peek .93s ease-in-out 2 both}
+@keyframes w-peek{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
+@media(prefers-reduced-motion:reduce){.w-peek.advance svg{animation:none}}
+.w-postage.folded{
+ position:relative;width:146px;height:99px;isolation:isolate;
+ margin:10px auto 17px;transform:rotate(-6deg);border-radius:7px;
+ background:linear-gradient(28deg,#f4c994 46%,#c28456 48%,#ffe6af 49%);
+ box-shadow:0 3px #c18d57,0 10px 16px #0a1b2140;
+ animation:letter-arrive .51s cubic-bezier(.11,.71,.21,1.2)
+}
+.w-postage.folded::before,.w-postage.folded::after{
+ content:"";inset:0;position:absolute;z-index:-1;border-radius:inherit;
+ clip-path:polygon(0 0,100% 0,50% 63%);background:linear-gradient(#fffcea,#ffe6ba)
+}
+.w-postage.folded::after{
+ clip-path:polygon(0 100%,0 94%,50% 49%,100% 94%,100% 100%);
+ background:linear-gradient(#fff9d7,#ffedc2)
+}
+.w-postage.folded img{filter:drop-shadow(0 2px 2px #73331665);transform:translateY(8px)}
+.w-got{position:relative;width:36px;display:grid;place-items:center;height:36px;border-radius:50%;
+  margin:-45px auto 11px;left:68px;background:#48ad87;color:#ffffda;
+  box-shadow:0 3px #206454,0 4px 7px #33241265}
+@keyframes letter-arrive{from{opacity:.24;transform:translateY(18px) rotate(-18deg) scale(.6)}}
+@media(prefers-reduced-motion:reduce){.w-postage.folded{animation:none}}
+#wind-journey .w-msg{position:absolute;top:222px;left:50%;translate:-50% 0;width:max-content;max-width:336px;padding:10px 16px;box-shadow:0 4px 16px #1c182355;border:1px solid #ffebb999;border-radius:18px;background:#102c36e6;animation:inward .2s ease-out;pointer-events:none;font-size:16px;font-weight:600;line-height:1.6}
+.w-shade,.w-failure,.w-cut{display:grid;place-items:center;background:#0c23326e;animation:fadeIn .2s}
+.w-dialog{width:335px;max-height:750px;overflow:auto;animation:inward .28s cubic-bezier(.28,1.24,.4,1);border-radius:26px;touch-action:pan-y}
+.w-paper{border-radius:26px;border:1px solid #fff6d4;padding:28px 22px 21px;box-shadow:inset 0 0 0 5px #f9ecd5,inset 0 0 0 6px #bd945867}
+#wind-journey .w-note p{margin:12px 0 18px;font-size:16px;line-height:1.68;color:#775737}
+#wind-journey .w-paper .w-action,#wind-journey .w-plain{width:100%;margin-top:10px}
+#wind-journey .w-plain{border-radius:23px;background:#edd9b9;color:#674835;box-shadow:inset 0 0 0 1px #c59b65}
+#wind-journey .w-paper .w-text{margin-top:9px}
+#wind-journey .w-dismiss{position:absolute;right:12px;top:13px;background:none;color:#514022;box-shadow:none;border:0}
+.w-paper{position:relative}
+.w-list>div{display:flex;gap:14px;align-items:center;margin:16px 0;text-align:left;color:#513619}
+.w-list span{display:block;font-size:15px;margin-top:2px;color:#765b44}
+/* The open book and the result use one translucent surface, never an
+   opaque sheet beneath a second series of opaque controls. */
+:is(.directory,.journal,.post,.w-finish,.paused).w-shade{background:#071e2a59}
+:is(.directory,.journal,.post,.w-finish,.paused) .w-dialog{
+ width:min(338px,calc(100% - 36px));max-height:calc(100% - 60px);overflow-y:auto;overscroll-behavior:contain;
+ border-radius:25px;scrollbar-width:none;box-shadow:0 11px 36px #0c233735;
+ -webkit-backdrop-filter:blur(13px) saturate(1.12);backdrop-filter:blur(13px) saturate(1.12)}
+:is(.paused,.post,.w-finish) .w-dialog{width:min(306px,calc(100% - 44px))}
+:is(.directory,.journal,.post,.w-finish,.paused) .w-paper{
+ color:#fffaeb;border:0;border-radius:inherit;
+ background:radial-gradient(ellipse at 11% -24%,#76c7be52,transparent 57%),linear-gradient(151deg,#19505da1,#14384da7);
+ box-shadow:none;padding:28px 21px 23px;text-shadow:0 1px 2px #0e2932a6}
+#wind-journey :is(.directory,.journal,.post,.w-finish,.paused) h2{color:#fffbe8;font-size:25px;line-height:1.3}
+#wind-journey :is(.directory,.journal,.post,.w-finish,.paused) .w-paper p{color:#fff0ce;font-weight:570;margin:10px 0 14px;line-height:1.53}
+#wind-journey :is(.directory,.journal,.post,.w-finish) .w-paper .w-save{font-size:15px;line-height:1.48;margin:6px 0 13px}
+#wind-journey :is(.directory,.journal) .w-paper .w-round{background:none;color:#fff6d9;box-shadow:none;filter:drop-shadow(0 1px 2px #10262a8a)}
+#wind-journey :is(.directory,.journal) .w-dismiss{top:18px;right:13px}
+#wind-journey :is(.directory,.journal) .w-dismiss svg{width:26px;height:26px}
+.w-flip{display:flex;align-items:center;justify-content:space-between;margin:3px -7px 6px;font-size:19px}
+.w-step-row{display:flex;align-items:center;justify-content:center;gap:21px;flex-wrap:wrap}
+#wind-journey .directory .w-paper .w-step-row:has(button) p{margin:0}
+#wind-journey button.w-steps-open{font-size:17px;color:#ffe7ad;text-shadow:inherit}
+.w-trail{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;row-gap:3px;margin:15px 0 3px}
+.w-trail>b{width:100%;font-size:17px;font-weight:650;color:#ffedc6}
+#wind-journey button.w-foot{width:clamp(46px,16.66%,61px);min-height:66px;flex-direction:column;gap:1px;text-shadow:inherit;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
+#wind-journey .w-foot img{object-fit:contain;filter:drop-shadow(0 3px 2px #14323582)}
+#wind-journey .w-trail:not(.w-lake) button.w-foot{width:24%}
+@media(max-width:355px){#wind-journey .w-lake button.w-foot{width:30%}}
+.w-records{position:relative;display:grid;max-height:548px;overflow-y:auto;scrollbar-width:none;touch-action:pan-y;overscroll-behavior:contain}
+#wind-journey .w-record{position:relative;min-height:53px;padding:0 7px;align-items:center;gap:13px;font-weight:650;font-size:17px;color:#fff9e9;text-shadow:inherit}
+#wind-journey .w-record.here{color:#ffe48e;background:linear-gradient(90deg,transparent,#ffeac61c 20%,#ffebbf1f 70%,transparent)}
+.w-record>img,.w-postage img{filter:drop-shadow(0 3px 2px #112b3073);flex-shrink:0}
+.w-record>span:not(.w-stars){flex:1;text-align:left}
+.w-record>em{font-style:normal;font-size:16px;line-height:1.18;color:#ffedc7;white-space:nowrap;font-variant-numeric:tabular-nums}
+#wind-journey .dim{opacity:.7}
+#wind-journey .w-record.dim{opacity:1;color:#d2e0dd}
+.w-record.dim img{opacity:.68;filter:saturate(.4)}
+.w-stars{display:flex;align-items:center;justify-content:center;gap:6px;margin:17px 0 9px;color:#859a9b}
+.w-stars i{display:inline-block}
+.w-stars i.lit{color:#ffcf58;filter:drop-shadow(0 2px #c97427)}
+.w-finish .w-stars .lit{animation:windStar .45s cubic-bezier(.23,.83,.41,1.24) backwards}
+.w-finish .w-stars .lit:nth-child(2){animation-delay:.1s}
+.w-finish .w-stars .lit:nth-child(3){animation-delay:.2s}
+@keyframes windStar{from{opacity:0;transform:translateY(8px) scale(.6) rotate(-9deg)}}
+.w-stars svg{width:38px;height:38px}
+.w-record .w-stars{margin:0;gap:2px}
+.w-record .w-stars svg{width:16px;height:16px}
+.w-score{font-size:17px;line-height:1.1;margin:11px 0 17px;color:#ffefbd}
+.w-score b{font:800 35px/1.1 'Avenir Next',sans-serif;letter-spacing:.015em;font-variant-numeric:tabular-nums;color:#fff9e5}
+.w-postage,.w-sign{display:flex;align-items:center;justify-content:center;gap:7px}
+.w-postage{margin:0 auto 14px}
+.w-sign{margin:15px 0 2px;font-size:17px;color:#ffe2a2}
+#wind-journey .post .w-paper p.w-letter{font-size:18px;line-height:1.68;margin:19px 2px;color:#fff9e9}
+#wind-journey .journal .w-paper p.w-sign{margin:12px 0 0;color:#ffe1a1}
+#wind-journey .journal .w-paper .w-action{color:#ffe092;background:none;box-shadow:none}
+#wind-journey :is(.post,.w-finish,.paused) .w-paper .w-emblem{margin-top:8px;min-height:66px}
+#wind-journey .w-finish .w-text{width:100%;height:53px;margin-top:6px;text-decoration:none}
+.w-options{display:flex;justify-content:space-between;gap:12px;margin-top:15px}
+#wind-journey .paused .w-options .w-plain{background:none;box-shadow:none;flex:1;width:auto;height:55px;color:#fff4d2;padding:0;margin:0;border-radius:0}
+#wind-journey .w-options svg{filter:drop-shadow(0 1px 2px #132d355e)}
+.w-cut{background:linear-gradient(156deg,#f4edd7,#dce5cc);position:absolute;inset:0;transition:opacity .28s;animation:fadeIn .18s}
+.w-cut>div{display:grid;justify-items:center;gap:18px;font-size:25px;color:#204c42}
+.w-cut svg{animation:windBob .96s ease-in-out infinite alternate;color:#bc7946}
+.w-cut.clear{opacity:0}
+@keyframes windBob{to{transform:translateY(-8px) rotate(9deg)}}
+@keyframes floatUp{from{transform:translate(-50%,0) scale(.78)}33%{transform:translate(-50%,-30px) scale(1.18)}to{opacity:0;transform:translate(-50%,-80px) scale(.87)}}
+@keyframes inward{from{opacity:0;transform:translateY(15px)}}
+@keyframes fadeIn{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#wind-journey *{animation-duration:.01s!important;transition:none!important}}
+
+.w-gesture{position:absolute;pointer-events:none;filter:drop-shadow(0 3px 2px #3425176b);animation:windHand 1.36s ease-in-out 3}
+.w-gather{position:absolute;pointer-events:none;width:32px;height:32px;filter:drop-shadow(0 2px 2px #38201355)}
+.w-targets img,.w-list img{filter:drop-shadow(0 2px 2px #22162866)}
+.w-info{min-width:82px;padding:8px 14px}
+@keyframes windHand{0%{opacity:0;transform:scale(1.13)}15%,32%{opacity:1;transform:scale(.9)}69%,84%{opacity:1;transform:translate(var(--dx),var(--dy)) scale(.95)}95%,100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1)}}
+/* Physical foreground owns the visible controls; native DOM keeps its
+   original touch targets, keyboard and accessible names. */
+#wind-atlas-launch,#wind-passage,#wind-journey .w-round,#wind-journey .w-map-title{
+  background:none;border:0;box-shadow:none;filter:drop-shadow(0 2px 2px #15282c94);color:#fff5d2}
+#wind-atlas-launch svg,#wind-passage svg{width:36px;height:36px}
+/* Leave the wooden compass uncovered during the turn at the stool. */
+#wind-passage[data-door]{right:auto;left:max(22px,env(safe-area-inset-left));filter:drop-shadow(0 1px 1px #092831bd) drop-shadow(0 2px 4px #10293980)}
+#wind-passage[aria-pressed=true]{color:#ffda64;filter:drop-shadow(0 2px 1px #53372b) drop-shadow(0 0 6px #ffa339bf)}
+#wind-atlas-launch,#wind-passage{min-width:58px;padding:0 10px;right:22px;height:54px;top:calc(17px + var(--wind-lip,0px))}
+#wind-journey .w-round svg{width:32px;height:32px;stroke-width:3;filter:drop-shadow(0 1px 1px #18373491)}
+#wind-journey .w-route .w-round svg{width:39px;height:39px}
+#wind-journey .w-paper .w-round{color:#644125;filter:none}
+#wind-journey .w-paper .w-round svg{filter:none}
+#wind-journey .w-action,#wind-journey .w-plain{border:0;box-shadow:none}
+#wind-journey .w-playing.sculpted{background:none}
+#wind-journey .sculpted header,#wind-journey .sculpted footer{opacity:0}
+#wind-journey .sculpted:focus-within header:has(:focus-visible),#wind-journey .sculpted:focus-within footer:has(:focus-visible){opacity:1}
+.w-skill.armed{animation:wglow 1s ease-in-out infinite}
+#wind-journey .sculpted .w-targets{gap:0;flex-wrap:nowrap;position:absolute;top:243px;left:50%;transform:translateX(-50%)}
+#wind-journey .sculpted .w-targets span{width:min(25vw,99px)}
+#wind-journey .sculpted .w-tools>*{width:90px}
+/* One physical margin for both the touch layer and the in-scene models.
+   Keep the actual playfield at 390×844 so the projection never drifts. */
+#wind-journey header{top:calc(22px + var(--wind-lip,0px))}
+#wind-journey footer,#wind-journey aside{bottom:calc(42px + var(--wind-lip,0px))}
+#wind-journey .w-route{bottom:calc(228px + var(--wind-lip,0px))}
+#wind-journey .w-ports{bottom:var(--wind-lip,0px)}
+#wind-journey .w-pan{bottom:calc(201px + var(--wind-lip,0px))}
+#wind-journey .w-map::before{height:calc(348px + var(--wind-lip,0px))}
+#wind-journey .w-shade{inset:var(--wind-lip,0px) 0}
+#wind-journey .sculpted .w-targets{top:calc(243px - var(--wind-lip,0px))}
+
+
+/* The same camera now contains the models and back light. Keep the
+   accessible DOM rectangles exactly where the figures are projected. */
+#wind-journey .w-shade.live-props{background:none;animation:none}
+#wind-journey .live-props .w-dialog,#wind-journey .w-dialog.sculpting{
+ animation:none;transform:none;background:none;border:0;
+ box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+ max-height:calc(100% - 10px);overflow-y:auto}
+#wind-journey .live-props .w-paper{background:none;text-shadow:0 2px 5px #0a1829;color:#fff5cf}
+#wind-journey .live-props .w-paper h2{font-size:27px;text-shadow:0 2px 5px #112631}
+#wind-journey .live-props.scenic{align-items:end;padding-bottom:calc(41px - min(31px,var(--wind-lip,0px)))}
+#wind-journey .live-props.scenic .w-dialog{width:calc(100% - 36px)}
+#wind-journey .live-props.scenic .w-paper{padding:26px 20px}
+#wind-journey .live-props .takes-model,#wind-journey .live-props .takes-model:active,
+#wind-journey .live-props .takes-model::before,#wind-journey .live-props .takes-model::after{
+ border:0;box-shadow:none;animation:none;background:none;transform:none;filter:none}
+#wind-journey .live-props .takes-model:focus-visible{outline:3px dashed #fff7ae;outline-offset:2px}
+#wind-journey .takes-model svg,#wind-journey .takes-model::before,
+#wind-journey .takes-model::after,#wind-journey .takes-model img{visibility:hidden}
+#wind-journey .live-props .w-stars{gap:21px;height:53px}
+#wind-journey .live-props .w-stars i:nth-child(2){position:relative;top:-7px}
+#wind-journey .live-props .w-score{margin:2px 0 20px}
+#wind-journey .w-end-row{display:flex;justify-content:center;gap:41px;margin-top:12px}
+#wind-journey .w-end-row .w-text{margin:0;width:65px;min-height:61px;display:grid;place-items:center}
+#wind-journey .w-end-row svg{color:#fff2c4}
+#wind-journey .live-props .w-emblem[data-go=claim]{height:91px;width:116px;margin:0 auto}
+#wind-journey .live-props .w-got{display:none}
+#wind-journey .live-props .w-postage.folded{margin:12px auto 21px;height:123px}
+#wind-journey .live-props .w-sign{margin-bottom:14px}
+#wind-journey .w-invite{position:absolute;left:calc(50% - 68px);bottom:34px;pointer-events:none}
+#wind-journey .w-invite img{filter:drop-shadow(0 2px 1px #3c201483)}
+#wind-journey .post .w-invite:has(~ .w-end-row){bottom:107px}
+
+
+/* Local figures explain each goal. Touch targets are transparent over the mesh. */
+#wind-journey .rules .w-dialog{width:326px;max-height:calc(100% - 18px);animation:none}
+#wind-journey .rules .w-paper{border:0;box-shadow:none;padding:18px 14px;color:#fff8d8;background:#174458d9}
+#wind-journey .rules.live-props .w-paper{background:none}
+#wind-journey .rules .w-picks{display:flex;align-items:center;gap:6px;justify-content:center;height:74px}
+#wind-journey .rules .w-picks button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:54px;min-height:61px;padding:0 4px;color:#fff9dd;box-shadow:none;border:0;background:none}
+#wind-journey .w-picks button[aria-pressed=true]{color:#ffe27c}
+#wind-journey .w-picks button[aria-pressed=true]::after{content:"";position:absolute;width:15px;height:5px;border-radius:5px;top:calc(100% + 3px);background:#ffe08e;box-shadow:0 1px 3px #4d341e99}
+#wind-journey .w-picks button{position:relative}
+#wind-journey .w-picks span{display:grid;place-items:center;height:44px;width:42px}
+#wind-journey .w-picks b{font-size:22px;font-variant-numeric:tabular-nums;min-width:1.21em;text-align:center;white-space:nowrap;text-shadow:0 1px 3px #0b2839e8}
+#wind-journey .live-props.rules .w-picks span > * {visibility:hidden}
+#wind-journey .w-stagelet{position:relative;margin:7px 0 1px;height:254px;display:grid;place-items:center;touch-action:none;cursor:pointer}
+#wind-journey .w-example{display:flex;gap:7px;align-items:center;justify-content:center;flex-wrap:wrap}
+.w-imitate{position:absolute;display:none;left:calc(50% - 15px);top:calc(50% - 6px);filter:drop-shadow(0 3px 3px #57331760);pointer-events:none}
+.live-props .w-example{visibility:hidden}
+.live-props .w-imitate{display:block}
+#wind-journey .rules .w-emblem{background:none;box-shadow:none;color:#fffad9;margin:2px 0 0;min-height:66px}
+
+
+/* Give the paper islands room above the spine even on the short phone. */
+#wind-journey .post:has(.w-scrapbook) .w-dialog{width:min(368px,99%)}
+#wind-journey .post .w-paper.w-scrapbook{padding:0 8px 16px}
+#wind-journey .w-album{display:flex;align-items:center;justify-content:center;color:#fffada;
+ width:100%;height:clamp(188px,30vh,249px);touch-action:manipulation;cursor:pointer;margin:8px auto 9px}
+#wind-journey .w-scrapbook .w-end-row{margin-top:3px}
+#wind-journey .w-confirm .w-plain{min-height:66px;min-width:72px}
+
+
+/* The bound journal and its controls share the atlas camera. */
+#wind-journey .journal .w-dialog{width:338px;border-radius:13px;animation:none}
+#wind-journey .journal .w-diary{width:338px;box-sizing:border-box;padding:20px 18px 25px;
+ color:#1b555c;text-shadow:none;background:#fff0cb;border:0}
+#wind-journey .live-props.journal .w-diary{background:none}
+#wind-journey .journal .w-diary .w-round{color:#1b555c;filter:none;width:52px;min-height:50px}
+#wind-journey .journal .w-diary h2{font-size:24px;letter-spacing:.035em;text-shadow:none;color:#19474f;line-height:1.24}
+.w-placket,.w-diary-head{display:flex;align-items:center;justify-content:space-between}
+.w-placket{margin-right:-8px;height:42px}
+.w-edition{display:inline-flex;align-items:center;font:800 20px "Avenir Next",system-ui,sans-serif;color:#875330;gap:6px}
+.w-edition i{display:flex;align-items:center;justify-content:center;width:34px;height:31px}
+.w-stamps{display:flex;flex-wrap:wrap;justify-content:center;margin:11px 0 0;row-gap:7px}
+#wind-journey .w-stamps button{flex:0 0 calc(100% / var(--columns));height:103px;
+ position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:22px}
+.w-stamps button[aria-disabled=true]{cursor:default}
+.w-roll{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font:800 19px/26px "Avenir Next",system-ui,sans-serif}
+.w-stamps button[data-stars]:not([data-stars="-1"]):not([data-stars="0"]) .w-roll{transform:translateX(-30px)}
+.w-stamp-mark{position:absolute;bottom:27px;right:14px;display:block}
+.w-stamps .w-stars{margin:0;gap:0}
+.w-stamp-mark .w-stars i svg{width:14px;height:14px}
+.w-stamps .w-stamp-mark:has(.w-stars){bottom:7px;right:17px}
+#wind-journey .live-props.journal :is(.w-stamp-mark,[data-mark] img,[data-mark] svg,[data-mail] svg,.w-round svg){visibility:hidden}
+#wind-journey .live-props.journal :is([data-mark],.w-round):active{transform:none}
+.w-printed,.w-book-gift{display:flex;align-items:center;justify-content:center;margin:12px auto 0;min-height:42px;gap:7px;color:#8e3d27}
+#wind-journey .w-book-gift{width:84px;height:61px}
+#wind-journey .journal button:focus-visible{outline:3px dashed #b96c19;outline-offset:-3px}
+
+#wind-journey .post:has(.w-kept) .w-dialog{width:318px;overflow:visible}
+#wind-journey .post .w-paper.w-kept{padding:28px 24px 25px;background:#fff0ce;box-shadow:none;text-shadow:none}
+#wind-journey .post.live-props .w-paper.w-kept{background:none}
+#wind-journey .post .w-paper.w-kept h2{color:#215959;text-shadow:none;margin:5px auto 10px;font-size:25px}
+#wind-journey .post .w-paper.w-kept p.w-letter{color:#624125;font-size:20px;margin:6px auto 10px;line-height:1.56;
+ text-wrap:balance;line-break:strict}
+.w-kept [data-keep]{height:112px;display:grid;place-items:center}
+#wind-journey .post.live-props .w-kept :is([data-keep] img,button > *){visibility:hidden}
+#wind-journey .post .w-kept button{width:93px;height:70px;margin:2px auto 0}
+#wind-journey .post .w-kept button::after,#wind-journey .post .w-kept button::before{display:none}
+
+/* The real, lit objects are also the controls. The captions remain available
+   to VoiceOver and the numeric layout survives if WebGL is restored late. */
+#wind-journey .w-finish h2.w-a11y{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+#wind-journey .w-finish .w-wishes{
+ display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 auto 19px}
+#wind-journey .w-finish .w-wish{
+ display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+ padding:0;margin:0;border:0;border-radius:0;box-shadow:none;background:none;color:#fff7d9}
+#wind-journey .w-wish>span{display:grid;width:48px;height:59px;place-items:center}
+#wind-journey .w-wish img{width:41px;height:41px;object-fit:contain}
+#wind-journey .w-wish>b{font:800 25px/53px system-ui;width:38px;height:53px;text-align:center}
+#wind-journey .w-score b{display:inline-block;min-width:125px;height:43px}
+#wind-journey .live-props :is(.w-wish,.w-score)>b.takes-model{color:transparent;text-shadow:none}
+#wind-journey .w-wish:focus-visible{outline:2px dashed #fff7ae;outline-offset:2px}
+@media(max-width:360px){
+ #wind-journey .w-finish .w-paper{padding-inline:5px}
+ #wind-journey .w-finish .w-wishes{column-gap:6px}
+ #wind-journey .w-wish>span{width:42px}
+ #wind-journey .w-wish>b{width:34px}
+}
+/* The tiny islands and their drop shadows are real objects above the
+   open landscape. Scroll one continuous atlas, no borders around stops. */
+#wind-journey .directory .w-dialog:has(.w-chart){
+ width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:hidden}
+#wind-journey .directory .w-paper.w-chart{padding:18px 12px 10px;box-shadow:none}
+#wind-journey .directory .w-chart .w-dismiss{top:9px;right:9px;height:55px;width:55px}
+#wind-journey .directory .w-chart .w-step-row{gap:0;margin:0 auto 7px}
+#wind-journey .directory .w-chart .w-step-row:empty{height:6px}
+#wind-journey .directory .w-chart .w-step-row .w-save{font-size:16px;margin:4px auto 9px}
+#wind-journey .w-chart .w-islets{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:var(--stop-height,126px);
+ max-height:var(--stops-height,600px);padding:0;
+ overscroll-behavior:contain;touch-action:pan-y;overflow-x:hidden;overflow-y:auto;
+ scroll-padding:0;scroll-snap-type:y mandatory}
+#wind-journey .w-chart button.w-islet{
+ position:relative;align-items:center;justify-content:center;flex-direction:column;
+ font-size:18px;font-weight:650;line-height:1.3;color:#ffffee;letter-spacing:.04em;
+ text-shadow:0 2px 5px #0d2840,0 0 3px #15373f;padding-top:6px;gap:0;scroll-snap-align:start;touch-action:pan-y}
+#wind-journey .w-chart button.w-islet:focus-visible{outline-offset:-5px;border-radius:15px}
+#wind-journey .w-chart button.w-islet>span{width:100%;height:85px;display:grid;place-items:center}
+#wind-journey .w-chart .w-islet b{font-size:18px;font-weight:680}
+#wind-journey .w-chart button.w-islet.here{color:#ffe68e}
+#wind-journey .w-chart .w-islet.here b::before{content:"";display:block;position:absolute;left:50%;width:0;height:0;
+ margin-left:-6px;top:5px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #ffe48b;
+ filter:drop-shadow(0 2px 2px #173138)}
+#wind-journey .w-chart .w-islet em{position:absolute;top:6px;right:3px;color:#ffeda1;font:700 16px/1.1 system-ui;
+ font-variant-numeric:tabular-nums;letter-spacing:0;filter:drop-shadow(0 2px 2px #102837)}
+#wind-journey .w-chart .w-islet img{filter:drop-shadow(0 4px 4px #0d2f3e99)}
+#wind-journey .w-chart .w-islet:active b{color:#ffdc67}
+
+#wind-journey .directory .w-chart .w-save{display:flex;justify-content:center;align-items:center;gap:5px}
+.w-chart .w-archipelago{position:relative}
+.w-chart .w-archipelago>i{position:absolute;pointer-events:none;top:7px;right:-6px;width:3px;
+ border-radius:100%;background:linear-gradient(transparent,#ffefaeaa 12%,#fff2c6dd 50%,#ffefaeaa 88%,transparent)}
+/* A soft cast of the lintel behind the title over bright paper. Keep
+   it tied to the title's inset, including the shortest portrait. */
+#wind-journey .w-map.workshop::before{
+ background:linear-gradient(180deg,#26172200 0,#302026af 91px,#2c2529aa 157px,#192b32da 100%);
+ -webkit-mask-image:linear-gradient(transparent,#000 83px);
+ mask-image:linear-gradient(transparent,#000 83px)
+}

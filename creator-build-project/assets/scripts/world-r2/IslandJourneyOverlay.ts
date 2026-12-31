@@ -1,21 +1,22 @@
+import {filmInset} from '../ui/FilmInset';
 import { Node, UITransform, Graphics, Color, Label, Layers, UIOpacity, isValid } from 'cc';
 import { ManagedToolArt } from '../ManagedToolArt';
 import { BoardArt } from '../ui/BoardArt';
 import { PopupStack } from '../ui/PopupKit';
 import { openBag, openSettings, openUpdate } from '../ui/CommonPanels';
 import { UpdatePromptGate } from '../ui/UpdatePromptCore';
-import { CHAPTERS, chapterSummary, journeyInput, openRest } from '../ui/IslandPanels';
-import { warmJourneyUi, withJourneyUi } from '../ui/JourneyUi';
-import { regionRow } from '../ui/JourneyCore';
+import { CHAPTERS, openRest } from '../ui/IslandPanels';
+import { openPocketBook, openPocketPage } from '../ui/PocketPages';
+import { allowsPassage, type Stop, type Book, type Passage } from './PocketRoute';
 import { setLastRegion } from '../ui/UiPrefs';
 import { warmButton } from '../WarmButton';
 import { boardSafeInsets } from '../ui/BoardLayout';
 import { applyJourneyNavigationSkin, type JourneyNavigationRole } from '../ui/JourneyNavigationSkin';
 import { emitPropTap, type PropTapTarget } from './IslandPropTaps';
-import { ISLAND_PROPS, propButtonLayout, propNightWeight, tagColorsAt, type PropButtonSlot } from './IslandPropsLayout';
+import { propButtonLayout } from './IslandPropsLayout';
 const TAP_TARGET:Record<string,PropTapTarget>={bag:'bag',journal:'book',settings:'settings'};
 
-type Options={prewarm?:(region:string)=>void;invoke:(fn:()=>any)=>void;mainlineStatus:()=>any;gates:()=>any;enterRegion:(id:string)=>any;enterR4:()=>any;enterSkycity:()=>any;returnHome:()=>any;toggleDayNight:()=>any;dayNight:()=>any};
+type Options={prewarm?:(region:string)=>void;invoke:(fn:()=>any)=>void;mainlineStatus:()=>any;wearCharm?:(next:string|null)=>boolean;gates:()=>any;continueJourney:()=>any;enterRegion:(id:string)=>any;enterR4:()=>any;enterSkycity:()=>any;returnHome:()=>any;toggleDayNight:()=>any;dayNight:()=>any};
 type Page='bag'|'journal'|'settings'|'rest'|'update'|'tide'|'meadow'|'sky'|'lake';
 export { CHAPTERS };
 /** Island presentation only. Closed: three compact utilities (bag / journey book / full settings). Regions are chapters
@@ -23,8 +24,8 @@ export { CHAPTERS };
  * Every dialog is a lite popup (ui/PopupKit); providers retain every gate and write. */
 export class IslandJourneyOverlay {
  private root:Node;private dock:Node;private layer:Node;private popups:PopupStack;private toolArt:ManagedToolArt;private lastMs=0;
- private buttons:Node[]=[];private width=0;private height=0;private enabled=false;private dead=false;private page:Page|null=null;private deferred=false;private serial=0;private shown:Page|null=null;private safe:any=null;private safeKey='';
- private updateGate=new UpdatePromptGate();private propMode=false;private tags:Node[]=[];private tagSlots:PropButtonSlot[]=[];private tagNight=-1;
+ private buttons:Node[]=[];private turnInset=-1;private width=0;private height=0;private enabled=false;private dead=false;private page:Page|null=null;private deferred=false;private serial=0;private shown:Page|null=null;private safe:any=null;private safeKey='';
+ private updateGate=new UpdatePromptGate();private propMode=false;
  constructor(parent:Node,private options:Options){
   this.root=this.box('IslandJourneyOverlay',parent,0,0,1,1);this.root.active=false;
   this.dock=this.box('IslandUtilityDock',this.root,0,0,1,1);
@@ -36,16 +37,14 @@ export class IslandJourneyOverlay {
   }
   this.layer=this.box('IslandPopups',this.root,0,0,1,1);
   this.popups=new PopupStack(this.layer,()=>({width:this.width||1,height:this.height||1,safeInsets:this.safe||undefined}));/* r5 P3: region pages clear the safe area + capsule (insets cached per size, see sync) */
-  this.toolArt=this.root.addComponent(ManagedToolArt);this.toolArt.initialize(()=>{});void BoardArt.shared().load('popup');void warmJourneyUi();void BoardArt.shared().load('r2');void BoardArt.shared().load('r3');
+  this.toolArt=this.root.addComponent(ManagedToolArt);this.toolArt.initialize(()=>{});void BoardArt.shared().load('popup');void BoardArt.shared().load('r2');void BoardArt.shared().load('r3');
  }
  sync(width:number,height:number,enabled:boolean){
-  if(this.dead||!isValid(this.root,true))return;const resized=width!==this.width||height!==this.height;this.enabled=enabled;this.root.active=enabled;
+  if(this.dead||!isValid(this.root,true))return;const lip=filmInset(),resized=width!==this.width||height!==this.height||lip!==this.turnInset;this.turnInset=lip;this.enabled=enabled;this.root.active=enabled;
   if(!enabled){this.updateGate.tick(0,null,{islandHome:false,popupOpen:false,board:true,transition:true});this.close();return;}
   const now=Date.now(),dt=this.lastMs?Math.min(.1,(now-this.lastMs)/1000):0;this.lastMs=now;this.popups.update(dt);if(this.page&&!this.popups.any()&&!this.deferred)this.page=null;if(!this.page&&!this.dock.active)this.dock.active=true;
   // System-panels §3: update popup only at a quiet island-home moment (overlay enabled = island, not board/transition/busy).
   const upd=(globalThis as any).__qfUpdate;if(this.updateGate.tick(dt,upd,{islandHome:true,popupOpen:!!this.page||this.popups.any(),board:false,transition:false}))this.open('update');
-  // T9n: tags follow the props' night weight (repaint only on a visible step; ends exact)
-  if(this.propMode&&this.tags.length){const nw=propNightWeight();if(Math.abs(nw-this.tagNight)>=.02||nw!==this.tagNight&&(nw===0||nw===1)){this.tagNight=nw;if(!resized)this.paintTags();}}
   this.width=width;this.height=height;if(!resized)return;{const k=width+'x'+height;if(k!==this.safeKey){this.safeKey=k;try{this.safe=boardSafeInsets(width,height);}catch{this.safe=null;}}}/* once per size, never per frame */this.root.getComponent(UITransform)!.setContentSize(width,height);const portrait=width<height,bottom=portrait?34:20,gap=Math.min(100,(width-48)/3);
   if(this.propMode)this.layoutProps();else this.buttons.forEach((n,i)=>n.setPosition(portrait||width<568?(i-1)*gap:width/2-56+(i-2)*84,-height/2+bottom+38,0));
   this.layer.getComponent(UITransform)!.setContentSize(width,height);this.popups.layout();
@@ -62,57 +61,63 @@ export class IslandJourneyOverlay {
  openRest(){if(this.dead||!this.enabled||this.page)return false;this.open('rest');return true;}
  /** T9: true while the three utilities are on screen (the 3D props follow this). */
  dockVisible(){return !this.dead&&this.enabled&&this.page===null&&isValid(this.dock,true)&&this.dock.active&&this.root.active;}
- /** T9: 3D prop look. The WarmButton nodes stay as the (invisible) hit areas with the same handlers; a cream tag
-  * with dark-brown system-font text sits under each prop. off = original flat buttons (props failed to load). */
+ /** The models replace their flat captions without changing the hit targets. */
  setPropMode(on:boolean){
   if(this.dead||on===this.propMode)return;this.propMode=on;
   this.buttons.forEach(n=>{const o=n.getComponent(UIOpacity)||n.addComponent(UIOpacity);o.opacity=on?0:255;if(!on)n.getComponent(UITransform)!.setContentSize(64,64);});
-  if(on&&!this.tags.length)for(const role of ['bag','journal','settings'] as const){const t=this.box('IslandPropTag-'+role,this.dock,0,0,40,24);t.addComponent(Graphics);const l=this.text(t,ISLAND_PROPS.buttons[role].label,0,0,13,40,ISLAND_PROPS.tag.text);l.isBold=true;l.overflow=Label.Overflow.NONE;this.tags.push(t);}
-  for(const t of this.tags)t.active=on;const w=this.width,h=this.height;this.width=0;this.height=0;if(this.enabled&&w>0&&h>0)this.sync(w,h,true);
+  const w=this.width,h=this.height;this.width=0;this.height=0;if(this.enabled&&w>0&&h>0)this.sync(w,h,true);
  }
  private layoutProps(){
   const L=propButtonLayout(this.width,this.height);
   L.slots.forEach((s,i)=>{const n=this.buttons[i],t=n.getComponent(UITransform)!;if(t.width!==s.hit.width||t.height!==s.hit.height)t.setContentSize(s.hit.width,s.hit.height);n.setPosition(s.hit.x,s.hit.y,0);
-   const tag=this.tags[i];if(!tag)return;tag.setPosition(s.tag.x,s.tag.y,0);tag.getComponent(UITransform)!.setContentSize(s.tag.width,s.tag.height);
-   this.tagSlots[i]=s;});
-  this.paintTags();
- }
- /** Tag card + label colours at the current night weight (T9n; day colours at weight 0 are the T9 ones). */
- private paintTags(){
-  const c=tagColorsAt(Math.max(0,this.tagNight));
-  this.tagSlots.forEach((s,i)=>{const tag=this.tags[i];if(!tag||!s)return;
-   const g=tag.getComponent(Graphics)!,w=s.tag.width,h=s.tag.height,r=h/2,lw=Math.max(1.5,s.tag.fontSize/10);g.clear();
-   g.fillColor=new Color(c.shadow);g.roundRect(-w/2,-h/2-2,w,h,r);g.fill();
-   g.fillColor=new Color(c.fill);g.roundRect(-w/2,-h/2,w,h,r);g.fill();g.strokeColor=new Color(c.edge);g.lineWidth=lw;g.roundRect(-w/2+lw/2,-h/2+lw/2,w-lw,h-lw,r-lw/2);g.stroke();
-   const l=tag.getComponentInChildren(Label)!;l.color=new Color(c.text);l.fontSize=s.tag.fontSize;l.lineHeight=s.tag.fontSize+4;l.node.getComponent(UITransform)!.setContentSize(w,h);});
+  });
  }
  close(){this.deferred=false;this.page=null;this.shown=null;this.serial++;this.popups?.clear();if(isValid(this.dock,true))this.dock.active=true;}
  private open(page:Page){if(this.dead||!this.enabled)return;this.page=page;this.serial++;this.dock.active=false;this.root.setSiblingIndex(this.root.parent!.children.length-1);this.paint();}
  private dispatch(fn:()=>any){if(!this.enabled||this.dead||!this.page)return;this.close();this.options.invoke(fn);}
  private safeRead(fn:()=>any){try{return fn();}catch{return null;}}
- private gate(region:string){const gates=this.safeRead(this.options.gates);return gates?.r5?.find((x:any)=>x.region===region);}
  private paint(){
   if(!this.page||this.dead)return;const page=this.page,serial=++this.serial,live=()=>!this.dead&&this.enabled&&serial===this.serial;
   const done=()=>{if(serial===this.serial&&!this.popups.any()){this.page=null;this.dock.active=true;}};
-  if(page==='bag'){const status=this.safeRead(this.options.mainlineStatus);openBag(this.popups,status?.journey,'island',this.toolArt).options.onClose=done;}
+  if(page==='bag'){const status=this.safeRead(this.options.mainlineStatus);openBag(this.popups,status?.journey,'island',this.toolArt,undefined,undefined,this.options.wearCharm).options.onClose=done;}
   else if(page==='settings')openSettings(this.popups,{onClose:done});
   else if(page==='update'){const upd=(globalThis as any).__qfUpdate;openUpdate(this.popups,()=>{try{upd?.apply?.();}catch(e){console.warn('[UPDATE] apply',String(e));}},()=>this.updateGate.later()).options.onClose=done;}
   else if(page==='rest'){const night=this.safeRead(this.options.dayNight)?.mode==='night';openRest(this.popups,night,()=>{if(live())this.dispatch(this.options.toggleDayNight);}).options.onClose=done;}
-  else if(page==='journal'){const status=this.safeRead(this.options.mainlineStatus),gates=this.safeRead(this.options.gates);
-   this.deferred=withJourneyUi(ui=>{this.deferred=false;if(!live())return;ui.openJourney(this.popups,status?.journey,gates?.challenges,id=>{if(live())this.chapter(id);},gates?.r5,gates?{stages:gates.stages}:null).options.onClose=done;this.shown='journal';},'journal')==='deferred';}
-  else this.chapter(page);
+  else if(page==='journal'){
+   const book=this.safeRead(this.options.gates)?.book;
+   if(!book){this.close();return;}
+   this.shown='journal';
+   openPocketBook(this.popups,book,id=>{if(live())this.chapter(id);},this.boarding).options.onClose=done;
+  }else this.chapter(page);
  }
+ private boarding=(id:Stop,act:Passage)=>{
+  if(this.dead||!this.enabled||!this.page)return;
+  // Re-read at the actual release, not when the page turned. An interrupted
+  // attempt and a pending journal receipt can change the onward route.
+  const g=this.safeRead(this.options.gates);
+  if(!allowsPassage(g?.book,id,act))return;
+  if(act==='story')this.dispatch(this.options.continueJourney);
+  else if(act==='oldTide')this.dispatch(this.options.enterR4);
+  else if(act==='cloudWalk')this.dispatch(this.options.enterSkycity);
+  else if(act==='challenge'){setLastRegion(id);this.dispatch(()=>this.options.enterRegion(id));}
+ };
  private chapter(region:string){
-  const serial=this.serial,live=()=>!this.dead&&this.enabled&&serial===this.serial&&!!this.page;
-  // v3.3: an open chapter is the earliest moment the region is likely next; let the host warm its assets (never throws).
-  if(this.gate(region)?.ok){try{this.options.prewarm?.(region);}catch{}}
-  this.deferred=withJourneyUi(ui=>{this.deferred=false;if(!live())return;ui.openChapter(this.popups,region,{gate:()=>this.gate(region),r4Open:()=>!!this.safeRead(this.options.gates)?.r4?.some((x:any)=>x.unlocked),
-   stats:()=>{const st=this.safeRead(this.options.mainlineStatus),g=this.safeRead(this.options.gates),i=CHAPTERS.findIndex(c=>c.id===region);const s=chapterSummary(st?.journey,g?.challenges,i);return {stars:s.stars,challenges:s.challenges};},
-   row:()=>{const st=this.safeRead(this.options.mainlineStatus),g=this.safeRead(this.options.gates);return regionRow(region as any,journeyInput(st?.journey,g?.challenges,g?{stages:g.stages}:{stages:[{id:'r05-lake-01',region:'lake'}]}));},
-   enter:()=>{if(live()){setLastRegion(region);this.dispatch(()=>this.options.enterRegion(region));}},skycity:()=>{if(live())this.dispatch(this.options.enterSkycity);},
-   legacyTide:()=>{if(live())this.dispatch(this.options.enterR4);},back:()=>{}}).options.onClose=()=>{if(serial===this.serial&&!this.popups.any()){this.page=null;this.shown=null;this.dock.active=true;}};this.shown=region as Page;},'chapter')==='deferred';
+  if(this.popups.find('ChapterPanel'))return;
+  const book:Book|undefined=this.safeRead(this.options.gates)?.book;
+  const row=book?.rows.find(r=>r.id===region);
+  if(!book||!row){if(!this.popups.any())this.close();return;}
+  if(row.open){try{this.options.prewarm?.(region);}catch{}}
+  this.shown=region as Page;
+  const serial=this.serial;
+  openPocketPage(this.popups,row,book.readOnly,this.boarding).options.onClose=()=>{
+   if(serial===this.serial)this.shown=this.popups.find('JourneyPanel')?'journal':null;
+  };
  }
  private box(name:string,parent:Node,x:number,y:number,w:number,h:number){const n=new Node(name);n.layer=Layers.Enum.UI_2D;parent.addChild(n);n.setPosition(x,y,0);n.addComponent(UITransform).setContentSize(w,h);return n;}
  private text(parent:Node,value:string,x:number,y:number,size:number,w:number,color='#355f53'){const n=this.box('Text',parent,x,y,w,size+10),l=n.addComponent(Label);l.string=value;l.fontSize=size;l.lineHeight=size+4;l.color=new Color(color);l.horizontalAlign=Label.HorizontalAlign.CENTER;l.verticalAlign=Label.VerticalAlign.CENTER;l.overflow=Label.Overflow.SHRINK;return l;}
  dispose(){if(this.dead)return;this.dead=true;this.close();if(isValid(this.root,true))this.root.destroy();}
 }
+
+
+
+

@@ -1,9 +1,13 @@
-import { Node, Prefab, Material, MeshRenderer, Camera, Label, UITransform, UIOpacity, RenderRoot2D, Color, SphereLight, EffectAsset, Mesh, assetManager, AssetManager, instantiate, isValid, utils, game } from 'cc';
+import { Node, Prefab, Material, MeshRenderer, Camera, Label, UITransform, UIOpacity, RenderRoot2D, Color, SphereLight, EffectAsset, Mesh, assetManager, AssetManager, instantiate, isValid, utils, game, Director, director } from 'cc';
 import { fromLookAt, type CameraPose } from '../world-r1/CameraPose';
 import { islandPoseEntry } from '../world-r1/RegionCameraData';
 import { ISLAND_PROPS, PROP_ROLES, propButtonLayout, screenPropPose, signpostHitUi, signpostRectUi, signpostShiftX, uiToScreen, softEllipse, softRing, rippleAt, mixHex, approachNight, lampLightAt, setPropNightWeight, seaColorAt, type FlatMesh, type PropRole, type Rect } from './IslandPropsLayout';
+import { GardenMesh, mesh, vertex, bud } from '../region/GardenMesh';
 import { onPropTap } from './IslandPropTaps';
+import { QuayFloats } from './QuayFloats';
+import { storyObject } from '../ui/StoryObjects';
 import { SeaNightTint } from './SeaNightTint';
+import {fitIslandDock} from '../region/IslandGangway';
 import { realModelArrived } from '../region/TransitionProps';
 
 /**
@@ -15,9 +19,12 @@ import { realModelArrived } from '../region/TransitionProps';
  * caller keeps the flat buttons (ready stays false).
  */
 export class IslandProps {
+  private releaseRamp:(()=>void)|null=null;
   /** Same subscription as IslandPropTaps.onPropTap (exposed on the host for discoverability). */
   static readonly onPropTap = onPropTap;
   readonly root: Node;
+  private quay: QuayFloats | null = null;
+  private gear: QuayGear | null = null;
   private ready_ = false; private failure: string | null = null; private disposed = false;
   private palette: Material | null = null; private lamp: MeshRenderer | null = null; private lampDay: Material | null = null; private night: boolean | null = null;
   private sign: Node | null = null; private palms: Node[] = []; private structures: Node[] = []; private buttons = new Map<PropRole, Node>(); private pivots = new Map<PropRole, Node>();
@@ -29,12 +36,15 @@ export class IslandProps {
   /** T9n-2: unlit amber lamp glass (night), its glow disc, and the night sea tint binding (restored at weight 0). */
   private lampNightMat: Material | null = null; private lampGlow: { node: Node; material: Material } | null = null; private sea: { material: Material; authored: number[]; applied: number; appliedJ: number } | null = null;
   /** Signpost entrance (driven by the host from applyIslandEntrance): 1 = fully shown, 0 = hidden. */
-  private entrance = 1; private fade: { r: MeshRenderer; i: number; m: Material }[] = []; private signText: UIOpacity | null = null; private view = { width: 0, height: 0 };
+  private entrance = 1; private fade: { r: MeshRenderer; i: number; m: Material }[] = []; private signArt: HarborArrow | null = null; private signText: UIOpacity | null = null; private view = { width: 0, height: 0 };
   private water: { meshes: Mesh[]; shadow: Material | null; ripples: { node: Node; material: Material }[] } = { meshes: [], shadow: null, ripples: [] };
   /** R3: the sign's water nodes (contact shadow + ripples) are deactivated with the sign at entrance 0 (not just alpha 0). */
   private waterNodes: Node[] = [];
+  private dockFrame:Parameters<IslandProps['sync']>[0]|null=null;
+  private dockDt=0;
   constructor(parent: Node, private camera: Camera) {
     this.root = new Node('IslandUiProps'); parent.addChild(this.root); this.root.active = false;
+    director.on(Director.EVENT_BEFORE_DRAW,this.followWater,this);
   }
   get ready() { return this.ready_ && !this.disposed; }
   diagnostics() {
@@ -54,13 +64,23 @@ export class IslandProps {
       const S = ISLAND_PROPS.signpost;
       this.sign = this.mount(get(S.prefab), S.position, S.yawDeg, S.scale);
       for (const p of ISLAND_PROPS.palms) this.palms.push(this.mount(get(p.prefab), p.position, p.yawDeg, p.scale));
-      for (const p of ISLAND_PROPS.structures) { const n = this.mount(get(p.prefab), p.position, p.yawDeg, p.scale); this.structures.push(n); if (p.prefab === 'island_dock') realModelArrived('island_dock', n); /* cand7: placeholder boxes go in this same call */ }
+      for (const p of ISLAND_PROPS.structures) { const n = this.mount(get(p.prefab), p.position, p.yawDeg, p.scale); this.structures.push(n); if (p.prefab === 'island_dock') { this.releaseRamp=fitIslandDock(n);realModelArrived('island_dock', n); } /* cand7: placeholder boxes go in this same call */ }
       for (const role of PROP_ROLES) {
         const pivot = new Node('IslandPropPivot-' + role); this.root.addChild(pivot); pivot.active = false;
-        const n = this.mount(get(ISLAND_PROPS.buttons[role].prefab), [0, 0, 0], 0, 1);
-        n.removeFromParent(); pivot.addChild(n); n.setPosition(0, 0, 0); n.setScale(1, 1, 1); n.active = true;
+        let n:Node|undefined;
+        if(role==='settings'){
+          const socket=new Node('IslandSettings');socket.layer=pivot.layer;
+          try { this.gear=new QuayGear(socket); n=socket; }
+          catch(error) { socket.destroy(); console.warn('[Island] gear unavailable',String(error)); }
+        }
+        if(!n){
+          n=this.mount(get(ISLAND_PROPS.buttons[role].prefab), [0, 0, 0], 0, 1);
+          n.removeFromParent();
+        }
+        pivot.addChild(n); n.setPosition(0, 0, 0); n.setScale(1, 1, 1); n.active = true;
         this.pivots.set(role, pivot); this.buttons.set(role, n);
       }
+      this.quay = QuayFloats.mount(this.root, this.pivots);
       this.addSignText(this.sign);
       this.addSignWater();
       this.addLampLight();
@@ -78,13 +98,18 @@ export class IslandProps {
     }
     return n;
   }
-  /** "继续旅程" on the sign face: a 2D Label rendered by the world camera (RenderRoot2D), system font, no font asset. */
+  /** The plaque carries the same sail as the window. Text is an asset failure fallback only. */
   private addSignText(sign: Node) {
+    try {
+      this.signArt = new HarborArrow(sign);
+      this.stats.label = 'carved-sail';
+      return;
+    } catch(e) { console.warn('[Island] sail inlay',String(e)); }
     try {
       const T = ISLAND_PROPS.signpost.text, px = 300; // label pixels per local metre
       const n = new Node('SignText'); n.layer = sign.layer; sign.addChild(n); n.setPosition(T.center[0], T.center[1], T.center[2]); n.setScale(1 / px, 1 / px, 1 / px);
       n.addComponent(RenderRoot2D); const t = n.addComponent(UITransform); t.setContentSize(T.widthM * px * 0.9, T.heightM * px * 0.8);
-      const l = n.addComponent(Label); l.string = T.string; l.fontSize = 104; l.lineHeight = 112; l.isBold = true; l.color = new Color(T.color);
+      const l = n.addComponent(Label); l.string = T.string; l.fontSize = 104; l.lineHeight = 112;l.enableOutline=true;l.outlineWidth=8;l.outlineColor=new Color(255,229,173,248); l.isBold = true; l.color = new Color(T.color);
       l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER; l.overflow = Label.Overflow.SHRINK;
       this.signText = n.addComponent(UIOpacity); this.signLabel = l; this.stats.label = 'render-root-2d';
     } catch (e) { this.stats.label = 'failed:' + String(e); console.warn('[T9_PROPS] sign text unavailable', String(e)); }
@@ -109,14 +134,22 @@ export class IslandProps {
       this.stats.water = 'procedural';
     } catch (e) { this.stats.water = 'failed:' + String(e); console.warn('[T9_PROPS] sign water unavailable', String(e)); }
   }
-  private tickWater(w: number) {
+  private tickWater(w: number, sea:number) {
     const S = ISLAND_PROPS.signpost, W = S.water.ripple, t = game.totalTime / 1000, mix = (a: number, b: number) => a + (b - a) * w;
+    const shadow=this.waterNodes[0];
+    if(shadow&&isValid(shadow,true)){
+      const a=shadow.position;shadow.setPosition(a.x,sea+W.lift*.5,a.z);
+    }
+    if(this.glow&&isValid(this.glow.node,true)){
+      const n=this.glow.node,a=n.position;
+      n.setPosition(a.x,sea+S.lampLight.reflection.lift,a.z);
+    }
     if (this.water.shadow) { const c = new Color(S.water.shadow.color); c.a = Math.round(mix(S.water.shadow.alpha, S.water.shadow.nightAlpha) * this.entrance * 255); this.water.shadow.setProperty('mainColor', c); }
     this.water.ripples.forEach((r, k) => {
       if (!isValid(r.node, true)) return; const a = rippleAt(t, k), c = new Color(mixHex(W.color, W.nightColor, w));
       // grow around the centre between the posts (mesh is centred at centerX)
       const cx = S.water.centerX * S.scale, yaw = S.yawDeg * Math.PI / 180, dx = cx * (1 - a.scale);
-      r.node.setPosition(S.position[0] + this.shiftX + dx * Math.cos(yaw), ISLAND_PROPS.seaY + W.lift, S.position[2] - dx * Math.sin(yaw));
+      r.node.setPosition(S.position[0] + this.shiftX + dx * Math.cos(yaw), sea + W.lift, S.position[2] - dx * Math.sin(yaw));
       r.node.setScale(S.scale * a.scale, 1, S.scale * a.scale);
       c.a = Math.round(mix(W.alpha, W.nightAlpha) * a.alpha * this.entrance * 255); r.material.setProperty('mainColor', c);
     });
@@ -125,6 +158,7 @@ export class IslandProps {
     if (this.lampLight && isValid(this.lampLight, true)) { const on = L.enabled && this.entrance > 0; if (this.lampLight.enabled !== on) this.lampLight.enabled = on; this.lampLight.luminance = this.lampBase * L.scale * this.entrance; }
     if (this.glow && isValid(this.glow.node, true)) { const R = S.lampLight.reflection, c = new Color(R.color); const a = Math.round(R.alpha * (L.scale / S.lampLight.luminanceScale) * this.entrance * 255); c.a = a; this.glow.material.setProperty('mainColor', c); if (this.glow.node.active !== a > 0) this.glow.node.active = a > 0; }
     if (this.lampGlow && isValid(this.lampGlow.node, true)) { const G = S.lampGlass.glow, c = new Color(G.color); const a = Math.round(G.alpha * (L.scale / S.lampLight.luminanceScale) * this.entrance * 255); c.a = a; this.lampGlow.material.setProperty('mainColor', c); if (this.lampGlow.node.active !== a > 0) this.lampGlow.node.active = a > 0; }
+    this.signArt?.tick(0);
     if (this.signLabel && isValid(this.signLabel, true)) this.signLabel.color = new Color(mixHex(S.text.color, S.text.nightColor, w));
   }
   /** T9n-2 / v3.2 night sea: see SeaNightTint (uniform read/write, lazy re-bind, readback-verified). */
@@ -205,8 +239,17 @@ export class IslandProps {
       this.night = lampNight;
       if (this.lamp && isValid(this.lamp, true) && !this.fade.length) { const m = lampNight ? (this.lampNightMat ?? this.palette) : this.lampDay; if (m) { this.lamp.setSharedMaterial(m, 0); this.stats.lampSwaps++; } }
     }
-    if (o.exterior) this.tickWater(this.nightW);
     this.tickSea(this.nightW); // backdrop sea renders with or without the exterior layer
+    this.dockFrame=o;this.dockDt=dt;
+  }
+  // Read the sheet after ShoreBreak.lateUpdate and the final orbit pose.
+  // Anchor the camera rays to the water so the touch targets never swim.
+  private followWater(){
+    const o=this.dockFrame;
+    if(!o||!this.ready||!isValid(this.root,true))return;
+    const now=game.totalTime/1000,dt=this.dockDt;this.dockDt=0;
+    const sea=this.seaTint?.surfaceWorldY()??ISLAND_PROPS.seaY;
+    if(o.exterior)this.tickWater(this.nightW,sea);
     const pose = o.buttons && o.exterior ? this.pose() : null;
     const slots = pose && o.width > 0 && o.height > 0 ? propButtonLayout(o.width, o.height).slots : [];
     for (const role of PROP_ROLES) {
@@ -216,14 +259,15 @@ export class IslandProps {
       const k = o.dock?.k ?? 1, dy = o.dock?.dy ?? 0;
       const [sx, sy] = uiToScreen(slot.prop.x * k, slot.prop.bottom * k + dy, o.width, o.height);
       // Pull changes the world lens only. The pivot keeps this button at the settled wide shot's screen size;
-      // the cream label under it is a canvas tag (IslandJourneyOverlay) on the same slot, so it does not grow either.
-      const a = screenPropPose(pose, this.buttonRef, o.width / o.height, sx, sy, slot.prop.height * k, o.height, ISLAND_PROPS.buttons[role]);
+      const a = screenPropPose(pose, this.buttonRef, o.width / o.height, sx, sy, slot.prop.height * k, o.height, ISLAND_PROPS.buttons[role],sea);
       pivot.setWorldPosition(a.point[0], a.point[1], a.point[2]);
       pivot.setWorldRotation(a.pivotRotation[0], a.pivotRotation[1], a.pivotRotation[2], a.pivotRotation[3]);
       pivot.setScale(a.pivotScale[0], a.pivotScale[1], a.pivotScale[2]);
       n.setRotation(a.localRotation[0], a.localRotation[1], a.localRotation[2], a.localRotation[3]);
       if (!pivot.active) pivot.active = true;
     }
+    this.quay?.sync(this.nightW, now, sea);
+    if(pose)this.gear?.tick(dt);
   }
   /**
    * Signpost entrance step (T2+ sequence, after the bottom-row buttons). e = eased progress from the host's
@@ -247,6 +291,7 @@ export class IslandProps {
     for (const n of this.waterNodes) if (isValid(n, true) && n.active !== e > 0) n.active = e > 0;
     if (e <= 0) { if (this.lampLight && isValid(this.lampLight, true) && this.lampLight.enabled) { this.lampLight.luminance = 0; this.lampLight.enabled = false; }
       for (const g of [this.glow, this.lampGlow]) if (g && isValid(g.node, true) && g.node.active) g.node.active = false; }
+    this.signArt?.reveal(e);
     if (this.signText && isValid(this.signText, true)) this.signText.opacity = Math.round(255 * e);
     if (e >= 1 || e <= 0) { this.endFade(); return true; }
     if (!this.fade.length) this.beginFade();
@@ -257,7 +302,7 @@ export class IslandProps {
   signVisible(): boolean { const n = this.sign; return !!(this.ready && n && isValid(n, true) && n.activeInHierarchy && this.entrance >= 1); }
   private beginFade() {
     for (const r of this.sign!.getComponentsInChildren(MeshRenderer)) {
-      if (r.node.name === 'SignLampGlow') continue; // additive glow fades by its own alpha
+      if (r.node.name === 'SignLampGlow' || r.node.name === 'SailInlay') continue; // additive glow fades by its own alpha
       const count = Math.max(1, r.sharedMaterials.length);
       for (let i = 0; i < count; i++) {
         const shared = r.sharedMaterials[i]; if (!shared || !shared.effectAsset) continue;
@@ -281,5 +326,75 @@ export class IslandProps {
     const r = signpostHitUi(pose, width, height, this.shiftX); if (!r) return null;
     return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
   }
-  dispose() { if (this.disposed) return; this.endFade(); this.restoreSea(); this.lampGlow?.material.destroy(); this.lampGlow = null; this.glow?.material.destroy(); this.glow = null; this.lampLight = null; this.signLabel = null; setPropNightWeight(0); this.disposed = true; this.ready_ = false; for (const m of this.water.meshes) m.destroy(); this.water.shadow?.destroy(); for (const r of this.water.ripples) r.material.destroy(); this.water = { meshes: [], shadow: null, ripples: [] }; this.waterNodes = []; this.buttons.clear(); this.pivots.clear(); this.palms = []; this.structures = []; this.sign = null; this.lamp = null; if (isValid(this.root, true)) this.root.destroy(); this.lampNightMat?.destroy(); this.lampNightMat = null; }
+  dispose() { if (this.disposed) return;director.off(Director.EVENT_BEFORE_DRAW,this.followWater,this);this.dockFrame=null; this.releaseRamp?.();this.releaseRamp=null; this.endFade(); this.restoreSea(); this.signArt?.dispose(); this.signArt=null; this.lampGlow?.material.destroy(); this.lampGlow = null; this.glow?.material.destroy(); this.glow = null; this.lampLight = null; this.signLabel = null; setPropNightWeight(0); this.disposed = true; this.ready_ = false; for (const m of this.water.meshes) m.destroy(); this.water.shadow?.destroy(); for (const r of this.water.ripples) r.material.destroy(); this.water = { meshes: [], shadow: null, ripples: [] }; this.waterNodes = []; this.gear?.dispose(); this.gear=null; this.quay?.dispose(); this.quay=null; this.buttons.clear(); this.pivots.clear(); this.palms = []; this.structures = []; this.sign = null; this.lamp = null; if (isValid(this.root, true)) this.root.destroy(); this.lampNightMat?.destroy(); this.lampNightMat = null; }
+}
+
+
+/** The same carving shown on the pause screen. Its feet rest on the old
+ * prop's waterline and it stays inside the original prefab's bounds. */
+class QuayGear extends GardenMesh {
+  constructor(parent:Node) {
+    super(parent,'QuayGear');
+    try {
+      const g=storyObject('gear');
+      if(!g?.indices.length)throw Error('Missing settings carving');
+      const box=ISLAND_PROPS.buttons.settings;
+      const scale=Math.min(box.widthM,box.heightM)/1.61;
+      const p=g.positions;
+      let low=Infinity,deep=0;
+      for(let i=0;i<p.length;i+=3){
+        low=Math.min(low,p[i+1]);
+        deep=Math.max(deep,Math.abs(p[i+2]));
+      }
+      const depth=Math.min(scale,.5*box.depthM/Math.max(deep,.0001));
+      for(let i=0;i<p.length;i+=3){
+        p[i]*=scale;p[i+1]=(p[i+1]-low)*scale;p[i+2]*=depth;
+      }
+      this.paint('Enamel',g,[1,1,1],[.78,.84,.94]);
+      this.load();
+    } catch(error) { this.dispose(); throw error; }
+  }
+}
+
+/** Carved and bevelled by hand in the local XY plane. The signpost hit box stays untouched. */
+class HarborArrow extends GardenMesh {
+  private dye:Material;
+  private opacity=1;
+  constructor(parent:Node) {
+    super(parent,'TravelInlay');
+    const c=ISLAND_PROPS.signpost.text.center;
+    this.group.setPosition(c[0],c[1],c[2]+.007);
+    const g=mesh();
+    const enamel=(color:number,p:number[][],z=.015)=>{
+      const n=p.length,x=p.reduce((u,q)=>u+q[0],0)/n,y=p.reduce((u,q)=>u+q[1],0)/n;
+      for(let j=0;j<3;j++){
+        const scale=[1.07,1,.85][j];
+        for(let k=0;k<n;k++){
+          const [a,b]=p[k];
+          vertex(g,x+(a-x)*scale,y+(b-y)*scale-(j===0 ? .015:0),z+[0,.015,.024][j],color,j===0 ? .39:j===1 ? .75:b>=y?1.22:.96);
+        }
+        if(j>0){
+          const s=g.positions.length/3-n;
+          for(let i=0;i<n;i++){const m=s+i,l=s+(i+1)%n; g.indices.push(m-n,l-n,l,m-n,l,m);}
+        }
+      }
+      const k=vertex(g,x,y,z+.036,color,1.10);
+      for(let i=0;i<n;i++)g.indices.push(k,k-n+i,k-n+(i+1)%n);
+    };
+    bud(g,-.485,.068,.021,.093,.093,.035,0xffaf38,14);
+    enamel(0x147885,[[-.464,-.041],[-.246,.209],[-.246,-.041]]);
+    enamel(0xf26a3f,[[-.202,-.041],[-.202,.158],[-.04,-.041]]);
+    enamel(0x995036,[[-.544,-.077],[.01,-.077],[-.092,-.156],[-.455,-.156]]);
+    // Three convex pieces meet on the ridge of the forward arrow.
+    enamel(0x107366,[[.141,-.035],[.468,-.035],[.468,.042],[.141,.042]],.008);
+    enamel(0x107366,[[.338,.119],[.396,.184],[.585,.005],[.477,-.007]],.019);
+    enamel(0x107366,[[.338,-.117],[.396,-.18],[.585,.005],[.477,.007]],.019);
+    this.dye=this.paint('SailInlay',g,[1,1,1],[1,.93,.76],3).mat;
+    this.load();
+  }
+  reveal(alpha:number) {
+    if(alpha===this.opacity)return;
+    this.opacity=alpha;
+    this.dye.setProperty('mainColor',new Color(255,255,255,Math.round(255*alpha)));
+  }
 }

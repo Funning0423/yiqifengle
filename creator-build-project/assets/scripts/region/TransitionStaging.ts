@@ -33,7 +33,14 @@ export const TRANSITION_STAGING=Object.freeze({
   *  B5 walks off the rim onto anchor_spawn_girl so board handoff (skycityVisitPose spawn+court) frames her on the deck,
   *  not on soft cloudsea at the balloon rim (Funning/PM sea-landing). tip ggbot/b20-meadow-c-skycity-rt@606f434e FX align.
   *  Basket root y 0.01 (+0.12 m vs flight end key). */
- skycity:{stepDown:[5.192,-0.02,42.262] as Vec,deckEdge:[5.107,-0.02,41.519] as Vec,s1:[1.9,-0.077,36.6] as Vec,s0New:[-1.40009,-0.07002,32.59992] as Vec,s0YawDeg:151.7,basketRootY:0.01},
+ // The ring is centred on (0,30). Its low eastern opening spans 28°–38°.
+ // Take the gap between the posts, then turn across the flat stone court.
+ // These points drive both the walking track and its grass verge.
+ skycity:{stepDown:[5.192,-.02,42.262] as Vec,deckEdge:[5.107,-.02,41.519] as Vec,
+  approach:[[5.116,.023,41.31],[5.19,.036,39.7],[5.02,.021,38.34],[4.76,.011,37.48],[4.566,.004,36.88],
+   [4.457,.002,36.45],[4.428,.002,36.13],[4.345,.002,35.77],[4.266,.003,35.615],[4.205,.081,35.493],[4.1615,.081,35.407],
+   [3.86,.081,35.10],[3.35,.081,34.87],[2.68,.081,34.68]] as Vec[],
+  s1:[1.2,.081,33.8] as Vec,s0New:[-1.40009,.10,32.59992] as Vec,s0YawDeg:-114.77,basketRootY:0.01},
  /** Segment 5a mooring — 场景设计部 FINAL (scene/b19-transition-spaces-on-59aa 3924dab4, transition-anchors.json): option C
   *  alternate point. World (100.191,18.908,122.960) yaw −66.19°; skycity-local (−14.8,0.09,−38.8) yaw 52.65°; gap 1.485 m.
   *  S6 → door-stand straight walk 16.97 m at her NATURAL speed (NodeWalker.WALK_SPEED_MPS); door-stand faces 101.4° (door opens
@@ -42,10 +49,15 @@ export const TRANSITION_STAGING=Object.freeze({
   *  NOTE: the runtime lakeside ride still uses T-03's LakesideBalloon walk/launch knobs (运镜bot) — wire these points there. */
  skyMooring5a:{option:'C' as 'B'|'C'|'pending',provisional:false,pending:false,source:'scene/b19-transition-spaces-on-59aa 3924dab4',
   world:[100.191,18.908,122.960] as Vec,worldYawDeg:-68.19,pos:[-14.8,0.09,-38.8] as Vec,yawDeg:50.65/* door2: world −68.19 (was 52.65 / −66.19) */,gapM:1.485,
-  walkWorld:[[83.320,18.852,130.795],[86.386,18.848,129.115],[89.451,18.848,127.435],[92.516,18.848,125.755],[95.582,18.848,124.075],[98.509,18.848,123.484]] as Vec[],
+  walkWorld:[[83.320,18.852,130.795],[86.386,18.793,129.115],[89.451,18.817,127.435],[92.516,18.818,125.755],[95.582,18.830,124.075],[98.509,18.862,123.596],
+  // Ease round the jamb before reaching. Both forefeet rest on the step,
+  // with the right fingertips at the raised leather pull on door A.
+  [98.992,18.879,123.353]] as Vec[],
+  // Lift only on toe-off. Keep the three heights on the same line to stand_point.
+  boarding:[[99.084,18.879,123.323],[99.368,18.879,123.230],[99.441,18.895,123.206],[99.475,18.909,123.195]] as Vec[],
   doorStandYawDeg:101.4,threshold:[99.422,18.908,123.299] as Vec,inBasket:[100.523,18.908,122.846] as Vec,inBasketYawDeg:113.8,
   seat:[100.072,18.908,123.047] as Vec,seatBackM:0.494,hinge:[99.584,18.908,123.665] as Vec,doorOpenDeg:100,doorOpenS:0.8,
-  walkPathM:16.97,boardPathM:2.12,boardS:3.56/* 场景设计部: 2.12 m incl. the 0.494 m back-up, with walk_start/stop + back-step, at 0.8 m/s nominal */,walkMps:WALK_SPEED_MPS},
+  walkPathM:17.48,boardPathM:1.61,boardS:2.96/* includes stop and the 0.494 m back-up onto the seat */,walkMps:WALK_SPEED_MPS},
  walkMps:0.9,basketWalkMps:0.8,
 });
 /** Compression retime (Grok Bot 2026-10-25: caps island→meadow ≤45 s, meadow→skycity ≤50 s, skycity→lakeside ≤40 s).
@@ -80,7 +92,7 @@ export function segmentTotals(D=TRANSITION_DURATIONS):Record<string,number>{cons
  for(const [k,v] of Object.entries(D))o[k]=Math.round(Object.values(v as Record<string,number>).reduce((a,b)=>a+b,0)*100)/100;
  o.meadowToSkycity=Math.round((o.seg3+o.seg4)*100)/100;o.skycityToLakeside=Math.round((o.seg5a+o.seg5b)*100)/100;return o;}
 /** B5 deck walk as BalloonTransit plays it: min(table, max(1.5, path / walkMps)) over stepDown → deckEdge → s1 → spawn_girl. */
-export function b5ToPathS(cap:number=TRANSITION_DURATIONS.seg4.toPath):number{const K=TRANSITION_STAGING.skycity,via:[number,number,number]=[3.55,-0.05,39.05],p=[K.stepDown,K.deckEdge,via,K.s1,K.s0New];let L=0;
+export function b5ToPathS(cap:number=TRANSITION_DURATIONS.seg4.toPath):number{const K=TRANSITION_STAGING.skycity,p=[K.stepDown,K.deckEdge,...K.approach,K.s1,K.s0New];let L=0;
  for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]);return Math.min(cap,Math.max(1.5,L/TRANSITION_STAGING.walkMps));}
 export type Beat={id:string;t0:number;t1:number;overlapsWith?:string};
 const r2=(x:number)=>Math.round(x*100)/100;

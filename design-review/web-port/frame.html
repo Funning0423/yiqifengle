@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a1f38"><title>咦，起风了</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20fill%3D%22%23ffefcd%22%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%2F%3E%3Ccircle%20fill%3D%22%23ffbc47%22%20cx%3D%228.5%22%20cy%3D%227.8%22%20r%3D%224.1%22%2F%3E%3Cpath%20fill%3D%22%23ee7244%22%20d%3D%22M17%203v14h11zM5%2019h23l-5%205H10z%22%2F%3E%3Cpath%20fill%3D%22%2335aaa9%22%20d%3D%22M15%206%205%2017h10z%22%2F%3E%3Cpath%20d%3D%22M4%2026q4-2%2012%200t12%200%22%20stroke%3D%22%23128689%22%20stroke-width%3D%222.5%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<style>
+*{box-sizing:border-box}body,html{margin:0;width:100%;height:100%;background:#0a1f38;overflow:hidden;overscroll-behavior:none}
+body{display:grid;place-items:center}#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:fixed;left:50%;top:50%;transform-origin:center;transform:translate(-50%,-50%) scale(var(--size,1));width:390px;height:844px;isolation:isolate;overflow:hidden;background:#102b43}
+@media(prefers-reduced-motion:no-preference){main{transition:transform .32s cubic-bezier(.18,.7,.23,1)}}
+iframe{display:block;width:390px;height:844px;border:none;touch-action:none}
+@media(min-aspect-ratio:3/5){main{border-radius:20px;box-shadow:0 0 0 1.5px #ffedc769,0 0 0 7px #0313255e,0 22px 70px #021021aa}}
+</style></head>
+<body><canvas id="sky" aria-hidden="true"></canvas>
+<main><iframe id="play" title="咦，起风了" allow="autoplay; fullscreen"></iframe></main>
+<script>
+const $=id=>document.getElementById(id);
+const sea=$('sky'),ctx=sea.getContext('2d');
+// Every stop uses the same vertical field. Keep board and journey cameras
+// continuous when the scene takes over from a popup on a short phone.
+let lip=0,scale=1;
+window.__windViewport={use(){return lip},get lip(){return lip},get scale(){return scale}};
+function reserve(){
+ const win=$('play').contentWindow;
+ if(!win?.document?.documentElement)return;
+ win.document.documentElement.style.setProperty('--wind-lip',lip+'px');
+ win.document.documentElement.style.setProperty('--wind-hit',Math.min(64,Math.max(44,Math.ceil(44/scale)))+'px');
+ win.dispatchEvent(new win.Event('wind-reserve'));
+}
+function fit(){
+ const w=innerWidth,h=innerHeight,wide=w/h>=.6;
+ const tight=!wide;
+ const size=Math.min(w/390,(h-(wide?32:0))/(tight?694:844));
+ document.documentElement.style.setProperty('--size',size);
+ const next=tight?Math.ceil(Math.max(0,422-h/Math.max(.01,size*2))):0;
+ if(next!==lip||size!==scale){lip=next;scale=Math.max(.01,size);reserve()}
+ if(!wide){sea.hidden=true;return;}
+ sea.hidden=false;
+ const d=Math.min(devicePixelRatio,1.5,1980/w);
+ sea.width=w*d;sea.height=h*d;ctx.setTransform(d,0,0,d,0,0);
+ let seed=119;const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+ const day=new Date().getHours()>=6&&new Date().getHours()<18;
+ const y=h*.592;
+ function wash(y0,y1,stops){const g=ctx.createLinearGradient(0,y0,0,y1);stops.forEach(([k,c])=>g.addColorStop(k,c));ctx.fillStyle=g;ctx.fillRect(0,y0,w,y1-y0)}
+ function halo(x,y,r,color){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'rgba(255,227,174,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
+ function dot(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+ const x0=Math.max((w-h*.46)/4,w*.092),y0=h*.29;
+ wash(0,h,day?[[0,'#477d99'],[.4,'#a6ccd1'],[.6,'#ffe4bc'],[1,'#476878']]:[[0,'#06122b'],[.38,'#193959'],[.53,'#4a687b'],[.6,'#dda884'],[1,'#2c424f']]);
+ if(!day)for(let i=0;i<w*.31;i++){
+  const x=rand()*w,b=rand()*.52*h,r=rand()**4;dot(x,b,.33+r*.94,'rgba(244,252,255,'+(.18+r*.68)+')');
+  if(r>.91){ctx.fillStyle='#dfefff52';ctx.fillRect(x-.35,b-4,.7,8);ctx.fillRect(x-3,b-.35,6,.7)}
+ }
+ halo(x0,y0,h*.31,day?'#fff2d088':'#b1d6ff32');halo(x0,y0,h*.071,'#fff1c456');
+ dot(x0,y0,h*.029,'#fff2d5');
+ for(let i=0;i<18;i++){
+  const x=rand()*w,b=h*(.23+rand()*.34),s=(.04+rand()*.25)*h;
+  const grad=ctx.createLinearGradient(0,b-s*.21,0,b);grad.addColorStop(0,day?'#fffcf0a0':'#aec9dc39');grad.addColorStop(1,day?'#ffebce40':'#abc9ee05');ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(x-s,b);
+  ctx.bezierCurveTo(x-s*.7,b-s*.012,x-s*.38,b-s*.13,x-s*.26,b-s*.09);
+  ctx.bezierCurveTo(x-s*.1,b-s*.26,x+s*.1,b-s*.2,x+s*.23,b-s*.06);
+  ctx.quadraticCurveTo(x+s*.3,b-s*.12,x+s,b);ctx.fill();
+ }
+ wash(y,h,day?[[0,'#77b6bb'],[.2,'#4d969d'],[1,'#113e52']]:[[0,'#527991'],[.055,'#2d5974'],[.37,'#123f5d'],[1,'#061e37']]);
+ for(let i=0;i<w*2.5;i++){
+  const p=rand()**1.6,x=rand()*w,b=y+p*(h-y),q=Math.abs(x-x0)/(h*(.03+.15*p));
+  ctx.fillStyle=q<rand()?'rgba(255,232,176,'+(.1+.54*rand())+')':'rgba(184,221,226,'+(.03+rand()*.17)+')';
+  ctx.fillRect(x,b,(.5+p)*(.7+rand()*39),.35+rand()*(.5+p));
+ }
+ function ridge(x,b,s,c,d,lights=false){
+  ctx.save();ctx.translate(x,b);ctx.scale(s*d,s);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(-.1,0);
+  ctx.bezierCurveTo(.08,-.17,.17,-.3,.3,-.18);ctx.bezierCurveTo(.45,-.22,.4,-.13,.55,-.14);ctx.lineTo(.72,-.047);ctx.lineTo(.84,-.039);ctx.lineTo(1,0);ctx.fill();ctx.restore();
+  if(lights)for(let j=0;j<10;j++){const a=x+s*d*(.12+rand()*.50);dot(a,b-s*(.018+.03*rand()),1,'#ffd39a');halo(a,b-s*.024,6,'#ffc47655');ctx.fillStyle='#ffc89038';ctx.fillRect(a,b+2,.8,rand()*10)}
+ }
+ const span=Math.max(w*.22,(w-h*.46)*.56);
+ ridge(0,y+1,span,day?'#669098':'#314863',1);ridge(w,y+1,span*.92,day?'#678e95':'#2d425b',-1);
+ ridge(0,y+h*.035,span*.69,day?'#355f6f':'#152e49',1,!day);ridge(w,y+h*.077,span*.79,day?'#3d6970':'#102a43',-1,!day);
+ ridge(w,h*1.018,span*.71,'#081f31',-1);ridge(0,h*1.04,span*.92,'#082636',1);
+ for(let i=0;i<95;i++){let d=i%2?1:-1,x=d===1?0:w; x+=d*rand()**2*span*.45;const l=rand()*h*.2+.015*h,u=(rand()-.32)*d*l;ctx.fillStyle=i%3?'#0a2734':'#081d2f';ctx.beginPath();ctx.moveTo(x,h);ctx.quadraticCurveTo(x,h-l*.95,x+u,h-l);ctx.quadraticCurveTo(x+u*.28,h-l*.76,x+8,h);ctx.fill()}
+}
+$('play').addEventListener('load',reserve);fit();$('play').src='game.html'+location.search;let frame;
+addEventListener('resize',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(fit)});
+</script></body></html>

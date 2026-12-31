@@ -50,7 +50,7 @@ export async function loadRegionPrefab(def:RegionDef,progress?:(fraction:number)
     const soft=await loadPrefab({bundle:def.bundle,prefabName:'env_sky_cloudsea_soft'});
     cloudseaPrefabs.set(prefab,soft);
   }
-  if(def.bundle==='region_skycity'&&!mooringPrefabs.has(prefab)){
+  if(def.bundle==='region_skycity'&&!isValid(mooringPrefabs.get(prefab),true)){
     let m:Prefab|null=null;try{m=await loadPrefab({bundle:def.bundle,prefabName:SKY_MOORING_PREFAB});}catch(e){console.warn('[SKY_MOORING] props unavailable',String(e));}
     mooringPrefabs.set(prefab,m);
   }

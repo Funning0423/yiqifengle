@@ -1,3 +1,11 @@
+import {type LakePlayLens,LAKE_FIT_REFUSAL,LAKE_PLAY_FAILURE} from './LakesidePlayFit';
+import {createLakePlayCamera,lakeBoardViewport} from './LakesidePlayCamera';
+import {boardLayout,boardSafeInsets} from '../ui/BoardLayout';
+import {isLakesideBoardActor,mountLakesideNativeBoard} from './LakesideNativeBoard';
+import {mountLakesideInlet,lakesideInletClock} from './LakesideInlet';
+import {INLET_BREATH,keepInlet,previousInlet} from './LakeCrossing';
+import {Director} from 'cc';
+import {reducedMotion} from '../ui/UiPrefs';
 import {bgCamWant} from './BgCamGate';
 import {createSceneFade} from './BoardBackgroundFade';
 import {Animation,AssetManager,ImageAsset,Camera,Color,DirectionalLight,JsonAsset,Mat4,Material,Mesh,MeshRenderer,Node,Prefab,Quat,Texture2D,Vec3,Vec4,SphereLight,assetManager,director,gfx,instantiate,isValid,utils} from 'cc';
@@ -72,13 +80,17 @@ export function lakesideFillMaskTexture(mode:LakesideDayNight):Texture2D|null{
  catch(error){console.error('[QF_LAKE] '+JSON.stringify({event:'land-fill-mask-failed',mode,error:String((error as any)?.message||error)}));return null;}}
 /** Which mask a per-part fill copy currently samples ('' = none yet); copies without an emissiveMap handle are not in it. */
 const lakesideFillMaskMode=new WeakMap<Material,string>();
-function writeLakesideLandFill(m:Material,cls:LakesideLandFillClass,mode:LakesideDayNight,weight:number=1){
- const c=lakesideFillLinear(mode,cls),k=lakesideFillWeight(weight);m.setProperty('emissiveScale',new Vec3(c[0]*k,c[1]*k,c[2]*k));
+function writeLakesideLandFill(m:Material,cls:LakesideLandFillClass,mode:LakesideDayNight,weight:number=1,journey=false){
+ const c=lakesideFillLinear(mode,cls),w=lakesideFillWeight(weight);
+ // The distant shore and peaks are visible while the island still owns the
+ // light. Use the lake's own haze colours until its layered fog takes over.
+ const k=journey&&cls==='far'?w+(1-w)*(mode==='night'?.88:1.64):w;
+ m.setProperty('emissiveScale',new Vec3(c[0]*k,c[1]*k,c[2]*k));
  const had=lakesideFillMaskMode.get(m);if(had!==undefined&&had!==mode){const map=lakesideFillMaskTexture(mode);if(map){m.setProperty('emissiveMap',map);lakesideFillMaskMode.set(m,mode);}}}
 /** r4 land fill, day/night part: re-writes every land material under root from lakesideModeLighting(mode) (board applyDir and the
  *  journey's day/night listener - the one writer). Returns how many land materials were written. */
 export function applyLakesideLandFill(root:Node,mode:LakesideDayNight,weight:number=1):number{const seen=new Set<Material>();let n=0;
- for(const r of root.getComponentsInChildren(MeshRenderer))for(const m of r.sharedMaterials){if(!m||seen.has(m))continue;seen.add(m);const cls=lakesideLandFillOf.get(m);if(cls){writeLakesideLandFill(m,cls,mode,weight);n++;}}
+ for(const r of root.getComponentsInChildren(MeshRenderer))for(const m of r.sharedMaterials){if(!m||seen.has(m))continue;seen.add(m);const cls=lakesideLandFillOf.get(m);if(cls){writeLakesideLandFill(m,cls,mode,weight,root.name==='LakesideJourneyScene');n++;}}
  return n;}
 /** v3.3 static merge (see LakesideStaticMerge.ts): after instancing, every static renderer whose materials match by CONTENT and whose
  *  vertex layout matches is baked into one world-space mesh per <=65,535 vertices; originals are disabled (kept for names/diagnostics).
@@ -178,6 +190,13 @@ function loadPrefabs(b:AssetManager.Bundle){return pinLakesidePalette(b).then(()
  *  must addRef+hold every loaded asset for the caller's lifetime. Returns the instance count. */
 const lakesideGlbOf=new WeakMap<Node,string>();
 /** journey-merge: true for a node mountLakesideScenery instantiated from one of the water GLBs (kept out of the static merge). */
+// Keep this projection of the original crossing independent of static
+// batching. In the aerial view it is the bridge. On approach the detailed
+// fishing inlet sits between the lens and those distant rails.
+export function isLakesideDistantBridge(n:Node){
+ const ref=lakesideGlbOf.get(n);
+ return ref==='LK_bridge.glb'||ref==='LK_bridge_steps.glb';
+}
 export function isLakesideWaterNode(n:Node):boolean{const g=lakesideGlbOf.get(n);return !!g&&(LAKESIDE_DIR_LIGHT_PARAMS.waterGlbs as readonly string[]).includes(g);}
 /** r4-prep D (lead): ONE water parameter source for the board and the journey's lake. Both take their own copy of
  *  lakeside-water.mtl and write it only from LAKESIDE_DIR_LIGHT_PARAMS (static) + lakesideModeLighting(mode) (day/night), so
@@ -192,6 +211,16 @@ export function lakesideWaterMaterial(asset:Material):Material{
  water.setProperty('windParams',new Vec4(gw.dirX,gw.dirZ,gw.strength,0));water.setProperty('rippleParams',new Vec4(rp[0],rp[1],rp[2],0));return water;}
 /** The day/night part of the same source (board applyDir and the journey's day/night listener). r4 (VB): also the per-mode
  *  reflected sky (zenith/low/horizon), tint and reflection-mix floor, so night reflects its own dark blue-teal sky. */
+// W is the visibility of the two physical pairs of bridge lanterns.
+export function showLakesideCrossing(water:Material,present:boolean){
+ const p=LAKESIDE_DIR_LIGHT_PARAMS;
+ water.setProperty('waveParams',new Vec4(p.waterWaveTilt,p.waterWaveFreq,p.waterWaveSpeed,present?1:0));
+}
+export function closeWaterRange(water:Material,mode:LakesideDayNight){
+ const P=LAKESIDE_DIR_LIGHT_PARAMS,M=lakesideModeLighting(mode);
+ // Shift the 23 m fade band for both copies under the same long lens.
+ water.setProperty('lightParams',new Vec4(M.waterMainLightScale,M.waterAmbientScale,P.waterWaveFadeStart+19,P.waterWaveFadeEnd+19));
+}
 export function applyLakesideWaterMode(water:Material,mode:LakesideDayNight){const P=LAKESIDE_DIR_LIGHT_PARAMS,M=lakesideModeLighting(mode),v=(c:readonly number[])=>new Vec4(c[0],c[1],c[2],1);
  water.setProperty('waterTint',v(M.waterTintLinear));water.setProperty('skyZenith',v(M.waterSkyZenithLinear));water.setProperty('skyLow',v(M.waterSkyLowLinear));water.setProperty('skyHorizon',v(M.waterSkyHorizonLinear));
  water.setProperty('specParams',new Vec4(P.waterSpecExponent,P.waterSpecIntensity,P.waterSpecNoise,M.waterSkyReflectFloor));
@@ -269,12 +298,19 @@ export const LAKESIDE_LOAD_FAILED='lakeside-scene-load-failed';
 export function logLakesideFailure(step:string,stageId:string,error:unknown){try{console.error('[QF_LAKESIDE] '+JSON.stringify({event:'load-failed',stageId,step,error:String((error as any)?.message??error)}));}catch{}}
 /** r4-prep A (lead): the board is preloaded during the landing so the swap frame only turns its camera on. */
 export const LAKESIDE_PRELOAD_BATCH=24;
-type LakesideBoardLease=LevelBackgroundLease&{adopt(parent:Node,token:Cancellation):void};
+type LakesideBoardLease=LevelBackgroundLease&{adopt(parent:Node,token:Cancellation,selection:any):void};
 type LakesidePreloadMode={yieldFrame:()=>Promise<void>};
 const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;selection:any;token:Cancellation},pre:LakesidePreloadMode|null=null):Promise<LakesideBoardLease>=>{
- /* TRIAL kit: apply flag BEFORE mountLakesideScenery filters instances (preload runs earlier than initializeManaged). Opt-out ?qflakesidekit=0 still honored. Camera unchanged — lakesideAlignedBoardPose stays 运镜/frame path. */
- try{lakesideBoardKitFromFlag();}catch{/* board-projection optional in pure scene tests */}
+ /* TRIAL kit: apply flag BEFORE mountLakesideScenery filters instances (preload runs earlier than initializeManaged). Opt-out ?qflakesidekit=0 still honored. R5 can raise its own board camera after the original scenic handoff. */
+ let kitOn=false;try{kitOn=lakesideBoardKitFromFlag();}catch{/* board-projection optional in pure scene tests */}
  let token=buildToken,host:Node=parent,scenery:Node|null=null;
+ // Preload does not yet know its consumer. Keep board actors out of its static batch,
+ // but bind only on adoption by an actual R5 lake challenge, never the exploration rig or mainline.
+ const nativeSelection=(s:any)=>kitOn&&s?.provider==='r5'&&/^r0[45]-lake-\d+$/.test(s.stageId);
+ const reserveActors=kitOn&&(!!pre||nativeSelection(selection));
+ let lens:LakePlayLens|null=null;
+ let native:ReturnType<typeof mountLakesideNativeBoard>|null=null;
+ let inlet:ReturnType<typeof mountLakesideInlet>|null=null,alignFlock=false;
  let merged:MergeOut|null=null,guest:LakesideGuest|null=null;
  let step='start',rig:Node|null=null,camera:Camera|null=null,visible=false,paused=true,dead=false,off=()=>{},instances=0,waterTinted=0,waterShaded=0,instanced:Material[]=[];
  const held:Array<{decRef():unknown}>=[];
@@ -289,8 +325,25 @@ const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;
   l.node.lookAt(new Vec3(w.x+f[0],w.y+f[1],w.z+f[2]));l.color=new Color(c[0],c[1],c[2],255);const bi=(lakesideJourneyBaseIllum()??saved.illum/lakesideIslandLightScale(saved.mode))*lakesideIslandLightScale(mode)/* island main light for the current mode: day base (journey capture, else this capture) x island scale; no double scale after the blend */;l.illuminance=bi*M.sunIlluminanceScale;
   if(typeof saved.vis==='number')(l as any).visibility=saved.vis|LAKESIDE_LAYER;
   amb.skyLightingColor=new Color(sk[0],sk[1],sk[2],255);amb.groundLightingColor=new Color(gr[0],gr[1],gr[2],255);amb.skyIllum=bi*M.ambientSkyIllumToSun;
+  // The close, dark water board has no scenic fill. Keep shells and the
+  // three wind-chime pips distinguishable from the pads at night. This
+  // only affects the board lease; restoreDir returns the exact saved values.
+  if(mode==='night'){
+   l.color=new Color(199,207,249,255);l.illuminance=81000;
+   amb.skyLightingColor=new Color(75,108,157,255);amb.groundLightingColor=new Color(82,96,132,255);amb.skyIllum=30000;
+  }
   if(camera&&isValid(camera,true))camera.clearColor=new Color(M.clearColor);
   if(waterMat)applyLakesideWaterMode(waterMat,mode);
+  if(waterMat&&native){
+   // The 30° play lens is ~34–40 m above the visible water. Keep the same
+   // 23 m fade band but centre it beyond the court on the board copy only.
+   closeWaterRange(waterMat,mode);
+   inlet?.grade(mode==='night');
+   if(alignFlock&&inlet){
+    const t=lakesideInletClock();if(t!==undefined)inlet.continueAt(t);
+    alignFlock=false;
+   }
+  }
   if(scenery&&isValid(scenery,true))applyLakesideLandFill(scenery,mode);
   lakesideDiagOnce(camera,l,amb);
   applyFog();};
@@ -319,12 +372,34 @@ const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;
   *  draws), which used to rotate the shared sun to the board yaw on the first level-loading frame - the x/z flip the Mac caught. */
  const drawing=()=>visible&&!dead&&!!camera&&isValid(camera,true)&&camera.enabled&&!!camera.node&&camera.node.activeInHierarchy;
  const syncDir=()=>{if(drawing())applyDir();else if(saved||savedFog)restoreDir();};
- const dispose=()=>{if(dead)return;restoreDir();dead=true;off();offDayNight();if(guest){guest.dispose();guest=null;}if(pre&&isValid(parent,true))parent.destroy()/* preload holder */;if(camera&&isValid(camera,true))camera.enabled=false;if(rig&&isValid(rig,true)){rig.active=false;rig.destroy();}rig=null;camera=null;for(const m of instanced.splice(0))m.destroy();if(merged){for(const m of merged.meshes.splice(0))m.destroy();merged=null;}for(const a of held.splice(0))a.decRef();};
+ let boundStage='',retained=false,stopBreath=()=>{};
+ let incoming=previousInlet(selection?.stageId);
+ const release=()=>{if(dead)return;stopBreath();restoreDir();dead=true;inlet?.dispose();lens?.dispose();native?.dispose();off();offDayNight();if(guest){guest.dispose();guest=null;}if(pre&&isValid(parent,true))parent.destroy()/* preload holder */;if(camera&&isValid(camera,true))camera.enabled=false;if(rig&&isValid(rig,true)){rig.active=false;rig.destroy();}rig=null;camera=null;for(const m of instanced.splice(0))m.destroy();if(merged){for(const m of merged.meshes.splice(0))m.destroy();merged=null;}for(const a of held.splice(0))a.decRef();};
+ const dispose=()=>{
+  if(dead||retained)return;
+  const scene=director.getScene(),eye=camera;
+  if(!scene||!rig||!eye||!isValid(eye,true)||!isValid(rig,true)||!lens||!native||!inlet||!keepInlet(boundStage,eye,inlet.clock,release)){
+    release();return;
+  }
+  // Keep only the rendering until the next camera takes over. Detach before
+  // destroying the old host, and revoke its proof, clock and every tile.
+  retained=true;off();off=()=>{};lens.dispose();lens=null;native.rest();
+  rig.setParent(scene,true);rig.active=true;visible=true;bgCamWant(eye,true);syncDir();inlet.animate(true);
+  let t=0;const start=eye.fov;
+  const tick=()=>{
+   if(dead||!isValid(eye,true)){stopBreath();return;}
+   t=Math.min(1,t+Math.min(.05,Math.max(0,director.getDeltaTime()))/.71);
+   eye.fov=start+INLET_BREATH*t*t*(3-2*t);
+   if(t===1)stopBreath();
+  };
+  stopBreath=()=>director.off(Director.EVENT_BEFORE_DRAW,tick);
+  director.on(Director.EVENT_BEFORE_DRAW,tick);
+ };
  off=token.onCancel(dispose);
  const take=<T extends {addRef():unknown;decRef():unknown}>(a:T):T=>{if(dead)throw Error('lakeside-background-disposed');a.addRef();held.push(a);return a;};
  try{
   step='owner';token.check();const scene=director.getScene();if(!scene||!isValid(parent,true))throw Error('lakeside-background-owner-missing');
-  if(scene.getComponentsInChildren(Camera).some(c=>c.enabled&&(c.visibility&LAKESIDE_LAYER)!==0))throw Error('lakeside-background-layer-conflict');
+  if(scene.getComponentsInChildren(Camera).some(c=>c!==incoming?.camera&&c.enabled&&(c.visibility&LAKESIDE_LAYER)!==0))throw Error('lakeside-background-layer-conflict');
   rig=new Node(LAKESIDE_NODES.rig);rig.active=false;rig.layer=LAKESIDE_LAYER;parent.addChild(rig);
   scenery=new Node(LAKESIDE_NODES.scenery);rig.addChild(scenery);
   // Voice Bot 4728814: the shared mountLakesideScenery (bundle, transforms, prefabs, Array.from missing-check, instantiate) also feeds the journey.
@@ -333,6 +408,12 @@ const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;
   const wp=LAKESIDE_LIGHT_MODE==='dir'?await waitRegionAsset(probeLakesideWaterPack(bundle),token):null;token.check();/* r4.2 item 4: a failed water pack is not loaded again (no engine error); the board keeps its v2 tint like before */
   const waterAsset=wp&&wp.state!=='failed'?await waitRegionAsset(loadMaterial(bundle,LAKESIDE_DIR_LIGHT_PARAMS.waterMaterialPath),token):null;token.check();if(waterAsset)take(waterAsset);
   const list=lakesideSceneInstances((((bundle.get(LAKESIDE_TRANSFORMS,JsonAsset) as JsonAsset|null)?.json as any)?.instances||[]) as LakesideInstance[]);
+  // Retain the journey landmark on the wide flight. With the board lens it
+  // just clips the skyline above the near crossing. Likewise, the hand-placed
+  // rocks, lotus and live chime counters supersede the sample board's buoys.
+  for(const n of scenery.children)if(isLakesideDistantBridge(n)||/^LK_(?:chime_raft|buoy_lantern|dragonfly|lotus|lilypad|wb_line|rope_float|float_rope_soft)\.glb$/.test(lakesideGlbOf.get(n)||'')){
+    for(const r of n.getComponentsInChildren(MeshRenderer))r.enabled=false;
+  }
   instanced=enableLakesideInstancing(scenery);
   if(LAKESIDE_LIGHT_MODE==='dir'){/* v3: the lake gets the lease's own copy of lakeside-water.mtl (Fresnel sky + sun streak + fog); if it failed to
    * load, v2 fallback: tint the lease's instanced palette copy. Assets untouched; copies destroyed with the lease. */
@@ -343,7 +424,7 @@ const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;
    for(const child of scenery.children)if(waterNames.has(child.name))for(const r of child.getComponentsInChildren(MeshRenderer)){const mats=r.sharedMaterials;
     for(let k=0;k<mats.length;k++){const m=mats[k];if(!m)continue;if(water){r.setSharedMaterial(water,k);waterShaded++;}else if(!tinted.has(m)&&instanced.includes(m)){m.setProperty('mainColor',new Color(wc[0],wc[1],wc[2],255));tinted.add(m);}}}
    waterTinted=tinted.size;}
-  step='static-merge';if(lakesideStaticMergeFromEnv()){const water=new Set(list.filter(i=>(LAKESIDE_DIR_LIGHT_PARAMS.waterGlbs as readonly string[]).includes(i.glb)).map(i=>i.name));merged=mergeLakesideStatic(scenery,n=>water.has(n.name));}
+  step='static-merge';if(lakesideStaticMergeFromEnv()){const water=new Set(list.filter(i=>(LAKESIDE_DIR_LIGHT_PARAMS.waterGlbs as readonly string[]).includes(i.glb)).map(i=>i.name));merged=mergeLakesideStatic(scenery,n=>water.has(n.name)||(reserveActors&&isLakesideBoardActor(n)));}
   setLayer(scenery);
   /* r4-prep B: she stays in frame after landing (frozen copy at her landed spot). A preloaded lease takes her copy on adopt (after the landing hook). */
   if(!pre){step='guest';guest=mountLakesideGuest(scenery,LAKESIDE_LAYER);}
@@ -357,24 +438,49 @@ const buildLakesideBoard=async({parent,selection,token:buildToken}:{parent:Node;
   camera.priority=44;camera.usePostProcess=false;camera.clearFlags=Camera.ClearFlag.SOLID_COLOR;camera.clearColor=new Color(lakesideDayClearColor())/* same helper as the day pack + journey day end */;camera.enabled=false;
   // r4-prep A: preloaded → the scene's components load/enable now, a batch of instances per frame, on the board layer with the camera
   // off (nothing draws it). The rig then stays active under the preload holder; only the camera follows "visible and the board host shown".
-  if(pre){step='preload-activate';const kids=scenery.children.slice();for(const k of kids)k.active=false;rig.active=true;
+  if(incoming)rig.active=false; // the previous camera still sees this layer
+  else if(pre){step='preload-activate';const kids=scenery.children.slice();for(const k of kids)k.active=false;rig.active=true;
    for(let i=0;i<kids.length;i++){if(isValid(kids[i],true))kids[i].active=true;if((i+1)%LAKESIDE_PRELOAD_BATCH===0){await pre.yieldFrame();token.check();}}}
   else rig.active=true;/* r4.2 items 10/11: a direct build switches on with the (still hidden) board host, not on the swap frame */
   const showCamera=()=>{if(!camera||!isValid(camera,true))return;bgCamWant(camera,visible&&isValid(host,true)&&host.activeInHierarchy);};
   const fade=createSceneFade(()=>rig,()=>camera,'lakeside');
+  const bindNative=(s:any)=>{if(nativeSelection(s)&&!native){
+    // Match ManagedMobileBoardUI.layout viewport exactly. Fail before the adapter
+    // constructs/persists an R5 attempt on an unplayably small screen.
+    const v=lakeBoardViewport(),w=Math.max(240,v.width),h=Math.max(320,v.height),safe=boardSafeInsets(w,h);
+    lens=createLakePlayCamera(camera!,LAKESIDE_LAYER,()=>!dead&&visible);
+    boundStage=s.stageId;if(incoming&&incoming===previousInlet(boundStage))lens.enterFromWater();
+    lens.configure(boardLayout(w,h,safe,2),safe);if(!lens.supported)throw Error(LAKE_FIT_REFUSAL);
+    if(!waterMat||!waterShaded)throw Error('lake native board requires its live water shader');
+    const boardWater=new Material();instanced.push(boardWater);boardWater.copy(waterMat,{defines:{USE_LAKE_BOARD:true}});
+    waterMat=boardWater;if(useLakesideWater(scenery!,boardWater)<1)throw Error('lake native water renderer absent');
+    native=mountLakesideNativeBoard(scenery!,n=>lakesideGlbOf.get(n),boardWater,state=>inlet?.sync(state));native.setVisible(visible);native.setPaused(paused);
+    if(!reducedMotion())lens.onApproach(u=>native?.emerge(u));
+    try{
+     inlet=mountLakesideInlet(scenery!,LAKESIDE_LAYER,lakesideDayNightMode()==='night',s.stageId);
+     showLakesideCrossing(boardWater,/^r0[45]-lake-0[16]$/.test(s.stageId));
+     alignFlock=s.stageId==='r04-lake-01'&&!incoming;
+     inlet.animate(visible&&!paused);
+    }catch(error){console.warn('[QF_LAKESIDE] inlet unavailable',error);}
+  }};
+  if(!pre)bindNative(selection);
   return {
+   get boardPresentation(){return native?.presentation;},get playLens(){return lens||undefined;},
    setFade:a=>{if(!dead)fade(a);},
-   adopt:(owner,next)=>{if(dead)return;host=owner;off();token=next;off=next.onCancel(dispose);if(!guest&&scenery&&isValid(scenery,true)){step='guest';guest=mountLakesideGuest(scenery,LAKESIDE_LAYER);}showCamera();syncDir();},
-   frame:(_portrait,layout)=>{if(dead)return;token.check();if(!layout||!(layout.width>0&&layout.height>0))throw Error('lakeside-background-layout-missing');if(!applyCameraPose(camera!,lakesideAlignedBoardPose(layout),'lakeside.board-background'))throw Error('lakeside-background-camera-rejected');showCamera();syncDir();},
-   setVisible:value=>{if(dead)return;visible=value;showCamera();if(value)syncDir();else restoreDir();},
-   setPaused:value=>{if(dead)return;paused=value;},
-   diagnostics:()=>({renderer:'region-live-3d',region:'lake',bundle:LAKESIDE_BUNDLE,instances,instancedMaterials:instanced.length,lightMode:LAKESIDE_LIGHT_MODE,waterTinted,waterShaded,fogHeld:!!savedFog,fogMode,mainLightHeld:!!saved,visible,paused,layer:LAKESIDE_LAYER,cameraPriority:44,nodes:LAKESIDE_NODES,dynamicTextureUploads:0,staticMerge:merged?merged.stats:null,guest:guest?guest.renderers:0,preloaded:!!pre,cameraOn:!!camera&&camera.enabled}),
+   adopt:(owner,next,selection)=>{if(dead)return;bindNative(selection);host=owner;off();token=next;off=next.onCancel(dispose);if(!guest&&scenery&&isValid(scenery,true)){step='guest';guest=mountLakesideGuest(scenery,LAKESIDE_LAYER);}showCamera();syncDir();},
+   frame:(_portrait,layout)=>{if(dead)return;token.check();if(!layout||!(layout.width>0&&layout.height>0))throw Error('lakeside-background-layout-missing');if(lens){const safe=boardSafeInsets(layout.width,layout.height);lens.configure(boardLayout(layout.width,layout.height,safe,2),safe);}else if(!applyCameraPose(camera!,lakesideAlignedBoardPose(layout),'lakeside.board-background'))throw Error('lakeside-background-camera-rejected');showCamera();syncDir();},
+   setVisible:value=>{if(dead||retained)return;
+    if(value&&incoming){inlet?.continueAt(incoming.swim());incoming.finish();incoming=undefined;if(rig&&isValid(rig,true))rig.active=true;}
+    if(value&&lens&&lens.fraction<1&&!reducedMotion())native?.emerge(lens.fraction);
+    visible=value;native?.setVisible(value);inlet?.animate(visible&&!paused);showCamera();if(value)syncDir();else restoreDir();},
+   setPaused:value=>{if(dead)return;paused=value;native?.setPaused(value);inlet?.animate(visible&&!paused);},
+   diagnostics:()=>({renderer:'region-live-3d',region:'lake',nativeBoard:native?.diagnostics(),bundle:LAKESIDE_BUNDLE,instances,instancedMaterials:instanced.length,lightMode:LAKESIDE_LIGHT_MODE,waterTinted,waterShaded,fogHeld:!!savedFog,fogMode,mainLightHeld:!!saved,visible,paused,layer:LAKESIDE_LAYER,cameraPriority:44,nodes:LAKESIDE_NODES,dynamicTextureUploads:native?.diagnostics().waterMaskUploads||0,staticMerge:merged?merged.stats:null,guest:guest?guest.renderers:0,preloaded:!!pre,cameraOn:!!camera&&camera.enabled}),
    dispose,
   };
  }catch(error){dispose();
   // Cancellation (player left / superseded entry) is not a failure. Anything else: log the real cause, surface one stable reason;
   // WorldFlow keeps the player on the island (operate() restores the stable place).
-  if(token.cancelled)throw error;logLakesideFailure(step,String(selection?.stageId??''),error);throw Error(LAKESIDE_LOAD_FAILED);}
+  if(token.cancelled||[LAKE_FIT_REFUSAL,LAKE_PLAY_FAILURE].includes(String((error as any)?.message)))throw error;logLakesideFailure(step,String(selection?.stageId??''),error);throw Error(LAKESIDE_LOAD_FAILED);}
 };
 /** r4-prep A: one preloaded board lease (journey arrival / landing hook); the next lakeside board entry adopts it. */
 type LakesideBoardPreload={token:Cancellation;holder:Node;promise:Promise<LakesideBoardLease|null>;adopted:boolean};
@@ -396,6 +502,6 @@ export const createLakesideBoardBackground:LevelBackgroundFactory=async ctx=>{
  const st=boardPreload;
  if(st){boardPreload=null;st.adopted=true;let lease:LakesideBoardLease|null=null;
   try{lease=await ctx.token.wait(st.promise);}catch(error){void st.promise.then(l=>l?.dispose());throw error;}
-  if(lease){lease.adopt(ctx.parent,ctx.token);return lease;}/* preload failed (logged) → the normal build below reports any failure */}
+  if(lease){try{lease.adopt(ctx.parent,ctx.token,ctx.selection);return lease;}catch(error){lease.dispose();throw error;}}/* preload failed (logged) → the normal build below reports any failure */}
  return buildLakesideBoard(ctx);
 };

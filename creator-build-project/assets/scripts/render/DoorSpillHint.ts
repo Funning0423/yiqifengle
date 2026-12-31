@@ -24,7 +24,13 @@ export class DoorSpillHint {
   setView(interior: boolean, exterior: boolean, night: boolean): void {
     this.view = { interior, exterior, night }; if (!interior) { this.shown = 0; this.write(); }
   }
-  advance(dt: number): void { if (!this.material) return; this.shown = stepSpill(this.shown, spillTarget(this.view), dt); this.write(); }
+  // An invitation while seated, not a light carried under the walk.
+  // Keep the original home strength, then ease out as she gets up.
+  advance(dt: number, inviting=true): void {
+    if (!this.material) return;
+    this.shown = stepSpill(this.shown, inviting ? spillTarget(this.view) : 0, dt);
+    this.write();
+  }
   private write(): void {
     const n = this.node, m = this.material; if (!n || !m || !isValid(n, true)) return;
     const a = this.view.interior ? this.shown * spillPeak(this.view.night) : 0, on = a > 1e-3;

@@ -1,3 +1,8 @@
+import {i4Grid} from '../region/I4GardenProjection';
+import {tideGrid} from '../region/TideCoveProjection';
+import {summerGrid} from '../region/SummerField';
+import {fieldGrid,summerKit} from '../region/MeadowFieldProjection';
+import {skyProjected} from '../region/SkyCourtProjection';
 /** Board projection (coast pilot P1, PLAN 20261030-coast-board-pilot §2.2–2.3, Grok Bot decisions 10/30 + P1 notes). Engine-free.
  *  Projects a kit's world board through the kit camera (BoardKit.kitBoardPose / kitProject; read-only, never writes the camera) and answers:
  *  - the projected grid (centres, quads) the pieces are placed on and hit-tested against (nearest projected centre, 44 pt tap boxes);
@@ -92,6 +97,8 @@ export const DEFAULT_LIGHT = Object.freeze({ pieceFill: 0.75, anchorY: 0.18, sha
 /** Projected KitGrid for a world-board kit, or null (→ counted fallback) when the projection is invalid: a tile behind the camera or
  *  closer than EDGE_MIN_PT to a screen edge. */
 export function projectedGrid(kit: RegionBoardKit, w: number, h: number): KitGrid | null {
+  if(kit.id==='i4-root-garden')return i4Grid(w,h);if(kit.id==='tide-cove')return tideGrid(w,h);if(kit.id==='meadow-field')return kit===summerKit?summerGrid(w,h):fieldGrid(w,h);
+  if(kit.id==='sky-court')return skyProjected(w,h);
   const b = projectBoard(kit, w, h); if (!b) return null;
   // Lakeside: water is the carrier (no stone rim). lakesideAlignedBoardPose foreshortens the far row toward the
   // screen edge on tall phones; EDGE_MIN is REPORT-only there so the kit still mounts. Coast keeps the hard gate.

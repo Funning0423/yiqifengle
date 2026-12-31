@@ -1,3 +1,4 @@
+import {resultLight} from './ResultLight';
 import { _decorator, Component, game, Game, BlockInputEvents, tween, Tween, Color, EventTouch, Graphics, Label, Layers, Node, Sprite, UIOpacity, UITransform, Vec3, isValid } from 'cc';
 import { GameAudio } from '../audio/GameAudio';
 import { ART_PX, BoardArt } from './BoardArt';
@@ -235,7 +236,7 @@ export interface PopupViewport { width: number; height: number; safeInsets?: Pop
 export interface PanelGeometry { width: number; height: number; scale: number; offsetX?: number; offsetY?: number; titleY?: number }
 export interface PanelOptions {
   name: string; height: number; title: string; titleArt?: string | null; closable?: boolean; onClose?: () => void;
-  width?: number; dy?: number; tint?: TintSet;
+  width?: number; dy?: number; tint?: TintSet; scenic?: boolean;
 }
 /** Full-screen modal: shade (35 % darken) + BlockInputEvents + framed panel. Opens 0.22 s fade + 0.92→1 ease-out, closes 0.15 s. */
 export class PopupPanel {
@@ -269,9 +270,20 @@ export class PopupPanel {
     return n;
   }
   private closeButton() {
-    const n = uiNode('Close', this.body, 96, 96); n.setPosition(this.width / 2 - 32, this.height / 2 - 24, 0);
-    const s = artSprite(n, 'popup/btn_close', 0, 0, 80, undefined, 'Face'); this.tint.sprite(s, 'ui');
-    pressable(n, s.node, () => this.close(), { sound: 'back' });
+    const n = uiNode('Close', this.body, 110, 110); n.setPosition(this.width/2-52,this.height/2-49,0);
+    const face=uiNode('Face',n,82,82);
+    this.tint.shape(face.addComponent(Graphics),(g,night,alpha)=>{
+      // A small recessed X in the corner. Its unpainted margin remains tappable.
+      const arm=(x:number,y:number,dy:number,r:number,c:Color)=>{
+        g.lineWidth=r*2;g.fillColor=g.strokeColor=c;
+        g.moveTo(-x,-y+dy);g.lineTo(x,y+dy);g.stroke();
+        for(const s of [-1,1]){g.circle(s*x,s*y+dy,r);g.fill();}
+      };
+      for(const s of [-1,1])arm(16,s*16,-2.2,6.24,new Color(255,250,227,Math.round(alpha*218)));
+      for(const s of [-1,1])arm(16,s*16,0,5.57,new Color(51,93,84,Math.round(alpha*239)));
+      for(const s of [-1,1])arm(15,s*15,1.4,2.6,new Color(115,160,143,Math.round(alpha*(110+12*night))));
+    });
+    pressable(n,face,()=>this.close(),{sound:'back'});
   }
   /** Panel-local px → body node position (body origin = panel centre). */
   at(x: number, y: number): [number, number] { return [x, this.height / 2 - y]; }
@@ -320,8 +332,22 @@ export class PopupPanel {
   /** SPEC §4: enter 320 ms cubic-bezier(0.05,0.7,0.1,1), exit 180 ms cubic-bezier(0.3,0,0.8,0.15); alpha on the same curves. */
   private motion() { return this.closing >= 0 ? exitAt(CLOSE_S - this.closing, this.reduced) : enterAt(this.t, this.reduced); }
   private alpha() { return this.motion().alpha; }
+  private evening?:ReturnType<typeof resultLight>|null;
+  private lastLight = -1; private litWidth = 0; private litHeight = 0;
   private paintShade(a: number) {
-    const g = this.shade; g.clear(); g.fillColor = new Color(SHADE.rgb[0], SHADE.rgb[1], SHADE.rgb[2], Math.round(255 * SHADE.alpha * a));
+    const g = this.shade;
+    const w=this.viewW,h=this.viewH,level=Math.round(a*255);
+    if (this.lastLight===level && this.litWidth===w && this.litHeight===h) return;
+    this.lastLight=level;this.litWidth=w;this.litHeight=h;
+    g.clear();
+    if(this.options.scenic){
+      if(this.evening===undefined)try{this.evening=resultLight(g.node,this.options.name==='PausePanel');}
+      catch(e){this.evening=null;console.warn('[result] light fallback',String(e));}
+      if(this.evening){this.evening(w,h,level);return;}
+      g.fillColor=new Color(9,39,53,Math.round(.57*level));g.rect(-w/2,-h/2,w,h);g.fill();
+      return;
+    }
+    g.fillColor = new Color(SHADE.rgb[0], SHADE.rgb[1], SHADE.rgb[2], Math.round(255 * SHADE.alpha * a));
     g.rect(-this.viewW / 2, -this.viewH / 2, this.viewW, this.viewH); g.fill();
   }
   setInputEnabled(on: boolean) { if (on) blockedPressRoots.delete(this.root); else { blockedPressRoots.add(this.root); resetPresses(this.root); } }
@@ -344,7 +370,7 @@ export class PopupPanel {
     this.options.onClose?.();
   }
   /** Remove at once (no animation): host teardown. */
-  destroy() { if (isValid(this.root, true)) { this.setInputEnabled(false); this.root.destroy(); } this.tint.clear(); }
+  destroy() { if (isValid(this.root, true)) { this.setInputEnabled(false); this.root.active=false; this.root.destroy(); } this.tint.clear(); }
   private finish() { const d = this.done; this.done = null; this.destroy(); d?.(); }
 }
 /** Ordered popups of one canvas: the last one is on top; closed panels drop out after their close animation. */
@@ -360,11 +386,24 @@ export class PopupStack {
   find(name: string): PopupPanel | null { this.prune(); for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].options.name === name && !this.list[i].isClosing) return this.list[i]; return null; }
   /** True while any panel is open or still animating (input to the layer below stays blocked). */
   any(): boolean { this.prune(); return this.list.length > 0; }
+  /** names() omits closing UI for navigation; its active BlockInputEvents still owns the physical surface. */
+  blocksUnderlyingInput(except:string):boolean {
+    return this.list.some(p=>p.options.name!==except&&p.root.activeInHierarchy&&!!p.root.getComponent(BlockInputEvents)?.enabledInHierarchy);
+  }
   names(): string[] { this.prune(); return this.list.filter(p => !p.isClosing).map(p => p.options.name); }
   update(dt: number) { const l = this.list.slice(); for (let i = 0; i < l.length; i++) l[i].update(dt); this.prune(); }
   layout() { const v = this.viewport(); for (let i = 0; i < this.list.length; i++) this.list[i].layout(v.width, v.height, v.safeInsets); }
   close(name: string) { const p = this.find(name); if (p) p.close(); }
   clear() { for (let i = 0; i < this.list.length; i++) this.list[i].destroy(); this.list.length = 0; }
-  private syncInput() { const top = this.list.length ? this.list[this.list.length - 1] : null; for (const p of this.list) p.setInputEnabled(p === top && !p.isClosing); }
+  private syncInput() {
+    const top = this.list.length ? this.list[this.list.length - 1] : null;
+    // A glass surface must not show another panel's tappable glyphs through it.
+    // Keep its hierarchy and selection for Back. Only the top panel casts a shade.
+    for (const p of this.list) {
+      if (!p.alive) continue;
+      if (p.root.active !== (p===top)) p.root.active = p===top;
+      p.setInputEnabled(p === top && !p.isClosing);
+    }
+  }
   private prune() { this.list = this.list.filter(p => p.alive); this.syncInput(); }
 }

@@ -1,9 +1,10 @@
 // SceneMusic.ts — 按所在场景切 BGM，并发布环境音层（海浪 / 海鸥 / 风 / 湖）。
 // 对照表在 SceneAudioTable.ts：家里 / 小岛 / 帆船 / 草原 / 湖畔 / 热气球 / 天空之城，外加棋盘。
-// 只读轮询，不改游戏状态。曲目加载失败时回落小岛 BGM，同一个场景只回落一次。
+// 复用当前旅程和棋盘的状态变化，不改游戏状态。曲目加载失败时回落小岛 BGM，同一个场景只回落一次。
 // v0.5：房间可操作（__worldLoading.phase === 'ready'，或场景里没有 WorldIntegrationBoot）后才第一次 setMusic，带淡入。
 // 换场景：正在播时按 SCENE_AUDIO_CROSSFADE_S（2 s）等功率交叉。加载页不请求音乐。
 import { _decorator, Component, director, Director, isValid } from 'cc';
+import { regionalSound } from './RegionalSound';
 import { GameAudio } from './GameAudio';
 import { BGM, SCENE_AUDIO_CROSSFADE_S, resolveSceneAudio, publishSceneBed, applyTransitCue } from './SceneAudioTable';
 import type { SceneAudioProbe, SceneTrackId } from './SceneAudioTable';
@@ -56,7 +57,7 @@ export class SceneMusic extends Component {
   onDestroy() { if (SceneMusic.instance === this) SceneMusic.instance = null; this.flow = null; this.board = null; this.worldBoot = null; }
 
   update(dt: number) {
-    // A/B: when SCENE_AUDIO_POLL_ENABLED is false, keep one-shot first BGM then freeze (no 0.25 s probe).
+    // Keep the initial boot fallback. Afterwards the normal world host sends scene changes directly.
     if (!SCENE_AUDIO_POLL_ENABLED && this.firstLoadAt !== null) return;
     this.poll -= dt; if (this.poll > 0) return; this.poll = POLL_S;
     try { this.step(dt); } catch (e) { /* observation only */ }
@@ -85,12 +86,44 @@ export class SceneMusic extends Component {
   }
   /** Read-only status for logs/tests. */
   diagnostics() { return { roomInteractive: this.firstLoadAt !== null || this.roomInteractive(), firstLoadAt: this.firstLoadAt, current: this.current, fellBack: this.fellBack }; }
-  private step(_dt: number) {
+  private previous:SceneProbe|null=null;
+  private previousCue:any=null;
+  private stampedCue:any=null;
+  private lastFailure=false;
+  /** The host has already read both snapshots. Only changed routing inputs
+   * can create a probe here. No scene walks, timers or scene-wide audio poll.
+   * Cues from the previous voyage cannot advance a newly entered island. */
+  follow(world:any,board:any) {
+    const audio=GameAudio.instance;
+    if(!audio||world.hidden||world.needsResume)return;
+    const j=world.journey,stage=board?.active,atlas=regionalSound.atlas;
+    const live=(globalThis as any).__sceneTransitCue;
+    if(world.state!=='region-travel')this.stampedCue=live;
+    const cue=live!==this.stampedCue&&live?.cue?live:null;
+    const p=this.previous,fail=audio.musicLoadFailed();
+    if(p&&this.firstLoadAt!==null&&p.atlas===atlas&&p.state===world.state&&p.stable===world.stable&&
+       p.boardPresent===!!board&&p.boardProvider===board?.provider&&p.boardRegion===stage?.region&&
+       p.boardStageId===stage?.stageId&&p.journeyPhase===j?.phase&&p.journeyRegion===j?.region&&
+       p.journeyTarget===j?.target&&this.previousCue===cue&&fail===this.lastFailure)return;
+    this.previous={atlas,state:world.state,stable:world.stable,boardPresent:!!board,
+      boardProvider:board?.provider,boardRegion:stage?.region,boardStageId:stage?.stageId,
+      journeyPhase:j?.phase,journeyTarget:j?.target,journeyRegion:j?.region};
+    this.previousCue=cue;this.lastFailure=fail;
+    this.step(0,this.previous,cue);
+  }
+  private step(_dt: number, snapshot?:SceneProbe, activeCue?:any) {
     const audio = GameAudio.instance; if (!audio) return;
     if (this.firstLoadAt === null && !this.roomInteractive()) return;   // loading page / room not ready: never touch music
-    const cue = (globalThis as any).__sceneTransitCue;
-    const decision = resolveSceneAudio(applyTransitCue(this.probe(), cue && cue.cue ? cue : null));
-    if (decision.place !== 'hold') publishSceneBed(decision);
+    const cue = snapshot ? activeCue : (globalThis as any).__sceneTransitCue;
+    const probe = snapshot||{...this.probe(),atlas:regionalSound.atlas};
+    const decision = resolveSceneAudio(applyTransitCue(probe, cue && cue.cue ? cue : null));
+    if (decision.place !== 'hold') {
+      const committed=probe.boardPresent&&(probe.state==='level'||(probe.state==='paused'&&probe.stable==='level'));
+      const hillside=probe.state==='meadow'&&decision.place==='meadow';
+      const exact=decision.site||(committed||hillside?decision.place:'');
+      const owned=regionalSound.choose(exact,SCENE_AUDIO_CROSSFADE_S);
+      publishSceneBed(owned?{...decision,site:exact,layers:[],missing:[]}:decision);
+    }
     const want = decision.track;
     if (want === null) return;
     if (want !== this.current) { this.current = want; this.fellBack = null; }
@@ -103,7 +136,9 @@ export class SceneMusic extends Component {
       console.warn('[SceneMusic] ' + want + ' BGM unavailable, falling back to island BGM:', d.error);
     }
     const track = SCENE_TRACKS[id];
-    if (d && d.path === track.path && (d.bundle || null) === track.bundle && d.status !== 'error') return;
+    if (d && d.path === track.path && (d.bundle || null) === track.bundle && d.status !== 'error') {
+      if(this.firstLoadAt===null)this.firstLoadAt=GameAudio.now();return;
+    }
     if (d && d.status === 'error' && id === 'island' && d.path === track.path) return;   // island itself failed: do not spin
     // First music of the session: fade in over ROOM_FADE_IN_S once it actually starts (island in the room; any track if the room is skipped).
     const first = this.firstLoadAt === null && (!d || !d.path);

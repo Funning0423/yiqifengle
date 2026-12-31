@@ -1,9 +1,10 @@
-import { Sprite, SpriteFrame, Node, Camera, Material, MeshRenderer, EffectAsset, Label, UITransform, UIOpacity, RenderRoot2D, Color, Vec3, Vec4, Layers, resources, utils, isValid, screen } from 'cc';
+import { Mesh, Sprite, SpriteFrame, Node, Camera, Material, MeshRenderer, EffectAsset, Label, UITransform, UIOpacity, RenderRoot2D, Color, Vec3, Vec4, Layers, resources, utils, isValid, screen } from 'cc';
+import { mountGlassVoyage } from './GlassVoyage';
 import { uiNightWeight } from '../ui/NightTint';
 
 /**
  * Glass sign v4-refined3.2 (运镜bot, approved prototype glass-panel-v4refined3.2-20261016T1419Z).
- * A world-space capsule glass card in the home room: 0.80 x 0.28 m, centre (0.05, 1.02, -4.70), world X/Y axes,
+ * A world-space capsule glass card in the home room: 0.80 x 0.28 m, centre (0.116, 1.02, -4.70), world X/Y axes,
  * bob 0.012 m / 3.2 s. Tapping it plays the prototype's 27-frame feedback (scale, ring, ripple, fade) and then leaves
  * home through the normal leaveHome path. Edge AA lives in resources/world/glass-sign.effect (SDF + derivatives):
  * refined2 rim (inset 0.75 local px, 1.3 CSS px, white .43 r^.6) + top highlight (inset 2.2, white .8, width
@@ -11,11 +12,11 @@ import { uiNightWeight } from '../ui/NightTint';
  * Not reproduced from the CSS prototype: backdrop-filter blur(14px) saturate(1.4) (needs a scene-colour grab pass).
  */
 export const GLASS_SIGN = Object.freeze({
-  centre: [0.05, 1.02, -4.70] as const, widthM: 0.80, heightM: 0.28, bobAmp: 0.012, bobPeriod: 3.2,
+  centre: [0.116, 1.02, -4.70] as const, widthM: 0.80, heightM: 0.28, bobAmp: 0.012, bobPeriod: 3.2,
   px: [280, 100] as const, pad: [130, 85] as const, refWidthCss: 123.2,
   rim: { alpha: 0.43, gamma: 0.6, widthCss: 1.3 }, top: { alpha: 0.8, widthCss: 1.2, gamma: 0.6 },
   caption: '出发去看海', leaf: { size: 44, png: 'world/glass-sign-leaf/spriteFrame', bbox: [7, 41, 48] as const, gap: 6 } as const, leaveAtFrame: 27,
-  text: { color: [255, 255, 255, 255] as const, shadow: [0, 40, 60, 115] as const, shadowBlur: 6 },
+  text: { color: [40, 56, 49, 255] as const, shadow: [255, 246, 208, 178] as const, shadowBlur: 3 },
 });
 
 /**
@@ -34,7 +35,7 @@ export const GLASS_SIGN_NIGHT = Object.freeze({
   text: { color: [232, 226, 212, 255] as const, shadow: [20, 12, 5, 200] as const, shadowBlur: 3, outline: [38, 24, 12, 230] as const, outlineWidth: 1.5 },
 });
 const lerp = (a: number, b: number, t: number) => a * (1 - t) + b * t; // exact at both ends
-/** Glass params at night weight w (exported for tests). w = 0 returns the day refine 3.2 values bit-for-bit. */
+/** Glass params at night weight w (exported for tests). Day lettering retains its contrast against the bright wall. */
 export function glassSignLook(w: number) {
   const t = Math.max(0, Math.min(1, Number.isFinite(w) ? w : 0)), N = GLASS_SIGN_NIGHT, D = GLASS_SIGN.text;
   const c4 = (a: readonly number[], b: readonly number[]) => [0, 1, 2, 3].map(i => Math.round(lerp(a[i], b[i], t)));
@@ -42,7 +43,7 @@ export function glassSignLook(w: number) {
     w: t, params3: [lerp(1, N.baseAlpha, t), lerp(1, N.rim, t), lerp(1, N.top, t), 0],
     params4: [lerp(1, N.baseTint[0], t), lerp(1, N.baseTint[1], t), lerp(1, N.baseTint[2], t), 0],
     params5: [lerp(1, N.rimTint[0], t), lerp(1, N.rimTint[1], t), lerp(1, N.rimTint[2], t), 0],
-    text: c4(D.color, N.text.color), shadow: c4(D.shadow, N.text.shadow), shadowBlur: lerp(D.shadowBlur, N.text.shadowBlur, t),
+    text: t < .47 ? [...D.color] : [...N.text.color], shadow: c4(D.shadow, N.text.shadow), shadowBlur: lerp(D.shadowBlur, N.text.shadowBlur, t),
     outline: t > 0 ? [N.text.outline[0], N.text.outline[1], N.text.outline[2], Math.round(N.text.outline[3] * t)] : null, outlineWidth: N.text.outlineWidth,
   };
 }
@@ -55,6 +56,9 @@ export class GlassSign {
   private corners: Vec3[] = [new Vec3(), new Vec3(), new Vec3(), new Vec3()];
   private box: { l: number; r: number; t: number; b: number } | null = null; private onScreen = false;
   private stats = { effect: 'loading' as string, frames: 0, night: 0 };
+  private interim: Node | null = null; private leafReady = false;
+  private interimMesh: Mesh | null = null; private interimMaterial: Material | null = null;
+  private voyage:ReturnType<typeof mountGlassVoyage>|null=null;
   private labels: Label[] = []; private lookW = -1;
 
   constructor(scene: Node, private camera: Camera, private leave: () => void) {
@@ -64,7 +68,11 @@ export class GlassSign {
     this.root.setPosition(S.centre[0], S.centre[1], S.centre[2]); this.root.active = false;
     this.card = new Node('GlassSignCard'); this.card.layer = this.root.layer; this.root.addChild(this.card);
     this.text = new Node('GlassSignText'); this.text.layer = this.root.layer; this.root.addChild(this.text);
-    this.buildText();
+    // Preserve the original SDF lens, hit area and feedback curve. Use the
+    // legacy caption only as a fallback if the boat cannot be constructed.
+    try{this.voyage=mountGlassVoyage(this.root);this.text.active=false;}
+    catch(err){console.warn('[GlassSign] boat fallback',String(err));this.buildText();}
+    try { this.buildWarmup(); } catch (err) { console.warn('[GLASS_SIGN] warmup unavailable', String(err)); }
     resources.load('world/glass-sign', EffectAsset, (err: Error | null, fx: EffectAsset | null) => {
       if (this.disposed) return;
       if (err || !fx) { this.stats.effect = 'failed:' + String(err); console.warn('[GLASS_SIGN] effect unavailable', String(err)); return; }
@@ -83,6 +91,35 @@ export class GlassSign {
     const r = this.card.addComponent(MeshRenderer); r.mesh = mesh; r.setMaterial(m, 0);
     r.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF; r.receiveShadow = MeshRenderer.ShadowReceivingMode.OFF; this.renderer = r;
   }
+  /** The caption can render before the SDF and the leaf arrive. Match its world-space
+   * silhouette using one alpha-blended mesh until the authored shader is active. */
+  private buildWarmup() {
+    if (!EffectAsset.get('builtin-unlit')) return;
+    const S = GLASS_SIGN, positions: number[] = [], colors: number[] = [], indices: number[] = [];
+    // One closed ribbon, with feathered sides. At 123 CSS px across the sign
+    // the middle two rings span about 1.2 px. Match the glass's depth state.
+    const radii = [46, 47.5, 50.25, 51.75], n = 21;
+    for (let j = 0; j < 2 * n; j++) {
+      const right = j < n, a = ((j % n) / (n - 1) + (right ? -.5 : .5)) * Math.PI;
+      for (let k = 0; k < 4; k++) {
+        const x = (right ? 90 : -90) + radii[k] * Math.cos(a), y = radii[k] * Math.sin(a);
+        positions.push(x * S.widthM / S.px[0], y * S.heightM / S.px[1], 0);
+        colors.push(1, 1, 1, k === 0 || k === 3 ? 0 : 1);
+        if (k === 3) continue;
+        const u = 4 * j + k, v = 4 * ((j + 1) % (2 * n)) + k;
+        indices.push(u, u + 1, v, v, u + 1, v + 1);
+      }
+    }
+    const mesh = this.interimMesh = utils.createMesh({ positions, colors, indices }, undefined, { calculateBounds: true });
+    const m = this.interimMaterial = new Material();
+    m.initialize({ effectName: 'builtin-unlit', technique: 3, defines: { USE_VERTEX_COLOR: true },
+      states: { depthStencilState: { depthTest: false, depthWrite: false } } });
+    m.setProperty('mainColor', new Color(255, 219, 168, 49));
+    const rim = this.interim = new Node('GlassSignWarmup');
+    rim.layer = this.root.layer; rim.active = false; this.root.addChild(rim);
+    const r = rim.addComponent(MeshRenderer); r.mesh = mesh; r.setMaterial(m, 0);
+    r.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF; r.receiveShadow = MeshRenderer.ShadowReceivingMode.OFF;
+  }
   /** Caption: world-camera Label (RenderRoot2D), system font, white 600 34px + soft dark shadow, leaf 30px + 12px gap. */
   private buildText() {
     const S = GLASS_SIGN, k = S.widthM / S.px[0];
@@ -91,8 +128,8 @@ export class GlassSign {
     const add = (name: string, s: string, size: number, x: number, w: number) => {
       const n = new Node(name); n.layer = this.root.layer; this.text.addChild(n); n.addComponent(UITransform).setContentSize(w, S.px[1]); n.setPosition(x, 1, 0);
       const l = n.addComponent(Label); l.string = s; l.fontSize = size; l.lineHeight = size + 4; l.isBold = true; l.fontFamily = 'sans-serif'; // bold system face (CSS 600); an outline pass merged strokes into blobs
-      l.color = new Color(255, 255, 255, 255); l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
-      l.enableShadow = true; l.shadowColor = new Color(0, 40, 60, 115); l.shadowOffset.set(0, -1); l.shadowBlur = 6; (l as any).spacingX = 4; this.labels.push(l); return l;
+      l.color = new Color(...S.text.color); l.horizontalAlign = Label.HorizontalAlign.CENTER; l.verticalAlign = Label.VerticalAlign.CENTER;
+      l.enableShadow = true; l.shadowColor = new Color(...S.text.shadow); l.shadowOffset.set(0, -1); l.shadowBlur = S.text.shadowBlur; (l as any).spacingX = 4; this.labels.push(l); return l;
     };
     // G2b: leaf = 48x48 PNG (two leaves #6DBA3C/#A6DB6A, stem, thin dark outline; 8x supersampled then downscaled) drawn at
     // 44 px, visible leaf ~37 px = 1.1x the 34 px caption. Gap 6 px between the VISIBLE leaf edge (PNG bbox x 7..41 of 48) and
@@ -103,7 +140,7 @@ export class GlassSign {
     cap.node.setPosition(g.captionX, 1, 0);
     const leaf = new Node('Leaf'); leaf.layer = this.root.layer; this.text.addChild(leaf); leaf.addComponent(UITransform).setContentSize(S.leaf.size, S.leaf.size);
     leaf.setPosition(g.leafX, 1, 0); const sp = leaf.addComponent(Sprite); sp.sizeMode = Sprite.SizeMode.CUSTOM;
-    resources.load(S.leaf.png, SpriteFrame, (err: Error | null, f: SpriteFrame | null) => { if (err || !f || !isValid(sp, true)) { if (err) console.warn('[GlassSign] leaf png unavailable', String(err)); return; } sp.spriteFrame = f; });
+    resources.load(S.leaf.png, SpriteFrame, (err: Error | null, f: SpriteFrame | null) => { if (err || !f || !isValid(sp, true)) { if (err) console.warn('[GlassSign] leaf png unavailable', String(err)); return; } sp.spriteFrame = f;this.leafReady=true; });
   }
   /** Prototype tap feedback timeline (frames at 30 fps after the tap). */
   private feedback() {
@@ -119,7 +156,7 @@ export class GlassSign {
   sync(dt: number, visible: boolean) {
     if (this.disposed) return;
     this.t += dt; this.stats.frames++;
-    const want = (visible || this.tapT !== null) && !this.left;
+    const want = visible && !this.left;
     if (!want) { this.root.active = false; this.shown = false; this.onScreen = false; this.box = null; if (!visible) this.tapT = null; return; }
     const S = GLASS_SIGN, bob = S.bobAmp * Math.sin(2 * Math.PI * this.t / S.bobPeriod), fb = this.feedback();
     this.root.setPosition(S.centre[0], S.centre[1] + bob, S.centre[2]);
@@ -145,14 +182,23 @@ export class GlassSign {
       this.material.setProperty('params4', new Vec4(...(look.params4 as [number, number, number, number])));
       this.material.setProperty('params5', new Vec4(...(look.params5 as [number, number, number, number])));
     }
+    if (this.interim && this.interimMaterial) {
+      this.interim.active = !this.renderer?.enabledInHierarchy || !this.renderer?.model;
+      if (this.interim.active) {
+        this.interim.setScale(fb.sc, fb.sc, 1);
+        const tint = look.params5;
+        this.interimMaterial.setProperty('mainColor', new Color(255, Math.round(tint[1] * 255), Math.round(tint[2] * 255),
+          Math.round(255 * S.rim.alpha * look.params3[1] * fb.op)));
+      }
+    }
+    this.voyage?.update(this.t,fb.sc,fb.op);
     this.text.setScale(fb.sc * S.widthM / S.px[0], fb.sc * S.heightM / S.px[1], 1);
     if (this.textOpacity) this.textOpacity.opacity = Math.round(255 * fb.op);
     if (fb.f >= S.leaveAtFrame && !this.left) { this.left = true; this.root.active = false; this.leave(); }
   }
   /** Caption colours follow the night weight; only touched when the weight moves, so day keeps the built Label as is. */
   private applyTextLook(look: ReturnType<typeof glassSignLook>) {
-    const q = Math.round(look.w * 255); if (q === this.lookW) return; const first = this.lookW < 0; this.lookW = q;
-    if (first && q === 0) return; // day from the start: the day Label stays exactly as built
+    const q = Math.round(look.w * 255); if (q === this.lookW) return; this.lookW = q;
     for (const l of this.labels) {
       if (!isValid(l, true)) continue;
       l.color = new Color(look.text[0], look.text[1], look.text[2], look.text[3]);
@@ -170,8 +216,14 @@ export class GlassSign {
   busy() { return this.tapT !== null && !this.left; }
   /** After a leave, the next home visit shows the sign again. */
   reset() { this.tapT = null; this.left = false; }
-  diagnostics() { return { ...this.stats, visible: this.root.active, box: this.box ? { ...this.box } : null, corners: this.box ? this.corners.map(c => [c.x, c.y]) : null, tapped: this.tapT !== null, left: this.left, layer: this.root.layer }; }
-  dispose() { if (this.disposed) return; this.disposed = true; if (isValid(this.root, true)) this.root.destroy(); this.material?.destroy(); this.material = null; }
+  diagnostics() { return { ...this.stats, glassModel: !!this.renderer?.model, warmup: !!this.interim?.active, voyageReady:!!this.voyage,leafReady: this.leafReady, visible: this.root.active, box: this.box ? { ...this.box } : null, corners: this.box ? this.corners.map(c => [c.x, c.y]) : null, tapped: this.tapT !== null, left: this.left, layer: this.root.layer }; }
+  dispose() {
+    if (this.disposed) return;
+    this.voyage?.dispose();this.voyage=null;
+    this.disposed = true; if (isValid(this.root, true)) this.root.destroy();
+    this.material?.destroy(); this.material = null;
+    this.interimMesh?.destroy(); this.interimMesh = null; this.interimMaterial?.destroy(); this.interimMaterial = null;
+  }
 }
 
 /** G2b: centred group geometry (card-local px, centre 0): visible leaf width + gap + caption. */

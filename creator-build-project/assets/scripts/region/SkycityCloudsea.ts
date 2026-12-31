@@ -1,4 +1,5 @@
-import {_decorator,Camera,Color,Component,Director,Material,MeshRenderer,Node,Prefab,director,instantiate,isValid} from 'cc';
+import {airlight} from './FlightAtmosphere';
+import {Mesh,MeshRenderer,utils,gfx,_decorator,Camera,Color,Component,Director,Material,Node,Prefab,director,instantiate,isValid} from 'cc';
 import {REGION_BOARD_NIGHT_CLEAR,regionNightNow} from './RegionBoardNight';
 import {SKYCITY_LEG_HEAVY_ENABLED} from './SkycityLegHeavy';
 const {ccclass}=_decorator;
@@ -15,6 +16,28 @@ function find(n:Node,name:string):Node|null{if(n.name===name)return n;for(const 
 @ccclass('SkycityCloudsea')
 export class SkycityCloudsea extends Component{
   private soft:Node|null=null;
+  private dome:Node|null=null;
+  private shell:Mesh|null=null;
+  private domeTint:Material|null=null;
+  private evening:boolean|null=null;
+  private horizon(night:boolean){
+    if(!this.soft)return;
+    if(!this.dome){
+      const dome=this.dome=new Node('天空城·云上的暮色');
+      dome.layer=this.node.layer;this.soft.addChild(dome);
+      const m=this.domeTint=new Material();
+      m.initialize({effectName:'builtin-unlit',defines:{USE_VERTEX_COLOR:true},states:{rasterizerState:{cullMode:gfx.CullMode.NONE}}});
+      const r=dome.addComponent(MeshRenderer);r.setSharedMaterial(m,0);
+      r.shadowCastingMode=MeshRenderer.ShadowCastingMode.OFF;r.receiveShadow=MeshRenderer.ShadowReceivingMode.OFF;
+    }
+    if(this.evening===night)return;
+    const src=airlight(night);
+    const old=this.shell;
+    this.shell=utils.createMesh(src,undefined,{calculateBounds:true});
+    this.dome.getComponent(MeshRenderer)!.mesh=this.shell;
+    if(old&&isValid(old,true))old.destroy();
+    this.evening=night;
+  }
   private prefab:Prefab|null=null;
   private flightHidden=false;
   /** A/B: when skycity-leg heavy OFF, syncDay/camera far only on night flip or flightHidden change. */
@@ -63,7 +86,10 @@ export class SkycityCloudsea extends Component{
     };
     walk(scene);
     // The arriving balloon belongs to the journey rig, outside the old room.
-    const vehicle=this.node.parent?.getChildByName('transport_balloon');if(vehicle)hide(vehicle);
+    const owner=this.node.parent,vehicle=owner?.getChildByName('transport_balloon');
+    // Only the journey owns the B5 exit. Its passenger is still a child of
+    // the basket when the soft cloud sea is first switched on.
+    if(vehicle&&owner?.name!=='RegionJourney-skycity')hide(vehicle);
     for(const n of savedDayNodes.keys())if(isValid(n,true))n.active=false;
     this.clearCameras(scene,156,202,223);
   }
@@ -94,7 +120,7 @@ export class SkycityCloudsea extends Component{
       // A/B: OFF → skip per-frame syncDay full-scene walk + camera far sweep after first settle / night flip.
       // Covers post-land walk-to-plaza continuous hitch (soft cloudsea enabled after setFlightHidden(false)).
       const needDay=SKYCITY_LEG_HEAVY_ENABLED||!this.daySynced||this.lastNight!==night;
-      if(needDay){this.syncDay(scene);this.daySynced=true;this.lastNight=night;}
+      if(needDay){this.horizon(night);this.syncDay(scene);this.daySynced=true;this.lastNight=night;}
       else {seaOwners.add(this);}
       if(!savedSeas.size){const sea=find(scene,'env_sea_surface');if(sea)savedSeas.set(sea,sea.active);}
       for(const sea of savedSeas.keys())if(isValid(sea,true))sea.active=false;
@@ -106,5 +132,5 @@ export class SkycityCloudsea extends Component{
   };
   onEnable(){director.on(Director.EVENT_BEFORE_DRAW,this.sync);}
   onDisable(){director.off(Director.EVENT_BEFORE_DRAW,this.sync);if(this.soft&&isValid(this.soft,true))this.soft.active=false;this.restoreSea();}
-  onDestroy(){if(this.soft&&isValid(this.soft,true))this.soft.destroy();this.prefab?.decRef();this.restoreSea();}
+  onDestroy(){if(this.shell&&isValid(this.shell,true))this.shell.destroy();if(this.domeTint&&isValid(this.domeTint,true))this.domeTint.destroy();if(this.soft&&isValid(this.soft,true))this.soft.destroy();this.prefab?.decRef();this.restoreSea();}
 }

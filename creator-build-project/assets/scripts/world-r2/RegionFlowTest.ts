@@ -10,7 +10,7 @@ import RegionalAPI from '../regional-r05/runtime/index.js';
 import R5Provider from '../regional-r05/runtime/board-session-provider.js';
 let serial=0;
 /** Test build only. All progress is derived by original engine/controller operations in a fresh root. */
-export function createRegionFlowCheckpoint(completed: number, opts?:{allowQa?:boolean;finish?:boolean;anyCheckpoint?:boolean}) {
+export function createRegionFlowCheckpoint(completed: number, opts?:{allowQa?:boolean;finish?:boolean;anyCheckpoint?:boolean;volatile?:boolean}) {
  if(!DEBUG && !opts?.allowQa)throw Error('test-build-only');
  if(![4,8,12].includes(completed)&&!(opts?.allowQa&&opts?.anyCheckpoint&&Number.isInteger(completed)&&completed>=1&&completed<=12))throw Error('unsupported-checkpoint');/* pre-transition: any 1..12 (QA gate only) */
  const namespace='dot-region-flow-test-'+Date.now().toString(36)+'-'+(++serial)+'-'+Math.random().toString(36).slice(2)+':';
@@ -19,7 +19,12 @@ export function createRegionFlowCheckpoint(completed: number, opts?:{allowQa?:bo
   * exactly one writer (this profile's ports), so each lane is served by the same write-through cache as PersistentMainlinePort:
   * each key is read from storage once per profile, and every write re-reads that one key (dropped/failed writes read back as storage). */
  const lanes=new Map<string,any>();let defer=false;/*QF_PROBE_BEGIN*/defer=deferNext;deferNext=false;/*QF_PROBE_END*/
- const raw=(lane:string)=>({getItem:(key:string)=>sys.localStorage.getItem(namespace+lane+':'+key),setItem:(key:string,value:string)=>sys.localStorage.setItem(namespace+lane+':'+key,value)});
+ // The standalone meadow trial only saves in memory. Closing the tab discards it.
+ const sample=new Map<string,string>();
+ const raw=(lane:string)=>opts?.volatile?{
+   getItem:(key:string)=>sample.get(lane+':'+key)??null,
+   setItem:(key:string,value:string)=>{sample.set(lane+':'+key,value);}
+ }:({getItem:(key:string)=>sys.localStorage.getItem(namespace+lane+':'+key),setItem:(key:string,value:string)=>sys.localStorage.setItem(namespace+lane+':'+key,value)});
  const storage=(lane:string)=>{let c=lanes.get(lane);if(!c){c=/*QF_PROBE_BEGIN*/defer?deferredStorage(raw(lane)):/*QF_PROBE_END*/writeThroughStorage(raw(lane));lanes.set(lane,c);}return c;};
  const mainStorage=storage('mainline'),mainline=Object.assign(MainlinePort.createPort(mainStorage),{namespace:namespace+'mainline:',inspect:()=>['forest-mainline-cocos-r1-active','forest-v33-journey','forest-v3-progress','forest-v3-completed'].map(k=>[k,mainStorage.getItem(k)])});
  const controller=mainline.createController();

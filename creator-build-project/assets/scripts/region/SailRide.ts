@@ -8,6 +8,7 @@ import {stopEngineStates} from './EngineAnimStop';
 import {chainMark,guardBeforeWalk} from './TransitionChain';
 import {TRANSITION_DURATIONS} from './TransitionStaging';
 import type {GangwayDriver} from './SailGangway';
+import {pierPan,PIER_PAN_S} from './PierPan';
 import {SAIL_VOYAGE, sailVoyageCamera} from './SailVoyage';
 /** sail-voyage (off by default): parametric departure / open-sea / approach lens. */
 const sailLens:typeof sailCamera=(tl,route,t,screen)=>SAIL_VOYAGE.enabled?sailVoyageCamera(tl,route,t,screen):sailCamera(tl,route,t,screen);
@@ -219,6 +220,9 @@ export function createSailDriver(opts:{
   const sd=opts.timeline.beats.find(b=>b.id==='S-d')!;
   if(!fired.has('sail-cruise-loop-stop')&&prevT<sd.t1-1e-4&&nextT>=sd.t1-1e-4){fired.add('sail-cruise-loop-stop');emitTransit('sail-cruise-loop-stop',{t:nextT,region:sailCueRegion('sail-cruise-loop-stop')});pushSailCue('sail-cruise-loop-stop',nextT);}
  };
+ let pier:ReturnType<typeof pierPan>=null;
+ const lens=(screen:{w:number;h:number})=>pier&&departAt==null&&real<PIER_PAN_S
+  ?pier(real):sailLens(opts.timeline,opts.route,t,screen);
  const step=(dt:number,hidden:boolean)=>{
   if(hidden){setTransitHidden(true);return;}
   setTransitHidden(false);
@@ -231,17 +235,23 @@ export function createSailDriver(opts:{
   const v=sailVehicle(opts.timeline,opts.route,t);
   if(opts.boat)placeBoat(opts.boat,v.pos,v.yaw,v.roll);
   if(seated()&&opts.rider){opts.rider.setPosition(0,0,0);opts.rider.setRotationFromEuler(0,0,0);drawSeated();}
-  const pose=sailLens(opts.timeline,opts.route,t,viewSize());
+  const pose=lens(viewSize());
   opts.art?.sync(v,pose.position,dt,sailNight(),pose.target,t);
  };
  return {
   get t(){return t;},
   get real(){return real;},
+  beginPierPan(from:Pose){
+   if(phase!=='sail'||departAt!=null||real>.1||!SAIL_VOYAGE.enabled||!opts.boat)return false;
+   const dock=sailLens(opts.timeline,opts.route,sc.t0,viewSize());
+   pier=pierPan(from,dock,sailVehicle(opts.timeline,opts.route,0).pos);
+   return !!pier;
+  },
   get phase(){return phase;},
   get arrivalU(){return arrivalU;},
   get arrivalElapsed(){return arrivalElapsed;},
   get departed(){return departAt!=null;},
-  bindRider(node:Node){opts.rider=node;opts.riderHome=node.parent;},
+  bindRider(node:Node){opts.rider=node;opts.riderHome=node.parent;opts.art?.bindRider?.(node);},
   arm(){const b=opts.timeline.beats[0];if(!b?.cue||fired.has(b.id))return;fired.add(b.id);emitTransit(b.cue as any,{t:0,region:sailCueRegion(String(b.cue)),id:b.id});pushSailCue(b.cue,0);},
   markBoard(){if(fired.has('S-b'))return;fired.add('S-b');emitTransit('sail-board',{t,region:sailCueRegion('sail-board'),id:'S-b'});pushSailCue('sail-board',t);},
   /** Sit has finished. Attach her to the seat, then let the hull leave. `budget` is real seconds for S-c..S-e. */
@@ -261,6 +271,12 @@ export function createSailDriver(opts:{
   // overwrote the rig-driven stand_up / walk_loop every frame: she slid ashore and across the meadow seated. Stop every
   // engine-played state instead (same rule as the lakeside get-out, 1033173f).
   releaseRider(){dropSeatedPose();const skel=opts.rider?.getComponent(SkeletalAnimation)||opts.rider?.getComponentInChildren(SkeletalAnimation);stopEngineStates(skel as any,'sail disembark');if(attached&&opts.rider&&opts.riderHome){detachRider(opts.rider,opts.riderHome);attached=false;}},
+  // A separate, save-free meadow preview starts at the same landing as A6.
+  atLanding(path:Vec[]){
+   this.beginArrival(path,1);arrivalU=1;arrivalElapsed=1;
+   const v=sailVehicle(opts.timeline,opts.route,opts.timeline.build05S);
+   if(opts.boat)placeBoat(opts.boat,v.pos,v.yaw,v.roll);
+  },
   beginArrival(path:Vec[],dur:number){
    phase='arrival';arrivalPath=path;arrivalU=0;arrivalElapsed=0;arrivalDur=Math.max(0.5,dur);followYaw={yaw:null};
    arrivalFrom=sailLens(opts.timeline,opts.route,Math.min(t,opts.timeline.build05S),viewSize());
@@ -270,7 +286,7 @@ export function createSailDriver(opts:{
     const board=opts.boardPose||arrivalFrom;
     return sailFollowCamera(arrivalPath,arrivalU,arrivalFrom,board,followYaw);
    }
-   return sailLens(opts.timeline,opts.route,t,screen);
+   return lens(screen);
   },
   onFrame(dt:number,hidden:boolean):Pose{
    const now=Date.now();if(last&&now-last>30000)fade=0.35;last=now;step(dt,hidden);
@@ -284,7 +300,7 @@ export function createSailDriver(opts:{
     if(sailQaEnabled())pushSailFrame({t:arrivalElapsed,real,beat:'arrival',phase,yaw:boat.yaw,roll:boat.roll,boat:opts.boat,pose,departed:departAt!=null});
     return pose;
    }
-   const pose=sailLens(opts.timeline,opts.route,t,v);
+   const pose=lens(v);
    if((camLog as any)?.on){const b=opts.boat&&opts.boat.isValid?opts.boat.worldPosition:null,h=opts.rider&&opts.rider.isValid?opts.rider.worldPosition:null;camActorPose('sail:'+phase,h,b,sailVehicle(opts.timeline,opts.route,t).pos);}/* full8: her + boat world vs plan */
    if(sailQaEnabled()){const sv=sailVehicle(opts.timeline,opts.route,t);pushSailFrame({t,real,beat:beatAt(opts.timeline,t).id,phase,yaw:sv.yaw,roll:sv.roll,boat:opts.boat,pose,departed:departAt!=null});}
    return pose;
@@ -310,7 +326,17 @@ export async function playSailBeats(driver:ReturnType<typeof createSailDriver>,a
  driver.arm();
  const wait=async()=>{token.check();if(world.wait)await world.wait(0.05,token);else driver.onFrame(1/60,!!world.isWorldVisible&&!world.isWorldVisible());};
  const until=async(time:number)=>{while(driver.t+1e-3<time)await wait();};
- const walk=(path:Vec[],stop:boolean,secs?:number)=>{const L=pathLen(path);const duration=secs&&secs>0?secs:Math.max(0.35,L/1.2);return actor.perform({kind:'walk',path,duration,stopAtEnd:stop} as any,token);};
+ // Keep the old walks on placeholder hulls and on differently rigged boats.
+ const hw=plan.props?.gangway?.extras;
+ const paired=!!hw&&hw.meadowDeployDeg===-16&&hw.islandDeployDeg===23&&
+  hw.meadowHinge.every((v,i)=>Math.abs(v-[.8,.585,.15][i])<.002)&&
+  hw.islandHinge.every((v,i)=>Math.abs(v-[-.8,.585,.15][i])<.002)&&hasRealNode(rider.scene,'HarbourRails');
+ const walk=(path:Vec[],stop:boolean,secs?:number,up?:boolean,lead=0)=>{
+  const L=pathLen(path),duration=secs&&secs>0?secs:Math.max(0.35,L/1.2);
+  const anchor=up?plan.stand:plan.sit;
+  const hatch=paired&&up!==undefined?{up,lead,seat:anchor.seatedControllerRoot,yaw:anchor.yawRad}:undefined;
+  return actor.perform({kind:'walk',path,duration,stopAtEnd:stop,hatch} as any,token);
+ };
  const anim0=(actor as any).anim||rider.getComponent(SkeletalAnimation)||rider.getComponentInChildren(SkeletalAnimation);
  const show=(n:Node|null|undefined,on:boolean)=>{try{if(n&&n.isValid&&n.active!==on)n.active=on;}catch{/* prop optional */}};
  // black-shape P2: placeholders only while this sail leg runs and only while no real model (late-loaded island props / b19 dock nodes) exists.
@@ -321,8 +347,9 @@ export async function playSailBeats(driver:ReturnType<typeof createSailDriver>,a
  chainMark('sail','A1-pier-walk');guardBeforeWalk(anim0,'A1 pier walk');
  const D=TRANSITION_DURATIONS.seg1;let realI6=0;
  if(plan.pier&&plan.pier.length){const i6=plan.approach[plan.approach.length-1],rp=rider?.worldPosition;const atI6=!!rp&&Math.hypot(rp.x-i6[0],rp.z-i6[2])<0.8/* sail-blue: the departure node walk (I4→I6) already brought her here on the live lens */;if(!atI6)await walk(plan.approach,true,D.nodeWalkI4toI6)/* level stop → new I6, visible now */;realI6=driver.real;guardBeforeWalk(anim0,'A1 dock walk');
-  await walk([plan.approach[plan.approach.length-1],...plan.pier] as Vec[],true,D.a1DockWalk);chainMark('sail','A2-gangplank-board');guardBeforeWalk(anim0,'A2 gangplank');
-  await walk([plan.pier[plan.pier.length-1],...(plan.plankOn||[]),plan.deck] as Vec[],true,D.a2Gangway);}
+  const over=[plan.pier[plan.pier.length-1],...(plan.plankOn||[]),plan.deck] as Vec[];
+  await walk([plan.approach[plan.approach.length-1],...plan.pier] as Vec[],true,D.a1DockWalk,false,pathLen(over));chainMark('sail','A2-gangplank-board');guardBeforeWalk(anim0,'A2 gangplank');
+  await walk(over,true,D.a2Gangway,false);}
  else{await walk([...plan.approach,plan.deck,plan.sit.position as unknown as Vec],true);chainMark('sail','A2-gangplank-board');}
  driver.markBoard();
  await actor.perform({kind:'sit',seat:plan.sit},token);
@@ -344,14 +371,15 @@ export async function playSailBeats(driver:ReturnType<typeof createSailDriver>,a
  stopEngineStates(anim,'sail stand');
  await actor.perform({kind:'stand',seat:plan.stand},token);
  chainMark('sail','A5-gangplank-off');guardBeforeWalk(anim,'A5 gangplank off');stopEngineStates(anim,'sail walk');
- await walk(plan.disembark,true,plan.pier?TRANSITION_DURATIONS.seg2.offBoat:undefined);
+ await walk(plan.disembark,true,plan.pier?TRANSITION_DURATIONS.seg2.offBoat:undefined,plan.pier?true:undefined);
  await until(plan.total);
  sailPropsOff(plan.props)/* black-shape P2: no sail placeholder outlives the sail leg (the meadow rig stays on for the balloon) */;
  if(plan.arrival.length>1){
   const dur=pathLen(plan.arrival)/1.2;
   driver.beginArrival(plan.arrival,dur);
   chainMark('sail','A6-meadow-first');guardBeforeWalk(anim,'A6 meadow first stop');
- const walking=walk(plan.arrival,true);
+  // The first turning step still passes the corner of the extended bridge.
+  const walking=walk(plan.arrival,true,undefined,plan.pier?true:undefined,pathLen(plan.disembark));
   while(driver.arrivalU<1-1e-4)await wait();
   const held=driver.arrivalElapsed;
   while(driver.arrivalElapsed<held+2)await wait();

@@ -1,3 +1,5 @@
+import { NightGlints } from './NightGlints';
+import {IslandLightAtlas} from './IslandLightAtlas';
 import { Node, Scene, DirectionalLight, SpotLight, MeshRenderer, SkeletalAnimation,
   Material, Mesh, Texture2D, EffectAsset, Color, Vec3, Vec4, Quat, director, Director, renderer, utils, isValid } from 'cc';
 
@@ -37,9 +39,9 @@ import { Node, Scene, DirectionalLight, SpotLight, MeshRenderer, SkeletalAnimati
  * ------------------------------------------------------------------------------------------- */
 export const ROOM_LIGHTING = Object.freeze({
   shadowMapSize: 1024, shadowOrthoSize: 4.1, shadowFar: 12,
-  daylightScale: .60, moonlightScale: .035, ambientToMainDay: .15, ambientToMainNight: .065,
+  daylightScale: .60, moonlightScale: .054, ambientToMainDay: .15, ambientToMainNight: .088,
   shadowSaturationDay: .72, shadowSaturationNight: .62,
-  lampRange: 3.6, lampAngle: 106, lampEdgeSoftness: .55, lampDayScale: 0, lampNightScale: .82,
+  lampRange: 3.6, lampAngle: 106, lampEdgeSoftness: .55, lampDayScale: 0, lampNightScale: .54,
   updateHz: 30, steamTextureWidth: 32, steamTextureHeight: 64,
 });
 
@@ -104,6 +106,8 @@ export function makeSteamPixels(width: number, height: number): Uint8Array {
 }
 
 export class RoomLightingRig {
+  private atlas?:IslandLightAtlas;
+  private glints?:NightGlints;
   private disposed = false;
   private interior = false;
   private backdrop = false;
@@ -198,6 +202,9 @@ export class RoomLightingRig {
       this.bindLampEmission();
       this.createLamp();
       this.createSteam();
+      this.atlas=new IslandLightAtlas(model);
+      try { this.glints = new NightGlints(scene,this.lampNode); }
+      catch (e) { this.notices.push('Night glints skipped: ' + String(e)); }
     } catch (error) { this.dispose(); throw error; }
   }
 
@@ -373,7 +380,8 @@ export class RoomLightingRig {
   setView(interior: boolean, backdrop: boolean, night: boolean): void {
     if (this.disposed) return;
     const changed = interior !== this.interior;
-    this.interior = interior; this.backdrop = backdrop; this.night = night;
+    this.interior = interior; this.backdrop = backdrop; this.night = night;this.atlas?.setNight(night);
+    if (!night || (!interior && !backdrop)) this.glints?.hide();
     if (changed) { this.roomWeight = interior ? 1 : 0; this.exteriorKey = 0; }
     if (live(this.root)) this.root.active = interior;
     this.applyLampState(night);
@@ -457,11 +465,14 @@ export class RoomLightingRig {
     return true;
   }
 
-  setPaused(paused: boolean): void { if (!this.disposed) { this.paused = paused; if (paused) this.accumulator = 0; } }
+  setPaused(paused: boolean): void { if (!this.disposed) { this.paused = paused; if (paused) { this.accumulator = 0; this.glints?.hide(); } } }
 
   /** Steady-state: no searches, arrays, vectors, materials, textures, meshes, or timers allocated. */
-  advance(dt: number): void {
+  setIslandFade(f:number):void { this.glints?.setIslandFade(f); }
+
+  advance(dt: number, camera:Node|null = null, exterior = false): void {
     if (this.disposed || this.paused || (!this.interior && !this.backdrop) || !Number.isFinite(dt) || dt <= 0) return;
+    if (this.night) this.glints?.advance(dt,camera,this.interior,exterior,this.backdrop);
     const step = Math.min(dt, .1); this.time = (this.time + step) % (Math.PI * 2 * 600);
     if (this.backdrop) this.seaDetailTime = (this.seaDetailTime + step) % 200;
     this.accumulator += step;
@@ -536,13 +547,13 @@ export class RoomLightingRig {
       lampEmissionBindings: this.lampEmissions.length, lampEmissionOn: this.lampEmissionNight,
       foliageTwoSidedBindings: this.foliageMaterials.length,
       seaDetailBound: !!this.seaDetail, seaDetailTime: this.seaDetailTime,
-      lampShadow: false, steamEmitters: this.steam.length, shadowRenderers: this.states.length,
+      glints:this.glints?.diagnostics(), lampShadow: false, steamEmitters: this.steam.length, shadowRenderers: this.states.length,
       plantBound: !!this.plant, seaBound: !!this.sea, cloudsBound: !!this.clouds, sailYields: this.sailYields, notices: this.notices.slice(),
       verification: 'Runtime configuration and lifecycle only; native Creator/WeChat visual/performance acceptance required.' };
   }
 
   dispose(): void {
-    if (this.disposed) return; this.disposed = true;
+    if (this.disposed) return; this.disposed = true; this.atlas?.dispose(); this.glints?.dispose();
     const detail = this.seaDetail; this.seaDetail = null;
     if (detail) {
       if (isValid(detail.renderer, true) && live(detail.renderer.node) && isValid(detail.shared, true) &&

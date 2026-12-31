@@ -1,3 +1,4 @@
+import {guidedMove} from './FocusHint';
 import { managedTools } from './ManagedTools';
 /** Optional pure adapter for ManagedMobileBoardUI; it does not create or modify UI. */
 export function createManagedMainlineBinding(port: any, controller: any, navigation: any) {
@@ -25,7 +26,7 @@ export function createManagedMainlineBinding(port: any, controller: any, navigat
       if(!tool||!tool.available)return {ok:false,reason:tool?.reason||'no-stage-tool'};
       return submit(kind==='bomb'?['bomb',index]:['tool',kind,index]);
     },
-    hint: () => controller.hint(),
+    hint: () => guidedMove(controller),
     restart: () => {
       const s = controller.snapshot();
       if (s.readOnly || !s.active || (s.state !== 'run.ready' && s.state !== 'run.paused')) return { ok: false, reason: 'not-playing' };
@@ -33,7 +34,7 @@ export function createManagedMainlineBinding(port: any, controller: any, navigat
       const id = s.active.stageId;
       const discarded = command('discardActive');
       if (!discarded || discarded.ok === false) return discarded || { ok: false, reason: 'discard-failed' };
-      return command('startStage', id, {});
+      return command('startStage', id, { seed: s.active.seed });
     },
     afterPaint: (_snapshot: any, _cells: any[]) => {},
     storageEntries: () => [],

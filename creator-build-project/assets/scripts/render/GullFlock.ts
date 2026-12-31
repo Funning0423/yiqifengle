@@ -60,6 +60,9 @@ export class GullFlock {
     const fwd = cameraNode.forward, up = cameraNode.up, right = cameraNode.right, fov = cc ? cc.fov : 45, ra: any = cc ? (cc as any).camera : null;
     const aspect = ra && ra.aspect > 0 ? ra.aspect : .4629;
     const cam: GullCam = { pos: [p.x, p.y, p.z], fwd: [fwd.x, fwd.y, fwd.z], up: [up.x, up.y, up.z], right: [right.x, right.y, right.z], tanY: Math.tan(fov * Math.PI / 360), aspect };
+    // The overview dolly ends at z=48. Protect the projected buttons
+    // already on approach, while keeping the close walk free of HUD rules.
+    cam.islandProps=p.z>28&&p.y>5;
     if (!this.hero || !isValid(this.hero, true)) this.hero = this.scene.getChildByName(HERO);
     const h = this.hero && isValid(this.hero, true) ? this.hero.worldPosition : null, hero: V3 | null = h ? [h.x, h.y, h.z] : null;
     const poses = f.advance(dt, cam, night, hero);

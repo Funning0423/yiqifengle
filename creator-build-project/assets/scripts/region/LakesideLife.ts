@@ -1,4 +1,4 @@
-import {Color,Component,Material,MeshRenderer,Node,Quat,Vec3,instantiate,isValid,utils} from 'cc';
+import {Color,Component,Material,Mesh,MeshRenderer,Node,Quat,Vec3,instantiate,isValid,utils} from 'cc';
 import {LAKESIDE_LIFE,chimeSwing,axisAngleQuat,fireflyAt,fireflyMesh} from '../render/LakesideLifeCore';
 import {getGlobalWind} from '../render/GlobalWind';
 import {lakesideDayNightMode} from './LakesideJourneyAtmosphere';
@@ -11,6 +11,13 @@ export function isLakesideLifeNode(n:Node):boolean{return LIFE_NODES.has(n);}
 export function isLakesideLifeMaterial(m:Material):boolean{return LIFE_MATERIALS.has(m);}
 class LakesideLifeMotion extends Component{
  chimes:Node[]=[];rest:Quat[]=[];flies:Node[]=[];t=0;
+ // These two assets are created for this lease, unlike imported/prefab or instancing-copy assets.
+ ownedMesh:Mesh|null=null;ownedMaterial:Material|null=null;
+ releaseOwned():void{
+  const mesh=this.ownedMesh,mat=this.ownedMaterial;this.ownedMesh=null;this.ownedMaterial=null;
+  try{if(mesh&&isValid(mesh,true))mesh.destroy();}finally{if(mat&&isValid(mat,true))mat.destroy();}
+ }
+ onDestroy(){this.releaseOwned();}
  private q=new Quat();private qi=new Quat();private v=new Vec3();
  update(dt:number){
   this.t+=Math.min(.1,Math.max(0,dt||0));const t=this.t,root=this.node.parent;if(!root||!isValid(root,true))return;
@@ -26,18 +33,26 @@ class LakesideLifeMotion extends Component{
 }
 /** Mounts the life on a freshly instantiated lakeside scenery root. Never throws (an error only logs; the scene stays static). */
 export function mountLakesideLife(scenery:Node):number{
+ let owner:LakesideLifeMotion|null=null,host:Node|null=null,extra:Node|null=null;
  try{
   const chimes=scenery.children.filter(c=>/^LK_windchime_i/.test(c.name));if(!chimes.length)return 0;
-  const extra=instantiate(chimes[0]);extra.name=LAKESIDE_LIFE.pavilionChime.name;const p=LAKESIDE_LIFE.pavilionChime.pos;extra.setPosition(p[0],p[1],p[2]);extra.setRotation(Quat.IDENTITY);scenery.addChild(extra);chimes.push(extra);
-  const host=new Node('LakesideLife');scenery.addChild(host);LIFE_NODES.add(host);const motion=host.addComponent(LakesideLifeMotion);
+  extra=instantiate(chimes[0]) as Node;extra.name=LAKESIDE_LIFE.pavilionChime.name;const p=LAKESIDE_LIFE.pavilionChime.pos;extra.setPosition(p[0],p[1],p[2]);extra.setRotation(Quat.IDENTITY);scenery.addChild(extra);chimes.push(extra);
+  host=new Node('LakesideLife');scenery.addChild(host);LIFE_NODES.add(host);const motion=owner=host.addComponent(LakesideLifeMotion);
+  // A cancelled, never-activated preload may not run Component.onDestroy; the node still emits NODE_DESTROYED.
+  host.on(Node.EventType.NODE_DESTROYED,motion.releaseOwned,motion);
   for(const c of chimes){LIFE_NODES.add(c);motion.chimes.push(c);motion.rest.push(c.rotation.clone());}
   // fireflies: one shared octahedron mesh + one additive unlit material (instanced: one draw). enableLakesideInstancing later gives
   // them its plain USE_INSTANCING copy, which keeps this effect, technique and colour.
   const g=fireflyMesh(LAKESIDE_LIFE.fireflySize),col=LAKESIDE_LIFE.fireflyColor,colors:number[]=[];for(let i=0;i<g.positions.length/3;i++)colors.push(col[0],col[1],col[2],1);
-  const mesh=utils.MeshUtils.createMesh({positions:g.positions,indices:g.indices,colors});
-  const mat=new Material();mat.initialize({effectName:'builtin-unlit',technique:2/* add */,defines:{USE_VERTEX_COLOR:true,USE_INSTANCING:true}});
+  const mesh=motion.ownedMesh=utils.MeshUtils.createMesh({positions:g.positions,indices:g.indices,colors});
+  const mat=motion.ownedMaterial=new Material();mat.initialize({effectName:'builtin-unlit',technique:2/* add */,defines:{USE_VERTEX_COLOR:true,USE_INSTANCING:true}});
   mat.setProperty('mainColor',new Color(255,255,255,255));LIFE_MATERIALS.add(mat);
   for(let i=0;i<LAKESIDE_LIFE.fireflyCount;i++){const f=new Node('LK_firefly_'+i);host.addChild(f);const r=f.addComponent(MeshRenderer);r.mesh=mesh;r.setSharedMaterial(mat,0);r.shadowCastingMode=0;f.active=false;motion.flies.push(f);}
   return chimes.length;
- }catch(e){try{console.warn('[QF_LAKESIDE] '+JSON.stringify({event:'life-skipped',error:String((e as any)?.message??e)}));}catch{}return 0;}
+ }catch(e){
+  // Partial mounts can fail before engine activation/onDestroy. Remove the transient subtree and release the owned assets now.
+  if(host&&isValid(host,true)){host.active=false;host.destroy();}
+  if(extra&&isValid(extra,true)){extra.active=false;extra.destroy();}
+  owner?.releaseOwned();
+  try{console.warn('[QF_LAKESIDE] '+JSON.stringify({event:'life-skipped',error:String((e as any)?.message??e)}));}catch{}return 0;}
 }

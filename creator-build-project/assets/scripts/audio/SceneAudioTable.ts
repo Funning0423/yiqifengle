@@ -6,6 +6,7 @@
 // 和本表 lakeside 档一致（换那条循环还要改它的时长，不能只改路径）。
 // 鸟鸣 / 虫鸣 / 高空风的循环长度在 PENDING_LAYER_ASSETS（接缝是 0.15 s 的开头副本）。BedLayerAudio 用 2 s 等功率交叉开关，
 // 循环拼接用等增益重叠，避免咔哒。missing 里的层没有素材，不会出声。标了 NOT_FOR_SHIP 的文件不能写进这张表。
+import { acousticSite, PLACES } from './PlaceAudio';
 import { requiresLakesideScene, requiresMeadowScene, requiresSkycityScene } from '../world-r2/LevelRegion';
 
 /** 区域过渡时 BGM 等功率交叉的时长（1.5–2.5 s 这一档的中间值）。进房第一次起播仍用 GameAudio.ROOM_FADE_IN_S。 */
@@ -192,6 +193,7 @@ export function lakesideBoardMix(stageId: string | null | undefined): BoardMix |
 }
 
 export type SceneAudioProbe = {
+  atlas?: string;
   state?: string | null;
   stable?: string | null;
   boardPresent?: boolean;
@@ -204,6 +206,7 @@ export type SceneAudioProbe = {
 };
 
 export type SceneProfile = {
+  site?: string;
   place: ScenePlace;
   /** null = 过渡中保持当前曲子（加载页 / 棋盘还没挂上）。 */
   track: SceneTrackId | null;
@@ -251,7 +254,7 @@ function has(layers: AmbientLayerId[], id: AmbientLayerId): boolean {
 /** AmbienceAudio / WindAudio 读 globalThis.__sceneAudioBed。没发布过 = 旧行为（海浪海鸥开着），单测不用先挂 SceneMusic。 */
 export function publishSceneBed(p: SceneProfile): SceneBed {
   const bed: SceneBed = {
-    place: p.place, track: p.track,
+    place: p.site || p.place, track: p.track,
     waves: has(p.layers, 'waves'), gulls: has(p.layers, 'gulls'), wind: has(p.layers, 'wind'), lake: has(p.layers, 'lake'),
     birds: has(p.layers, 'birds'), insects: has(p.layers, 'insects'), highWind: has(p.layers, 'highWind'),
     missing: p.missing.slice(),
@@ -260,15 +263,27 @@ export function publishSceneBed(p: SceneProfile): SceneBed {
   return bed;
 }
 
+// Keep the five approved scores. Exact board names select the material
+// mix. Without the Web mixer the original beds remain the fallback.
+function specific(region?:string|null,stage?:string|null):SceneProfile|null {
+  const id=acousticSite(region,stage);
+  if(!id)return null;
+  const voice=PLACES[id];
+  return {...SCENE_PROFILES[voice.track],site:id}
+}
 function boardProfile(p: SceneAudioProbe): SceneProfile {
+  const active=specific(p.boardRegion,p.boardStageId);
+  if(active && active.site!=='island')return active;
   const sel = { provider: p.boardProvider || '', stageId: p.boardStageId || '' };
   if (requiresMeadowScene(sel) || p.boardRegion === 'meadow') return SCENE_PROFILES.meadow;
   if (requiresSkycityScene(sel) || p.boardRegion === 'sky' || p.boardRegion === 'skycity') return SCENE_PROFILES.skycity;
   if (requiresLakesideScene(sel) || lakesideBoardMix(sel.stageId) || p.boardRegion === 'lake' || p.boardRegion === 'lakeside') return SCENE_PROFILES.lakeside;
-  return SCENE_PROFILES.island;
+  return active || SCENE_PROFILES.island;
 }
 
 function previewJourney(region: string | null | undefined): SceneProfile | null {
+  const active=specific(region);
+  if(active&&active.site!==active.place)return active;
   if (region === 'meadow') return SCENE_PROFILES.meadow;
   if (region === 'skycity' || region === 'sky') return SCENE_PROFILES.skycity;
   if (region === 'lakeside' || region === 'lake') return SCENE_PROFILES.lakeside;
@@ -280,7 +295,7 @@ function regionProfile(region: string | null | undefined): SceneProfile | null {
   if (region === 'skycity' || region === 'sky') return SCENE_PROFILES.skycity;
   if (region === 'lakeside' || region === 'lake') return SCENE_PROFILES.lakeside;
   if (region === 'island' || region === 'tide') return SCENE_PROFILES.island;
-  return null;
+  return specific(region);
 }
 
 function travelProfile(p: SceneAudioProbe): SceneProfile {
@@ -315,6 +330,8 @@ export function resolveSceneAudio(p: SceneAudioProbe): SceneProfile {
   const state = p.state || '';
   const stable = p.stable || '';
   if (state === 'error' || state === 'disposed') return SCENE_PROFILES.hold;
+  const view=specific(p.atlas);
+  if(view)return view;
   if (state === 'skycity-loading' || state === 'region-loading') return SCENE_PROFILES.hold;
   if (!p.boardPresent && (state === 'level-loading' || state === 'level')) return previewJourney(p.journeyRegion) || SCENE_PROFILES.hold;
   if (state === 'level-loading') return SCENE_PROFILES.hold;

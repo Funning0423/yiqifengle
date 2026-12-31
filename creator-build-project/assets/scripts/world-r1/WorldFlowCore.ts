@@ -19,14 +19,14 @@ export type Layers = Readonly<{interior:boolean; exterior:boolean; door:boolean;
 export type Pose = Readonly<{position:Vec; target:Vec; progress?:number; fovVerticalDeg?:number}>;
 export type Seat = Readonly<{position:Vec; back:Vec; yawRad:number; seatedFoot:Vec; standingFoot:Vec; seatedControllerRoot:Vec; standingControllerRoot:Vec}>;
 export type StablePose = {kind:'seated'; seat:Seat} | {kind:'standing'; controllerRoot:Vec; yawRad:number};
-export type Action = {kind:'stand'|'sit'; seat:Seat} | {kind:'turn'; controllerRoot:Vec; fromYawRad:number; toYawRad:number; direction:'left'} | {kind:'walk'; path:readonly Vec[]; duration:number; /** optional distance-vs-time curve (0…duration → 0…path length) for a driver that supports it (replaces its start/stop walk plan). The frozen FlowReferenceStandin ignores it until its reviewed patch lands (controller-integrity guard). */ distanceAt?:(time:number)=>number};
+export type Action = {kind:'stand'|'sit'; seat:Seat; homeChair?:true} | {kind:'turn'; controllerRoot:Vec; fromYawRad:number; toYawRad:number; direction:'left'} | {kind:'walk'; path:readonly Vec[]; duration:number; cabinPath?:true; skySteps?:true; skyLead?:true; stopAtEnd?:boolean; /** optional distance-vs-time curve (0…duration → 0…path length) for a driver that supports it (replaces its start/stop walk plan). The frozen FlowReferenceStandin ignores it until its reviewed patch lands (controller-integrity guard). */ distanceAt?:(time:number)=>number};
 export class Cancelled extends Error { constructor() { super('World operation cancelled'); this.name='Cancelled'; } }
 export class Cancellation {
   cancelled=false;
   private listeners = new Set<() => void>();
   check():void { if(this.cancelled) throw new Cancelled(); }
   onCancel(fn:()=>void):()=>void { if(this.cancelled) fn(); else this.listeners.add(fn); return ()=>this.listeners.delete(fn); }
-  cancel():void { if(this.cancelled)return; this.cancelled=true; const list=Array.from(this.listeners);this.listeners.clear();for(const fn of list)fn(); }
+  cancel():void { if(this.cancelled)return; this.cancelled=true; const list=Array.from(this.listeners);this.listeners.clear();for(const fn of list){try{fn();}catch(error){console.warn('world cancellation listener failed',String(error));}} }
   wait<T>(promise:Promise<T>):Promise<T> {
     if(this.cancelled) { promise.catch(()=>{}); return Promise.reject(new Cancelled()); }
     return new Promise<T>((resolve,reject)=>{
@@ -34,6 +34,15 @@ export class Cancellation {
       promise.then(value=>{off();if(this.cancelled)reject(new Cancelled());else resolve(value);},err=>{off();reject(err);});
     });
   }
+}
+/** A resolved loader is not yet an adopted lease: cancellation may run between the promise
+ * callback and the awaiting continuation. Keep exactly one owner throughout that gap. */
+class LeaseOffer<T extends {dispose():void}> {
+  private offered:T|null=null;
+  constructor(private token:Cancellation){}
+  readonly receive=(lease:T):T=>{if(this.token.cancelled){lease.dispose();throw new Cancelled();}this.offered=lease;return lease;};
+  adopt():void{this.offered=null;}
+  release():void{const l=this.offered;this.offered=null;l?.dispose();}
 }
 /** Adapter MUST synchronously stop all old writes in cancelAndReset; no root-motion clips. */
 export interface CharacterAdapter {
@@ -66,6 +75,7 @@ export interface CharacterAdapter {
 export type CameraEvent=Readonly<{kind:'crane-start';segment:'toIsland';progress:number;seconds:number}>|Readonly<{kind:'settled';place:'island'|'home'}>;
 /** UI is granted commands/status only; never a world node or camera reference. */
 export interface LevelLease {
+  readonly keepIslandExterior?:boolean;
   requestExit():Result; hide():void; showPaused():void; resume():Result; dispose():void;
   /** skyfix: fade the board UI out over `seconds` (gradual, per rendered frame) before dispose; resolves when done. */
   fadeOut?(seconds:number):Promise<void>;
@@ -75,7 +85,11 @@ export interface LevelLease {
    *  Omitted = the lease is already playable when enter() resolves (older adapters). */
   whenPlayable?():Promise<void>;
   /** Puts the board on screen. Called only after the enter-level shot and whenPlayable. Omitted = already visible. */
-  reveal?():void;
+  reveal?():void|Promise<void>;
+  /** A native camera lease may still need its own confirmed render after reveal. */
+  whenRevealed?():Promise<void>;
+  /** This owner must restore its origin if a visual retirement fails. */
+  restoreOnRetireFailure?:boolean;
 }
 /** Enter-level push. Not the exit arc. Played whenever the world lease has playEnterLevel, including a device whose flow mode is not motion. */
 export const ENTER_LEVEL_SHOT_S=0.78;
@@ -240,6 +254,7 @@ export function boardFadeOpacity(a0:number,t:number,seconds:number=BOARD_EXIT_FA
 export class WorldFlow {
   private state:State='idle'; private stable:Place='home'; private mode:Mode;
   private hidden=false; private needsResume=false; private error:string|null=null;
+  private acceptedCut:Cancellation|null=null;
   private current:Cancellation|null=null; private world:WorldLease|null=null; private level:LevelLease|null=null;
   private character:CharacterAdapter|null; private readonly config:RouteConfig;
   private readonly journey:RegionJourneyController|undefined;private levelOrigin:JourneyRegion='island';
@@ -272,7 +287,12 @@ export class WorldFlow {
   /** T2+: leaveHome({from}) starts the stand-up move on `from` (no rejoin cut needed by the caller). */
   get continuousLeave():boolean {const c=this.config;return this.mode==='motion'&&!!(c.cameraStandTurn&&c.cameraTracks?.standTurn);}
   snapshot():Snapshot {return Object.freeze({state:this.state,stable:this.stable,mode:this.mode,hidden:this.hidden,needsResume:this.needsResume,characterReady:this.characterReady(),error:this.error,...(this.journey?{journey:this.journey.snapshot()}:{})});}
-  private change(state:State):void {this.state=state;this.emit(this.snapshot());}
+  // Observers describe committed state; they are not part of the ownership transaction.
+  // Failing UI paint or telemetry must not prevent the fade from starting, leave an
+  // already-disposed board as stable 'level', or reject the next player's intent.
+  private notify():void {try{this.emit(this.snapshot());}catch(error){console.warn('world status observer failed',String(error));}}
+  private terminal():boolean{return this.state==='disposed';}
+  private change(state:State):void {if(this.terminal())return;this.state=state;this.notify();}
   private characterReady():boolean {
     const a=this.character,c=a?.coordinates,s=this.config.seat;
     return !!(a?.calibrated&&c&&c.units==='m'&&c.up==='+Y'&&c.forward==='+Z'&&c.rootMotion==='controller-only'&&
@@ -281,34 +301,55 @@ export class WorldFlow {
   }
   private pose():StablePose {if(this.stable!=='home'&&this.journey?.position())return this.journey.position()!;return this.stable==='home'?{kind:'seated',seat:this.config.seat}:{kind:'standing',controllerRoot:this.config.toIsland[this.config.toIsland.length-1],yawRad:this.config.islandYawRad??0};}
   private restore():void {
-    this.setWind(0); // stable poses (island idle, home, level, paused, after a cancel) are always wind 0
-    if(!this.world)return;this.world.cancelTransient();this.world.setDoor(this.stable==='home'?0:this.islandDoorDeg());
+    if(this.terminal())return;this.setWind(0); // stable poses (island idle, home, level, paused, after a cancel) are always wind 0
+    if(!this.world||this.terminal())return;this.world.cancelTransient();if(this.terminal())return;this.world.setDoor(this.stable==='home'?0:this.islandDoorDeg());if(this.terminal())return;
     if(this.stable!=='home'&&this.journey?.hasCheckpoint()&&this.characterReady()){
       const visible=!this.hidden&&!this.needsResume&&this.stable!=='level';
-      this.world.setLayers(visible?ISLAND:NONE);this.world.setRoomLightWeight?.(0);this.world.setExteriorKey?.(0);
-      this.journey.restore(this.character!,this.world,visible);this.world.assertStaticWorld();return;
+      this.world.setLayers(visible||(this.stable==='level'&&this.levelOrigin==='island'&&this.level?.keepIslandExterior&&!this.hidden&&!this.needsResume)?ISLAND:NONE);if(this.terminal())return;
+      this.world.setRoomLightWeight?.(0);if(this.terminal())return;this.world.setExteriorKey?.(0);if(this.terminal())return;
+      this.journey.restore(this.character!,this.world,visible);if(!this.terminal())this.world.assertStaticWorld();return;
     }
     /* reveal-restore (Mac dedf8853 f646 fr831: 2.6 m snap to cameraIsland right after the push-in ended): with the board up (stable 'level')
      * the world camera keeps the enter-level push-in end pose; the next owner (exit / region lens) starts from that pose. */
     if(this.stable!=='level'){(globalThis as any).__qfCamTag?.t('WorldFlowCore:restore')/* camTrace writer name (CamTraceLog; no-op when off); pure core: no import */;this.world.setCamera(this.stable==='home'?this.config.cameraHome:this.config.cameraIsland);}
-    this.world.setLayers(this.hidden||this.needsResume||this.stable==='level'||this.stable==='skycity'?NONE:this.stable==='home'?HOME:ISLAND);
+    if(this.terminal())return;this.world.setLayers(this.hidden||this.needsResume||(this.stable==='level'&&!(this.levelOrigin==='island'&&this.level?.keepIslandExterior))||this.stable==='skycity'?NONE:this.stable==='home'?HOME:ISLAND);if(this.terminal())return;
     // Stable endpoints land on the full light set (home = room 1; island has the interior view off, rig ignores it).
-    this.world.setRoomLightWeight?.(this.stable==='home'?1:0);
-    this.world.setExteriorKey?.(0); // R3: no keyed sun outside a walk
-    if(this.characterReady()&&!(this.character as any).__qfWalkTail)this.character!.cancelAndReset(this.pose())/* b15: a walk tail owns her */;this.character?.setVisible(this.characterReady()&&!this.hidden&&!this.needsResume&&this.stable!=='level'&&this.stable!=='skycity');this.world.assertStaticWorld();
-    if(this.visit){if(this.stable==='skycity'&&!this.hidden&&!this.needsResume)this.visit.show();else this.visit.hide();}
+    this.world.setRoomLightWeight?.(this.stable==='home'?1:0);if(this.terminal())return;
+    this.world.setExteriorKey?.(0);if(this.terminal())return; // R3: no keyed sun outside a walk
+    if(this.characterReady()&&!(this.character as any).__qfWalkTail)this.character!.cancelAndReset(this.pose())/* b15: a walk tail owns her */;if(this.terminal())return;this.character?.setVisible(this.characterReady()&&!this.hidden&&!this.needsResume&&this.stable!=='level'&&this.stable!=='skycity');if(this.terminal())return;this.world.assertStaticWorld();
+    if(this.visit&&!this.terminal()){if(this.stable==='skycity'&&!this.hidden&&!this.needsResume)this.visit.show();else this.visit.hide();}
   }
-  private invalidate():void {this.seatedFrozen=false;this.frozen=false;const old=this.current;this.current=null;old?.cancel();this.world?.cancelTransient();}
-  private async operate(initial:State,body:(token:Cancellation)=>Promise<void>):Promise<Result> {
-    const token=new Cancellation();this.current=token;this.error=null;this.change(initial);
-    try {await body(token);token.check();return {ok:true};}
-    catch(err) {if(err instanceof Cancelled)return {ok:false,reason:'cancelled'};
+  private invalidating=false;
+  private invalidate():void {
+    const previous=this.invalidating;this.invalidating=true;
+    this.seatedFrozen=false;this.frozen=false;const old=this.current;this.current=null;
+    try{old?.cancel();}finally{
+      try{this.finishRetiring();this.world?.cancelTransient();}finally{this.invalidating=previous;}
+    }
+  }
+  // The finale can release its logical board before the last visual fade frame. Keep ownership
+  // until the last fade frame. Replacement waits without cutting the visible dissolve;
+  // hide, failure or teardown can release immediately even when no more frames will draw.
+  private retiring:LevelLease|null=null;private retirement:Promise<void>|null=null;private settleRetirement:(()=>void)|null=null;
+  private finishRetiring(lease=this.retiring):void {
+    if(!lease||this.retiring!==lease)return;const done=this.settleRetirement;
+    // Withdraw the disposable object first (exact-once). Keep the wait gate installed
+    // through synchronous teardown callbacks so a re-entrant command cannot race it.
+    this.retiring=null;
+    try{lease.dispose();}catch(error){console.warn('board dispose failed',String(error));}
+    finally{this.retirement=null;this.settleRetirement=null;done?.();}
+  }
+  private async operate(initial:State|null,body:(token:Cancellation)=>Promise<void>):Promise<Result> {
+    const token=new Cancellation();this.current=token;this.error=null;
+    try {if(this.retirement){await token.wait(this.retirement);token.check();}
+      if(initial!==null)this.change(initial);token.check();await body(token);token.check();return {ok:true};}
+    catch(err) {if(this.acceptedCut===token){this.acceptedCut=null;return {ok:true};}if(err instanceof Cancelled||token.cancelled)return {ok:false,reason:'cancelled'};
       if(this.current===token && this.state!=='disposed'){if(err instanceof CameraTrackFailure){this.fault(String(err));}else{token.cancel();this.error=String(err);this.restore();this.change(this.world?this.stable:'error');}}
       return {ok:false,reason:String(err)};
     } finally {if(this.current===token)this.current=null;}
   }
   private blocked(expected:Place,character=false):Result|null {
-    if(this.current)return {ok:false,reason:'busy'};
+    if(this.current||this.invalidating)return {ok:false,reason:'busy'};
     if(this.state==='disposed')return {ok:false,reason:'disposed'};
     if(this.hidden||this.needsResume)return {ok:false,reason:'paused'};
     if(!this.world||this.state!==expected)return {ok:false,reason:'wrong-state'};
@@ -316,11 +357,13 @@ export class WorldFlow {
     return null;
   }
   async load():Promise<Result> {
-    if(this.current||this.state==='disposed'||this.world||this.hidden||this.needsResume)return {ok:false,reason:'load-not-allowed'};
+    if(this.current||this.invalidating||this.state==='disposed'||this.world||this.hidden||this.needsResume)return {ok:false,reason:'load-not-allowed'};
     return this.operate('loading',async token=>{
       // Late loads are disposed even when the loader ignores cancellation.
-      const pending=this.loadWorld(token).then(lease=>{if(token.cancelled){lease.dispose();throw new Cancelled();}return lease;});
-      const lease=await token.wait(pending);token.check();this.world=lease;this.stable='home';this.restore();this.change('home');
+      const offer=new LeaseOffer<WorldLease>(token);
+      try{const lease=await token.wait(this.loadWorld(token).then(offer.receive));token.check();
+        this.world=lease;offer.adopt();this.stable='home';this.restore();token.check();this.change('home');
+      }finally{offer.release();}
     });
   }
   bindCharacter(adapter:CharacterAdapter):Result {
@@ -328,12 +371,12 @@ export class WorldFlow {
     if(!adapter.calibrated)return {ok:false,reason:'character-adapter-not-calibrated'};
     const previous=this.character;this.character=adapter;
     if(!this.characterReady()){this.character=previous;return {ok:false,reason:'character-coordinate-contract-mismatch'};}
-    if(previous&&previous!==adapter)previous.dispose();this.restore();this.emit(this.snapshot());return {ok:true};
+    if(previous&&previous!==adapter)previous.dispose();this.restore();this.notify();return {ok:true};
   }
   setMode(mode:Mode):Result {
     if(mode!=='fixed'&&mode!=='motion')return {ok:false,reason:'invalid-mode'};
     if(this.current||this.state==='disposed'||this.hidden||this.needsResume)return {ok:false,reason:'mode-change-not-allowed'};
-    this.mode=mode;this.restore();this.emit(this.snapshot());return {ok:true};
+    this.mode=mode;this.restore();this.notify();return {ok:true};
   }
   private async action(action:Action,token:Cancellation):Promise<void> {token.check();await token.wait(this.character!.perform(action,token));token.check();}
   /** Per-walk options are looked up by path identity, so walk() keeps its original 3-argument shape (debug wrappers
@@ -353,7 +396,7 @@ export class WorldFlow {
     // T2: lighting rides the same job clock and duration as the walk; the camera may ease, lighting follows walk progress.
     const lighting=light&&this.world!.blendRoomLight?this.roomLightRamp(light,duration,token):Promise.resolve();
     const k=path===this.config.toThreshold&&!this.config.cameraEntry?.noExteriorKey?this.config.exteriorKey?.toThreshold:undefined,key=k&&this.world!.blendExteriorKey?this.exteriorKeyRamp(k,duration,token):lighting; // no key: await lighting twice (harmless)
-    await token.wait(Promise.all([this.action({kind:'walk',path,duration},token), camera, lighting, key]).then(()=>{}));token.check();
+    await token.wait(Promise.all([this.action({kind:'walk',path,duration,cabinPath:true},token), camera, lighting, key]).then(()=>{}));token.check();
   }
   /** T2+ drives T5 w from the walk's (= camera segment's) progress: hold `from` until ramp.start, then the rig's linear
    *  cancellable blend to `to` by ramp.end (monotone, no step; Voice bot polls getRoomLightWeight every frame). */
@@ -406,6 +449,19 @@ export class WorldFlow {
   private turnSeconds():number {const s=this.character?.actionSeconds?.('turn');return s&&s>0&&Number.isFinite(s)?s:1.5;}
   /** from (T2+): the camera pose the user dragged to in the room; the stand-up move then starts by panning from it
    *  back to the girl (no rejoin cut). Omitted = start on cameraHome. */
+  /** Player-directed cut only. Settle through the normal endpoint, never a
+   * level checkpoint. No save writes, rewards or travel tickets are issued. */
+  finishWalk():Result{
+    const go=EXIT_STATES.indexOf(this.state)>=0,back=RETURN_STATES.indexOf(this.state)>=0;
+    if(!this.current||!this.world||!this.characterReady()||this.hidden||this.needsResume||
+       (!go&&!back)||this.terminal()||this.level||this.journey?.isInTransit())return {ok:false,reason:'no-walk'};
+    const token=this.current;token.cancel();
+    this.stable=go?'island':'home';this.setWind(0);
+    try{this.restore();this.change(this.stable);this.cameraEvent({kind:'settled',place:this.stable});}
+    catch(e){this.fault(String(e));return {ok:false,reason:'could-not-settle'};}
+    this.acceptedCut=token;
+    return {ok:true};
+  }
   async leaveHome(options?:{from?:Pose}):Promise<Result> {
     const fail=this.blocked('home',true);if(fail)return fail;
     return this.operate('standing',async t=>{
@@ -414,10 +470,10 @@ export class WorldFlow {
         const stand=this.character?.actionSeconds?.('stand'),standS=stand&&stand>0&&Number.isFinite(stand)?stand:1.0,turnS=this.turnSeconds();
         const from=options?.from,lead=from?rejoinSeconds(from,c.cameraHome):0,segs:SpanSegment[]=[];
         if(lead>0)segs.push({seconds:lead,cameras:[{...from!,progress:0},{...c.cameraHome,progress:1}],run:tk=>this.waitSeconds(lead,tk)});
-        segs.push({seconds:standS+turnS,cameras:c.cameraStandTurn,run:async tk=>{await this.action({kind:'stand',seat:c.seat},tk);tk.check();this.change('turning-out');await this.action(turn,tk);}});
+        segs.push({seconds:standS+turnS,cameras:c.cameraStandTurn,run:async tk=>{await this.action({kind:'stand',seat:c.seat,homeChair:true},tk);tk.check();this.change('turning-out');await this.action(turn,tk);}});
         await this.span(segs,t,c.cameraTracks.standTurn);
       } else {
-        await this.action({kind:'stand',seat:c.seat},t);
+        await this.action({kind:'stand',seat:c.seat,homeChair:true},t);
         if(this.mode==='motion'){const k=c.cameraHomeToDoor??[c.cameraHome,c.cameraToDoor[0]],o=c.cameraTracks?.homeToDoor;await t.wait(o?this.world!.animateCamera(k,1,t,o):this.world!.animateCamera(k,1,t));}
         t.check();this.change('turning-out');await this.action(turn,t);
       }
@@ -447,7 +503,7 @@ export class WorldFlow {
       }
       else{await this.walk(c.outCrossing,crossOut,t);await this.walk(c.toIsland,toIsland,t);}
       // Weight is already 0 here and the camera is exactly cameraIsland with zero speed: restore() changes nothing visible.
-      this.stable='island';this.restore();this.change('island');this.cameraEvent({kind:'settled',place:'island'});
+      this.stable='island';this.restore();t.check();this.change('island');this.cameraEvent({kind:'settled',place:'island'});
     });
   }
   /** Real scene preparation can run over a settled result. A failed load leaves its lease and rewards intact. */
@@ -475,7 +531,7 @@ export class WorldFlow {
       await this.journey!.prepare(target,pose.controllerRoot,token);token.check();
       this.world!.setLayers(ISLAND);this.world!.setRoomLightWeight?.(0);this.character!.setVisible(true);
       this.change('region-travel');await this.journey!.walk(this.character!,this.world!,token);token.check();
-      this.stable=target;this.restore();this.change(target);
+      this.stable=target;this.restore();token.check();this.change(target);
     });
   }
   async enterSkycity():Promise<Result> {
@@ -483,10 +539,12 @@ export class WorldFlow {
     const fail=this.blocked('island');if(fail)return fail;
     if(!this.skycity)return {ok:false,reason:'skycity-unavailable'};
     return this.operate('skycity-loading',async token=>{
-      const pending=this.skycity!.enter(token).then(lease=>{if(token.cancelled){lease.dispose();throw new Cancelled();}return lease;});
-      const lease=await token.wait(pending);token.check();this.visit=lease;this.stable='skycity';
-      try{this.restore();this.change('skycity');}
-      catch(error){this.visit=null;this.stable='island';lease.dispose();throw error;}
+      const offer=new LeaseOffer<RegionVisitLease>(token);
+      try{const lease=await token.wait(this.skycity!.enter(token).then(offer.receive));token.check();
+        this.visit=lease;offer.adopt();this.stable='skycity';
+        try{this.restore();token.check();this.change('skycity');}
+        catch(error){if(!token.cancelled&&this.visit===lease){this.visit=null;this.stable='island';lease.dispose();}throw error;}
+      }finally{offer.release();}
     });
   }
   exitSkycity():Result {
@@ -500,7 +558,7 @@ export class WorldFlow {
     const fail=this.blocked(origin);if(fail)return fail;
     if(!stageId.trim())return {ok:false,reason:'empty-stage'};
     return this.operate('level-loading',async t=>{
-      const pending=this.levels.enter(stageId,t).then(lease=>{if(t.cancelled){lease.dispose();throw new Cancelled();}return lease;});
+      const offer=new LeaseOffer<LevelLease>(t),pending=this.levels.enter(stageId,t).then(offer.receive);
       // Shot overlaps the load. The board stays off screen until it can take a finger, then the shot's remaining time.
       // A fast load still plays the shot; a slow load does not add another wait after both are done.
       const cover=this.playEnterCover(t);void cover.then(()=>{},()=>{});
@@ -509,13 +567,14 @@ export class WorldFlow {
         lease=await t.wait(pending);t.check();
         if(lease.whenPlayable)await t.wait(lease.whenPlayable());
         t.check();await cover;t.check();
-        lease.reveal?.();
-        this.level=lease;this.levelOrigin=origin;this.stable='level';this.restore();this.change('level');
+        const revealed=lease.reveal?.();if(revealed)await t.wait(revealed);t.check();
+        if(lease.whenRevealed)await t.wait(lease.whenRevealed());t.check();
+        this.level=lease;offer.adopt();this.levelOrigin=origin;this.stable='level';this.restore();t.check();this.change('level');
       } catch(error) {
-        if(lease&&this.level!==lease){try{lease.dispose();}catch(disposeError){console.warn('enter-level dispose failed',String(disposeError));}}
+        try{offer.release();}catch(disposeError){console.warn('enter-level dispose failed',String(disposeError));}
         // A hung board must not stay on screen with input frozen. The island is still the stable place.
         const notReady=!!error&&typeof (error as {message?:unknown}).message==='string'&&(error as {message:string}).message==='enter-level-not-ready';
-        if(notReady){t.cancel();console.warn('[enter-level] not ready; staying on the island');this.restore();this.change(this.stable);throw new Cancelled();}
+        if(notReady&&!t.cancelled&&this.current===t){t.cancel();console.warn('[enter-level] not ready; staying on the island');this.restore();this.change(this.stable);throw new Cancelled();}
         throw error;
       }
     });
@@ -538,42 +597,87 @@ export class WorldFlow {
    *  The state flips to the origin region at once (继续旅程 shows, selection accepted); the board UI fades out, then disposes. */
   exitLevelInPlace(fadeS:number=BOARD_EXIT_FADE_S):Result {
     const fail=this.blocked('level');if(fail)return fail;
-    const lease=this.level!,accepted=lease.requestExit();if(!accepted.ok){this.error=accepted.reason;this.emit(this.snapshot());return accepted;}
-    this.level=null;this.stable=this.levelOrigin;this.change(this.levelOrigin);
-    const done=()=>{try{lease.dispose();}catch(error){console.warn('board dispose failed',String(error));}};
-    let p:Promise<void>|undefined;try{p=lease.fadeOut?.(fadeS);}catch{p=undefined;}
-    if(p&&typeof p.then==='function')void p.then(done,done);else done();
-    return {ok:true};
+    const lease=this.level!,accepted=lease.requestExit();
+    if(this.terminal()||this.level!==lease||this.state!=='level'||this.hidden||this.needsResume)return {ok:false,reason:'cancelled'};
+    if(!accepted.ok){this.error=accepted.reason;this.notify();return accepted;}
+    this.level=null;this.retiring=lease;this.retirement=new Promise<void>(done=>this.settleRetirement=done);
+    this.stable=this.levelOrigin;this.state=this.levelOrigin;
+    const origin=this.levelOrigin;
+    const done=()=>this.finishRetiring(lease);
+    const failed=(error:unknown)=>{
+      console.warn('board fade failed',String(error));
+      if(this.retiring!==lease)return;done();
+      // A native camera can die after its logical owner exits. Never leave the
+      // world hidden until another command happens to restore it. No stale
+      // completion may restore over a new owner or an OS hide.
+      if(lease.restoreOnRetireFailure&&!this.terminal()&&!this.hidden&&!this.needsResume&&!this.level&&this.state===origin&&this.stable===origin){
+        try{this.restore();}catch(restoreError){console.warn('native board origin restore failed',String(restoreError));this.fault(String(restoreError));}
+      }
+    };
+    // Register the owner and revoke the old board's input before announcing the
+    // origin state. Reentrant observers can now queue/cancel/hide safely.
+    try{const p=lease.fadeOut?.(fadeS);
+      if(p&&typeof p.then==='function')void p.then(done,failed);else done();
+    }catch(error){failed(error);}
+    this.notify();return {ok:true};
   }
   exitLevel():Result {
     const fail=this.blocked('level');if(fail)return fail;
-    const accepted=this.level!.requestExit();if(!accepted.ok){this.error=accepted.reason;this.emit(this.snapshot());return accepted;}
-    this.level?.dispose();this.level=null;this.stable=this.levelOrigin;this.restore();this.change(this.levelOrigin);return {ok:true};
+    const lease=this.level!,accepted=lease.requestExit();
+    if(this.terminal()||this.level!==lease||this.state!=='level'||this.hidden||this.needsResume)return {ok:false,reason:'cancelled'};
+    if(!accepted.ok){this.error=accepted.reason;this.notify();return accepted;}
+    // The session accepted leaving, so a destructive resource error cannot roll this
+    // back to a board whose root has already gone away. Keep commands serialized
+    // until the lease is revoked; log the cleanup failure without replaying it.
+    const token=new Cancellation();this.current=token;this.level=null;this.stable=this.levelOrigin;this.state=this.levelOrigin;
+    try{try{lease.dispose();}catch(error){console.warn('board dispose failed',String(error));}
+      if(token.cancelled)return {ok:false,reason:'cancelled'};
+      this.restore();if(token.cancelled)return {ok:false,reason:'cancelled'};
+    }finally{if(this.current===token)this.current=null;}
+    this.notify();return {ok:true};
   }
   /** 「主页」 must work wherever she stands. From an arrived meadow/skycity journey region (no walk-back route exists) or a
    *  paused/failed journey she is first set back on the island (journey scenes released, campaign save untouched), then
    *  walks home as usual. A journey that is actively running stays busy; the region-visit skycity keeps exitSkycity. */
-  private leaveJourneyForIsland():Result|null {
-    const j=this.journey;if(!j||this.current||this.visit||this.hidden||this.needsResume)return null;
-    if(!['island','meadow','skycity','lakeside'].includes(this.state))return null;
-    if(j.snapshot().region==='island'&&!j.isInTransit())return null;
-    try{j.returnToIsland();}catch(error){return {ok:false,reason:String((error as Error)?.message??error)};}
-    // Mac re-check 2607de6: walking island→home from a region took 44-48 s (day) / >127 s (night, frame-dt
-    // capped at 0.1 s while fps<10). From a journey region the host covers the screen with a fade, so place
-    // her straight at home (seated pose, home camera/layers) instead of replaying the walk.
-    this.stable='home';this.restore();this.change('home');this.cameraEvent({kind:'settled',place:'home'});return {ok:true};
+  private canReturnFromJourney():boolean {
+    const j=this.journey;
+    return !!j&&!this.visit&&['island','meadow','skycity','lakeside'].includes(this.state)&&
+      (j.snapshot().region!=='island'||j.isInTransit());
+  }
+  private returnFromJourney(token:Cancellation):void {
+    token.check();
+    // Once the synchronous region teardown starts it is not reversible: a hide
+    // from a scene's release callback must restore the committed home, never a
+    // region that has already been removed. A still-queued intent never gets here.
+    const origin=this.stable;this.stable='home';
+    try{this.journey!.returnToIsland();}catch(error){if(!token.cancelled)this.stable=origin;throw error;}
+    token.check();this.restore();token.check();this.change('home');this.cameraEvent({kind:'settled',place:'home'});
   }
   /** build05-next (风铃湖畔 fallback, toast 「湖畔暂时没准备好，先回小岛吧」): after a failed island→lakeside journey or a failed
    *  lakeside board, drop the lakeside journey scenes and stand her on the island (no retry state; saves untouched). */
   abandonLakesideJourney():Result {
     const j=this.journey;if(!j||this.state==='disposed')return {ok:false,reason:'journey-unavailable'};
-    if(this.current)return {ok:false,reason:'busy'};
+    if(this.current||this.invalidating)return {ok:false,reason:'busy'};
+    if(this.hidden||this.needsResume)return {ok:false,reason:'paused'};
     const s=j.snapshot();if(s.target!=='lakeside'&&s.region!=='lakeside')return {ok:true};
-    try{j.returnToIsland();}catch(error){return {ok:false,reason:String((error as Error)?.message??error)};}
-    this.error=null;this.stable='island';this.restore();this.change('island');return {ok:true};
+    const token=new Cancellation();this.current=token;
+    try{
+      this.finishRetiring();token.check();
+      const origin=this.stable;this.stable='island';
+      try{j.returnToIsland();}catch(error){if(!token.cancelled)this.stable=origin;throw error;}
+      // If release itself hides/destroys the flow, the old region is already
+      // gone. Keep its committed island stable pose, but don't revive its state.
+      token.check();this.error=null;this.restore();token.check();this.change('island');token.check();return {ok:true};
+    }catch(error){return {ok:false,reason:token.cancelled||error instanceof Cancelled?'cancelled':String((error as Error)?.message??error)};}
+    finally{if(this.current===token)this.current=null;}
   }
   async returnHome():Promise<Result> {
-    const left=this.leaveJourneyForIsland();if(left)return left;
+    // Admission and cancellation belong to the same intent, even while waiting for
+    // the old board. Never await retirement before reserving a visible operation.
+    if(this.canReturnFromJourney()){
+      const fail=this.blocked(this.stable);if(fail)return fail;
+      return this.operate(null,async token=>this.returnFromJourney(token));
+    }
     if(this.journey?.isInTransit())return {ok:false,reason:'finish-region-journey-first'};
     const fail=this.blocked('island',true);if(fail)return fail;
     return this.operate('walking-home',async t=>{
@@ -607,8 +711,8 @@ export class WorldFlow {
       // 'closing-door' still marks this legacy stop. The shut event waits until animateDoor has put the leaf at 0.
       this.change('closing-door');await t.wait(this.world!.animateDoor(c.openDeg,0,1,t));t.check();
       this.homeLayers();this.emitDoorShut();this.change('walking-to-seat');await this.walk(c.toSeat,c.cameraToSeat??[c.cameraInside,c.cameraHome],t);
-      this.change('sitting');await this.action({kind:'sit',seat:c.seat},t);
-      this.stable='home';this.restore();this.change('home');this.cameraEvent({kind:'settled',place:'home'});
+      this.change('sitting');await this.action({kind:'sit',seat:c.seat,homeChair:true},t);
+      this.stable='home';this.restore();t.check();this.change('home');this.cameraEvent({kind:'settled',place:'home'});
     });
   }
   /** Door shut: interior-only layers on the full room light (T5: setLayers(interior) already lands on w=1). */
@@ -631,7 +735,7 @@ export class WorldFlow {
     segs.push(this.walkSegment(c.inCrossing,E.cross,'crossing-in'));
     if(stop)segs.push({seconds:doorS,cameras:E.door,state:'closing-door',run:async tk=>{await this.waitSeconds(doorS,tk);tk.check();this.world!.setDoor(0);this.homeLayers();this.emitDoorShut();}});
     segs.push(this.walkSegment(c.toSeat,E.seat,'walking-to-seat'),
-      {seconds:sitS,cameras:E.sit,state:'sitting',run:tk=>this.action({kind:'sit',seat:c.seat},tk)});
+      {seconds:sitS,cameras:E.sit,state:'sitting',run:tk=>this.action({kind:'sit',seat:c.seat,homeChair:true},tk)});
     const total=segs.reduce((x,g)=>x+g.seconds,0),a=Math.max(0,o.easeIn??0),b=Math.max(0,o.easeOut??0);
     let a2=a*(tIn+crossS)/total,b2=Math.max(0,Math.min(.5,a+b-a2));
     if(E.easeInSeconds!==undefined||E.easeOutSeconds!==undefined){a2=Math.max(0,Math.min(.5,(E.easeInSeconds??0)/total));b2=Math.max(0,Math.min(.5,(E.easeOutSeconds??0)/total));}
@@ -653,7 +757,7 @@ export class WorldFlow {
     // onDoorShut: the leaf is at 0. Follow switches to HOME layers then; the stop path already does that at the end of
     // its closing-door segment. Either way the public shut event is this moment, not the 'closing-door' state change.
     await this.span(segs,t,track,undefined,undefined,door,keyMap,{onDoorShut:()=>{if(!stop)this.homeLayers();this.emitDoorShut();},shutAfter});
-    this.stable='home';this.restore();this.change('home');this.cameraEvent({kind:'settled',place:'home'});
+    this.stable='home';this.restore();t.check();this.change('home');this.cameraEvent({kind:'settled',place:'home'});
   }
   advance(seconds:number):void {
     if(this.state==='disposed'||this.state==='error'||this.hidden||this.needsResume)return;
@@ -673,23 +777,23 @@ export class WorldFlow {
   hide():void {
     if(this.state==='disposed'||this.hidden)return;
     // Only an already active seated home auto-resumes; cancelled transitions and errors keep their gate.
-    if(this.state==='home'&&!this.needsResume&&!this.current&&this.world){this.seatedFrozen=true;this.hidden=true;this.needsResume=true;this.emit(this.snapshot());return;}
-    if(this.freezable()){this.frozen=true;this.hidden=true;this.needsResume=true;this.emit(this.snapshot());return;}
-    if(this.character&&this.world)this.journey?.suspend(this.character,this.world);this.hidden=true;this.needsResume=true;this.invalidate();
-    this.level?.hide();this.visit?.hide();this.restore();this.change('paused');
+    if(this.state==='home'&&!this.needsResume&&!this.current&&this.world){this.seatedFrozen=true;this.hidden=true;this.needsResume=true;this.notify();return;}
+    if(this.freezable()){this.frozen=true;this.hidden=true;this.needsResume=true;this.notify();return;}
+    if(this.character&&this.world)this.journey?.suspend(this.character,this.world);if(this.terminal())return;this.hidden=true;this.needsResume=true;this.invalidate();
+    if(this.terminal())return;this.level?.hide();this.visit?.hide();this.restore();this.change('paused');
   }
   /** Back from background: the place the player left is visible again, still paused until resume().
    *  Does not move the camera or replay the sit/stand pose (hide() already restored the stable pose).
    *  A frozen seated home / exit / walk home resumes by itself, from the frame it was hidden on. */
   show():void {
     if(this.state==='disposed'||!this.hidden)return;this.hidden=false;
-    if(this.seatedFrozen){this.seatedFrozen=false;this.needsResume=false;this.emit(this.snapshot());return;}
-    if(this.frozen){this.frozen=false;if(this.state!=='error'&&this.world){this.needsResume=false;if(!this.current)this.restore();this.emit(this.snapshot());return;}} // finished while hidden (last step resolved): land it visibly
-    this.level?.showPaused();
+    if(this.seatedFrozen){this.seatedFrozen=false;this.needsResume=false;this.notify();return;}
+    if(this.frozen){this.frozen=false;if(this.state!=='error'&&this.world){this.needsResume=false;if(!this.current)this.restore();this.notify();return;}} // finished while hidden (last step resolved): land it visibly
+    this.level?.showPaused();if(this.terminal()||this.hidden)return;
     if(this.state!=='error'&&this.stable==='level'&&this.level?.isSettledResult?.()){
       this.needsResume=false;this.restore();this.change('level');return;
     }
-    if(this.state!=='error')this.presentPausedView();this.emit(this.snapshot());
+    if(this.state!=='error')this.presentPausedView();this.notify();
   }
   /** Home/island layers and the character, or the sky visit. A level keeps world layers NONE; the board is the screen. */
   private presentPausedView():void {
@@ -702,20 +806,27 @@ export class WorldFlow {
   resume():Result {
     if(this.state==='disposed'||this.state==='error')return {ok:false,reason:'resume-not-allowed'};
     if(this.hidden)this.show();
-    if(this.hidden||!this.needsResume)return {ok:false,reason:'resume-not-allowed'};
-    if(this.stable==='level'){const result=this.level!.resume();if(!result.ok){this.error=result.reason;this.emit(this.snapshot());return result;}}
-    this.needsResume=false;this.restore();this.change(this.world?this.stable:'idle');return {ok:true};
+    if(this.terminal()||this.hidden||!this.needsResume)return {ok:false,reason:'resume-not-allowed'};
+    if(this.stable==='level'){const result=this.level!.resume();if(!result.ok){this.error=result.reason;this.notify();return result;}}
+    if(this.terminal()||this.hidden)return {ok:false,reason:'resume-not-allowed'};this.needsResume=false;this.restore();if(this.terminal())return {ok:false,reason:'disposed'};this.change(this.world?this.stable:'idle');return {ok:true};
   }
   cancelTransition():Result {
     if(!this.current)return {ok:false,reason:'no-transition'};
     if(this.character&&this.world)this.journey?.suspend(this.character,this.world);
-    this.invalidate();this.restore();this.change(this.world?this.stable:'idle');return {ok:true};
+    if(this.terminal())return {ok:false,reason:'disposed'};this.invalidate();
+    if(this.terminal())return {ok:true};
+    this.restore();if(!this.terminal())this.change(this.world?this.stable:'idle');return {ok:true};
   }
   fault(message:string):void {
-    if(this.state==='disposed')return;this.error=message;this.needsResume=true;this.invalidate();this.level?.hide();this.visit?.hide();this.character?.setVisible(false);this.world?.setLayers(NONE);this.change('error');
+    if(this.state==='disposed')return;this.error=message;this.needsResume=true;this.invalidate();if(this.terminal())return;this.level?.hide();this.visit?.hide();this.character?.setVisible(false);this.world?.setLayers(NONE);this.change('error');
   }
   dispose():void {
-    if(this.state==='disposed')return;this.setWind(0);this.windListeners.clear();this.doorShutListeners.clear();this.invalidate();this.level?.dispose();this.level=null;this.visit?.dispose();this.visit=null;
-    this.journey?.dispose();this.character?.dispose();this.character=null;this.world?.dispose();this.world=null;this.change('disposed');
+    if(this.state==='disposed')return;this.state='disposed';this.setWind(0);this.windListeners.clear();this.doorShutListeners.clear();
+    const clean=(name:string,fn:()=>void)=>{try{fn();}catch(error){console.warn(name+' dispose failed',String(error));}};
+    clean('world transient',()=>this.invalidate());
+    const level=this.level,visit=this.visit,character=this.character,world=this.world;
+    this.level=null;this.visit=null;this.character=null;this.world=null;
+    clean('board',()=>level?.dispose());clean('visit',()=>visit?.dispose());clean('journey',()=>this.journey?.dispose());
+    clean('character',()=>character?.dispose());clean('world',()=>world?.dispose());this.notify();
   }
 }

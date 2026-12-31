@@ -63,9 +63,16 @@ export async function lakesideLandingToBoard(context:LakesideLandingContext):Pro
   const Lp=lakesideLandingLocal(frame).position,jr=(context.journey as any)?.root;let posOff=0;
   if(Array.isArray(jr)&&jr.length===3){const t=LAKESIDE_CAMERA_LAYOUT.yawDeg*Math.PI/180,c=Math.cos(t),s=Math.sin(t),q=[c*Lp[0]+s*Lp[2]+jr[0],Lp[1]+jr[1],-s*Lp[0]+c*Lp[2]+jr[2]];posOff=Math.hypot(from.position[0]-q[0],from.position[1]-q[1],from.position[2]-q[2]);}
   if(!(posOff<=LANDING_MATCH.positionM&&b.gap.viewDeg<=LANDING_MATCH.viewDeg&&Math.abs(b.gap.fovDeg)<=LANDING_MATCH.fovDeg))return done('not-at-landing',{posOff,gap:b.gap});
+  // Normally the walk has already reached the exact board pose. Do not
+  // hold an empty inlet for a full blend when only float rounding remains.
+  // A rotation, resize or a change of insets still gets its own soft landing.
   stage='blend';
-  for(;;){const end=b.done(elapsed);if(!d.setCamera(b.at(elapsed)))return done('camera-rejected',{elapsed,frames});if(end)break;
+  const gap=Math.max(b.gap.positionM/.04,b.gap.viewDeg/3,Math.abs(b.gap.fovDeg)/4);
+  const duration=gap<.009?0:Math.min(b.seconds,Math.max(.14,.53*Math.sqrt(gap)));
+  for(;;){const end=elapsed>=duration;
+   const sample=end?b.seconds:b.seconds*elapsed/duration;
+   if(!d.setCamera(b.at(sample)))return done('camera-rejected',{elapsed,frames});if(end)break;
    const dt=await d.nextFrame();frames++;elapsed+=Number.isFinite(dt)&&dt>0?Math.min(.1,dt):0;}
-  return done('ok',{frames,seconds:b.seconds,gap:b.gap,frame:{width:v.width,height:v.height},ms:Date.now()-t0});
+  return done('ok',{frames,seconds:duration,gap:b.gap,frame:{width:v.width,height:v.height},ms:Date.now()-t0});
  }catch(error){return done('error',{stage,error:String((error as any)?.message||error)});}
 }

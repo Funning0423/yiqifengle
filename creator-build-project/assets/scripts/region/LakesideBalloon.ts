@@ -51,11 +51,11 @@ export const LAKESIDE_BALLOON_LANDING={
  exitCornerM:1,
  /** Start root P0 in basket-local metres (door wall = +Z): 0.405 m behind the closed leaf's inner face. */
  exitStartLocal:[.03,0,.395] as readonly [number,number,number],
- /** Get-out clock: idle hold, door trigger after door_reach starts (flat leaf contact), leaf swing, walk_start entry. */
+ /** Get-out clock: idle hold, hand on the inside push rail, leaf swing, walk_start entry. */
  exitIdleS:.5,
- doorContactS:.333,
+ doorContactS:.592,
  doorFollowDeg:2.75,
- doorFollowS:.034/* v3: ease-out starts at T0 + 0.367 */,
+ doorFollowS:.034/* ease-out starts at T0 + 0.626 */,
  doorOpenDeg:100,
  doorOpenS:.8,
  walkStartAfterReachS:1.8,

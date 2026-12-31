@@ -1,3 +1,4 @@
+import {filmInset} from '../ui/FilmInset';
 /**
  * T9 island scene dressing: DATA + pure geometry for the 3D UI props (engine-free, node-testable).
  * Art: ui-props/ (work/grokbot 0f28044, style approved by Funning). Every prop is a Draco GLB whose single
@@ -41,12 +42,12 @@ export const ISLAND_PROPS = Object.freeze({
     /** Local AABB of the GLB (origin = bottom centre, front = +Z). */
     boxMin: [-1.235, 0, -0.183] as V3, boxMax: [1.235, 1.875, 0.183] as V3,
     /** props_info.json text_quad_local (Blender) -> Cocos local: (x, z, -y). Panel front face. */
-    text: { center: [0.2355, 0.98, 0.19] as V3, widthM: 1.44, heightM: 0.48, string: '继续旅程', color: '#633f21', nightColor: '#3a220f' },
+    text: { center: [0.2355, 0.98, 0.19] as V3, widthM: 1.44, heightM: 0.48, string: '继续旅程', color: '#633f21', nightColor: '#3a2315' },
     /** Night-only warm lamp light (T9n). A real SphereLight just in front of lamp_glass (sign-local metres), restricted by
      * Light.visibility to the sign's own layer so only the sign (2 renderers) gets the forward-add pass; range/size are
      * sign-local and scale with the sign. luminanceScale multiplies the engine default luminance (HDR/LDR-safe, same
      * rule as RoomLightingRig's lamp) and the night weight. reflection = faint additive warm pool on the sea under it. */
-    lampLight: { local: [-0.78, 1.12, 0.42] as V3, color: '#ffb45c', range: 1.8, size: 0.05, luminanceScale: 0.5, layerBit: 0,
+    lampLight: { local: [-0.78, 1.12, 0.42] as V3, color: '#ffb45c', range: 1.8, size: 0.05, luminanceScale: 0.28, layerBit: 0,
       reflection: { x: -0.85, rx: 0.4, rz: 0.17, color: '#ff9f4f', alpha: 0.12, lift: 0.02 } },
     /** T9n-2 lamp glass at night: unlit warm amber (never lit, never clipped to white; brightest thing on the sign) +
      * a small soft additive glow disc in front of the glass (sign-local metres; lamp_glass bbox centre -1.005, 1.13, 0). */
@@ -100,7 +101,7 @@ export function propButtonLayout(width: number, height: number): { portrait: boo
     const gapL = Math.max(width * 0.105, 66), lastL = width < 700 ? width / 2 - 36 : width * 0.41;
     const cx = row ? (i - 1) * Math.min(width * 0.3, 140) : lastL - (2 - i) * gapL;
     // portrait: prop centre at 0.885 H from the top, but keep the tag above a 30 px bottom inset (home indicator)
-    const centreFromTop = row ? Math.min(height * 0.885, height - 30 - tagH - 8 - propH / 2) : height * 0.86 - propH / 2;
+    const centreFromTop = row ? Math.min(height * 0.885, height - 30 - tagH - 8 - propH / 2, height-filmInset()-propH*.5-39) : height * 0.86 - propH / 2;
     const cy = height / 2 - centreFromTop, bottom = cy - propH / 2;
     const tagW = Math.round(font * (ISLAND_PROPS.buttons[role].label.length + 1.5));
     const tagY = bottom - 6 - tagH / 2;
@@ -123,7 +124,7 @@ export function screenRay(pose: CameraPose, aspect: number, sx: number, sy: numb
 
 /** Where a screen prop stands: the sea surface under the screen anchor, scaled to `pixels` tall on a `screenH` screen.
  * Falls back to a fixed 20 m depth when the ray does not reach the sea (e.g. looking above the horizon). */
-export function seaAnchor(pose: CameraPose, aspect: number, sx: number, sy: number, pixels: number, screenH: number, modelHeightM: number, seaY = ISLAND_PROPS.seaY) {
+export function seaAnchor(pose: CameraPose, aspect: number, sx: number, sy: number, pixels: number, screenH: number, modelHeightM: number, seaY: number = ISLAND_PROPS.seaY) {
   const r = screenRay(pose, aspect, sx, sy);
   let dist = r.dir[1] < -1e-3 ? (seaY - r.origin[1]) / r.dir[1] : NaN;
   const onSea = Number.isFinite(dist) && dist > 1 && dist < 200;
@@ -183,7 +184,7 @@ function seaHit(pose: CameraPose, aspect: number, sx: number, sy: number, seaY: 
  * Scale is non-uniform in camera space (parent pivot) so a fov change does not resize the picture; the mesh
  * stays a child with the wide shot's upright yaw. The signpost does not use this.
  */
-export function screenPropPose(pose: CameraPose, reference: CameraPose, aspect: number, sx: number, sy: number, pixels: number, screenH: number, model: { heightM: number; widthM: number; depthM: number }, seaY = ISLAND_PROPS.seaY): ScreenPropPose {
+export function screenPropPose(pose: CameraPose, reference: CameraPose, aspect: number, sx: number, sy: number, pixels: number, screenH: number, model: { heightM: number; widthM: number; depthM: number }, seaY: number = ISLAND_PROPS.seaY): ScreenPropPose {
   const hit = seaHit(pose, aspect, sx, sy, seaY);
   const refA = seaAnchor(reference, aspect, sx, sy, pixels, screenH, model.heightM, seaY);
   const t = Math.tan(pose.fovVerticalDeg * Math.PI / 360), tRef = Math.tan(reference.fovVerticalDeg * Math.PI / 360);

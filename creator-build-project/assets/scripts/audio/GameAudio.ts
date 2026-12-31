@@ -48,6 +48,7 @@
 //   c) 解锁与加载谁先谁后都行：手势状态（gestureSeen）一直记着，分包晚到时 loaded 回调里直接起播，不需要再摸一次。
 //   d) “音乐真正开始”的时刻：GameAudio.onMusicStart(cb) / globalThis.__gameAudioMusic.onMusicStart(cb)，
 //      loopSource 第一次确认 playing 时发一次（每次 setMusic 一次；切后台回来的恢复记 first=false）。
+import { regionalSound } from './RegionalSound';
 import { _decorator, Component, Node, AudioSource, AudioClip, resources, assetManager, director, game, Game, sys, isValid, input, Input } from 'cc';
 /** A1b: [QF_AUDIO] acceptance log, only with globalThis.__worldFlowLog (no cost otherwise). */
 export function qfAudioLog(event: string, data: Record<string, unknown>) { try { if ((globalThis as any).__worldFlowLog) console.info('[QF_AUDIO] ' + JSON.stringify({ event, t: Date.now(), ...data })); } catch { } }
@@ -217,9 +218,18 @@ export class GameAudio extends Component {
   private loopRecoveries = 0;
   private loopRetryIsFailure = false;
   private loopNextReplacementAt = 0;
+  // A recovered world may receive its next real gesture with no engine
+  // SHOW. Never infer permission to play from a running frame alone.
+  private worldReturned=false;
+  private readonly hostReturned=()=>{this.worldReturned=this.reasons.has('hidden');};
   private readonly onGesture = () => {
     if (!GameAudio.usable(this) || GameAudio.instance !== this) return;
     this.gestureSeen = true;
+    regionalSound.arm();
+    if(this.worldReturned&&!(globalThis as any).document?.hidden){
+      this.worldReturned=false;
+      if(this.reasons.has('hidden'))this.resume('hidden');
+    }
     // Attempt in the actual input callback. A pending engine request is coalesced.
     this.resumeLoopIfAllowed(true);
   };
@@ -234,7 +244,7 @@ export class GameAudio extends Component {
   private uiPressAt = -1e9;
   private prevState: string | undefined;       // 上一次 render 的 state；undefined = 还没有基准
   // wx 回调要用同一个函数引用才能 off，所以存成字段
-  private readonly wxOnHide = () => this.suspend('hidden');
+  private readonly wxOnHide = () => {this.worldReturned=false;this.suspend('hidden');};
   private readonly wxOnShow = () => this.onShowEvent();
   private readonly wxOnIntBegin = () => this.onInterruptBegin();
   private readonly wxOnIntEnd = () => this.onInterruptEnd();
@@ -353,6 +363,7 @@ export class GameAudio extends Component {
     catch (e) { loadedSfx(e, []); }
     game.on(Game.EVENT_HIDE, this.onHide, this);
     game.on(Game.EVENT_SHOW, this.onShow, this);
+    game.on('qfl-foreground',this.hostReturned,this);
     GameAudio.applyInnerAudioOption();
     this.registerWx('onHide', 'offHide', this.wxOnHide);
     this.registerWx('onShow', 'offShow', this.wxOnShow);
@@ -368,6 +379,7 @@ export class GameAudio extends Component {
     input.off(Input.EventType.KEY_DOWN, this.onGesture, this);
     game.off(Game.EVENT_HIDE, this.onHide, this);
     game.off(Game.EVENT_SHOW, this.onShow, this);
+    game.off('qfl-foreground',this.hostReturned,this);
     for (let i = 0; i < this.wxRegistered.length; i++) {
       const off = wxFn(this.wxRegistered[i][0]);
       try { off?.(this.wxRegistered[i][1]); } catch (e) { /* 忽略：残留回调由 alive 标志挡住 */ }
@@ -386,12 +398,13 @@ export class GameAudio extends Component {
     const owned = Array.from(this.clips.values());
     for (let i = 0; i < owned.length; i++) owned[i].decRef();
     this.clips.clear(); this.lastPlay.clear();
-    if (GameAudio.instance === this) GameAudio.instance = null;
+    if (GameAudio.instance === this) { regionalSound.dispose(); GameAudio.instance = null; }
   }
 
   /** 兜底：引擎在 onShow 时会自己恢复它暂停过的播放器；挂起或静音期间都要再按住（审查 #5） */
   update() {
     if (!GameAudio.usable(this)) return;
+    regionalSound.step(this.canPlayAmbience(),this.transitionGain());
     this.observeSfxVoices();
     if (this.transAt !== null || this.transTo < 1) this.applyTransition();
     if (this.reasons.size > 0 || this.muted || !this.gestureSeen || this.musicVolume === 0) {
@@ -426,6 +439,7 @@ export class GameAudio extends Component {
     const limit = this.sfxLimit();
     const voices = Array.from(this.sfxVoices.values());
     const victory = name === 'sfx_level_clear', reward = name === 'sfx_chest_open';
+    if (victory && regionalSound.hasPlace()) volume *= .24;
     // Reserve victory first, then one reward slot; duplicate success feedback coalesces.
     // Ordinary pressure must never suppress the first reward or interrupt a victory tail.
     if (voices.length >= limit || (victory || reward
@@ -507,6 +521,7 @@ export class GameAudio extends Component {
   setMuted(m: boolean) {
     if (!GameAudio.usable(this)) return;
     this.muted = m;
+    if(m)regionalSound.quiet();
     try { sys.localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) { console.warn('[GameAudio] mute preference not saved', e); }
     if (m) { this.stopAllSfx(); this.pauseLoop(); } else this.resumeLoopIfAllowed();
   }
@@ -515,6 +530,7 @@ export class GameAudio extends Component {
   setSfxMuted(m: boolean) {
     if (!GameAudio.usable(this)) return;
     this.sfxMuted = !!m;
+    if(m)regionalSound.quiet();
     try { sys.localStorage.setItem(SFX_MUTE_KEY, m ? '1' : '0'); } catch (e) { console.warn('[GameAudio] sfx preference not saved', e); }
     if (m) this.stopAllSfx();
   }
@@ -568,7 +584,7 @@ export class GameAudio extends Component {
   private suspend(reason: SuspendReason) {
     if (!GameAudio.usable(this) || this.reasons.has(reason)) return;               // 幂等：重复事件不重复处理
     const wasActive = this.reasons.size === 0;
-    this.reasons.add(reason);
+    this.reasons.add(reason);regionalSound.quiet();
     if (wasActive) { this.holdExitCine(reason); this.stopAllSfx(); this.pauseLoop(); }
   }
   private resume(reason: SuspendReason) {
@@ -853,6 +869,8 @@ export class GameAudio extends Component {
       this.retireMusicSource(src);
     }
   }
+  /** Cheap edge detector for the scene owner. Avoid making a diagnostics snapshot on each frame. */
+  musicLoadFailed():boolean{return this.musicStatus==='error';}
   /** Reports loading and player state only. It cannot establish audible device output. */
   musicDiagnostics() {
     return { path: this.musicPath, bundle: this.musicBundle, status: this.musicStatus, error: this.musicError,
@@ -920,6 +938,7 @@ export class GameAudio extends Component {
    *  并记为 staleGen（它的 End 以后到了只消耗掉，不影响新打断）。没有打断时清掉旧的 staleGen，
    *  所以“欠着的 End”最多活到下一次回前台。 */
   private onShowEvent() {
+    this.worldReturned=false;
     if (!this.alive || !this.reasons.has('hidden')) return;
     if (this.activeGen !== 0) { this.staleGen = this.activeGen; this.staleSince = GameAudio.now(); this.activeGen = 0; this.reasons.delete('interrupted'); }
     else this.staleGen = 0;
@@ -929,7 +948,7 @@ export class GameAudio extends Component {
   }
 
   // R6 的 Cocos 事件入口（保留名字）
-  private onHide() { GameAudio.quietAmbience('hide'); this.suspend('hidden'); }   // V1r: wind/waves volume 0 at once (no ~50 ms stale-buffer tail on return)
+  private onHide() { this.worldReturned=false; GameAudio.quietAmbience('hide'); this.suspend('hidden'); }   // V1r: wind/waves volume 0 at once (no ~50 ms stale-buffer tail on return)
   private onShow() { this.onShowEvent(); }
 
   private registerWx(onName: string, offName: string, cb: (...a: any[]) => void) {
@@ -967,11 +986,16 @@ export class GameAudio extends Component {
       const name: SfxName = this.cascade <= 1 ? 'sfx_match_normal'
         : this.cascade === 2 ? 'sfx_combo_1'
         : this.cascade === 3 ? 'sfx_combo_2' : 'sfx_combo_3';
-      this.play(name);
+      const ring=Array.isArray(visual?.events)
+        ? visual.events.filter((e:any)=>e?.kind==='chime-rang').map((e:any)=>e.index):undefined;
+      const hit=visual?.wave?.removed?.[0]?.index ?? visual?.removed?.[0]?.index ?? visual?.cells?.[0]?.index ?? visual?.index;
+      const local=regionalSound.clear(String(visual?.token??''),this.cascade,Number.isInteger(hit)?hit%7:3,ring);
+      if(!local)this.play(name);
       if (this.cascade >= 2) {
         const level = Math.min(this.cascade - 2, CHEERS.length - 1);
         GameAudio.emitCheer(level, visual);  // 飘字跟这里走，静音时也照样出字
-        this.playCheer(level);
+        // The place already answers this wave. Keep the animation without doubling its audio.
+        if(!local)this.playCheer(level);
       }
       return;
     }
@@ -1129,7 +1153,7 @@ export class GameAudio extends Component {
 
   /** A4：环境声（AmbienceAudio）用来判断现在能不能出声：未静音、无挂起、已有过用户手势 */
   canPlayAmbience(): boolean {
-    return GameAudio.usable(this) && GameAudio.instance === this && !this.muted && this.reasons.size === 0 && (this.gestureSeen || this.audioProven);
+    return GameAudio.usable(this) && GameAudio.instance === this && !this.muted && !this.sfxMuted && this.reasons.size === 0 && (this.gestureSeen || this.audioProven);
   }
 
   onButton() { this.play('sfx_ui_click', UI_CLICK_VOLUME); }

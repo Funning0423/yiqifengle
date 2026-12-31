@@ -1,3 +1,4 @@
+import {skyOwnedMaterials} from './SkyCourtMaterialOwner';
 /** b16: applies SkycityNightGrade to a live sky-city copy (board lease or the balloon journey's city). Only the self-lit
  *  materials (M_sky_cloud, M_sky_palette_emissive) and the board key light are touched; lit materials follow the lights.
  *  Material instances rebind their maps first (getMaterialInstance alone drops the glTF albedo and flashes magenta). */
@@ -12,16 +13,18 @@ const SOFT='SkycityCloudseaSoft';
 /** Walks root; the soft cloud sea sibling (SOFT) is skipped unless it is the root (it is graded as sea, not ground). */
 function walk(n:Node,f:(n:Node)=>void,top=true){if(!top&&n.name===SOFT)return;f(n);for(const c of n.children)walk(c,f,false);}
 /** Grades every self-lit sky-city material under root to night weight w. Cheap when w did not change (returns false). */
-export function gradeSkycityNight(root:Node|null,w:number,force=false,inCloudsea=false):boolean{
+export function gradeSkycityNight(root:Node|null,w:number,force=false,inCloudsea=false,journey=false):boolean{
  if(!root||!isValid(root,true))return false;
  const k=Math.round(Math.max(0,Math.min(1,Number.isFinite(w)?w:0))*1000)/1000;if(!force&&lastW.get(root)===k)return false;lastW.set(root,k);
  const s=skycityNightScale(k);
+ // The arriving city has no board fill light. Keep the board and its own grade unchanged.
+ if(journey){s.ground=[1-.60*k,1-.53*k,1-.40*k];s.prop=1-.23*k;}
  walk(root,n=>{for(const r of n.getComponents(MeshRenderer)){const shared=r.sharedMaterials;
   for(let i=0;i<shared.length;i++){const sm=shared[i];const kind=skycityNightKind(sm?.name,n.name,inCloudsea);if(!sm||!kind)continue;
    let h=homes.get(r);if(!h){h=new Map();homes.set(r,h);}
    if(!h.has(i)){let base:any=null,alb:any=null;try{base=sm.getProperty('emissiveScale');}catch{/* */}try{alb=sm.getProperty('albedoScale');}catch{/* */}h.set(i,{scale:readScale(base),albedo:readScale(alb)});}
    if(k===0&&!(r as any).__qfSkyNight)continue;// day and never graded: leave the shared material (no instance, no DC change)
-   const m=r.getMaterialInstance(i);if(!m)continue;(r as any).__qfSkyNight=true;
+   const m=(skyOwnedMaterials.get(r)===sm?sm:r.getMaterialInstance(i));if(!m)continue;(r as any).__qfSkyNight=true;
    for(const key of MAPS){try{const t=sm.getProperty(key);if(t!=null)m.setProperty(key,t);}catch{/* slot absent */}}
    const home=h.get(i)!,b=home.scale,a=home.albedo;
    if(kind==='cloud'||kind==='lamp'){const f=kind==='cloud'?s.cloud:[s.lamp,s.lamp,s.lamp];try{m.setProperty('emissiveScale',new Vec3(b.x*f[0],b.y*f[1],b.z*f[2]));}catch{/* */}}

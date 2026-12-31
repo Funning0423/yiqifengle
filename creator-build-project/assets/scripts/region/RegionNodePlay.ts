@@ -1,9 +1,11 @@
+import {skyApproachPlan,SKY_LANDING_TURN} from './SkyApproach';
+import { SKY_PASSAGE } from './SkyPassage';
 import {Cancellation,type Action,type Vec} from '../world-r1/WorldFlowCore';
 import type {CharacterAdapter} from '../world-r1/WorldFlowCore';
 import {emitTransitCue} from './TransitAudioHooks';
 import {transportFor,type TransportKind} from './JourneyTransport';
 import {walkPair} from './RegionNodeProgress';
-import {planWalk,routeKeys,WALK_SPEED_MPS,type WalkPlan} from './NodeWalker';
+import {pathLength,planWalk,routeKeys,WALK_SPEED_MPS,type WalkPlan} from './NodeWalker';
 import {meadowDepartureCut} from './BalloonB1Start';
 import {stopEngineStates} from './EngineAnimStop';
 import {basketObstacleEvent} from './BasketObstacles';
@@ -42,13 +44,21 @@ async function runPlan(character:Pick<CharacterAdapter,'perform'|'cancelAndReset
  let timedOut=false;
  emitTransitCue('node-walk-start',{t:0,region,node:to});
  for(let i=0;i<plan.segments.length;i++){
-  const raw=plan.segments[i].path;
+  const climb=region==='skycity'&&to==='S4'&&!plan.cut&&plan.segments.length===2;
+  const ascend=climb&&i===1;
+  const {path:raw,duration}=plan.segments[i];
   const path=place?place(raw):raw.slice();
   const end=path[path.length-1];
   const yaw=heading(path);
-  if(i>0)character.cancelAndReset({kind:'standing',controllerRoot:[path[0][0],path[0][1],path[0][2]],yawRad:yaw});
-  const action:Action={kind:'walk',path,duration:plan.segments[i].duration};
-  const status=await performBounded(character,action,end,yaw,timeoutMs);
+  if(i>0&&!ascend)character.cancelAndReset({kind:'standing',controllerRoot:[path[0][0],path[0][1],path[0][2]],yawRad:yaw});
+  const action:Action&{skyRoll?:'gate'|'path'}={kind:'walk',path,duration};
+  if(i===0&&region==='skycity'&&!plan.cut){
+   if(to==='S2'&&raw[0]===SKY_LANDING_TURN[0])action.skyRoll='gate';
+   if(to==='S3'||to==='S4')action.skyRoll='path';
+  }
+  if(climb&&!ascend){action.stopAtEnd=false;action.skyLead=true;}
+  if(plan===SKY_PASSAGE||ascend)action.skySteps=true;
+  const status=await performBounded(character,action,end,yaw,ascend?Math.max(15000,timeoutMs):timeoutMs);
   if(status==='timeout')timedOut=true;
  }
  emitTransitCue('node-arrive',{t:0,region,node:to});
@@ -56,11 +66,22 @@ async function runPlan(character:Pick<CharacterAdapter,'perform'|'cancelAndReset
  return timedOut;
 }
 /** Issue the clipped walk on the bound adapter. A stuck perform is cut to the segment end. */
-export async function runRewardWalk(character:Pick<CharacterAdapter,'perform'|'cancelAndReset'>,fromStage:string,toStage:string,token?:Cancellation,place?:PathPlace,timeoutMs=WALK_SEGMENT_TIMEOUT_MS):Promise<WalkResult>{
+export async function runRewardWalk(character:Pick<CharacterAdapter,'perform'|'cancelAndReset'>,fromStage:string,toStage:string,token?:Cancellation,place?:PathPlace,timeoutMs=WALK_SEGMENT_TIMEOUT_MS,arrivalLead?:readonly Vec[]):Promise<WalkResult>{
  void token;
  await (character as any).__qfWalkTail?.done/* b15: a walk tail finishes first */;
  const spec=walkPair(fromStage,toStage);
- let plan=planWalk(spec.region,spec.from,spec.to);
+ const court=spec.region==='skycity'?skyApproachPlan(spec.from,spec.to):null;
+ let plan=court??planWalk(spec.region,spec.from,spec.to);
+ if(court&&timeoutMs===WALK_SEGMENT_TIMEOUT_MS)
+  timeoutMs=Math.max(timeoutMs,...court.segments.map(s=>(s.duration+6)*1000));
+ // Both arrival turns end at the first reward node, without a pose reset.
+ const firstTurn=(spec.region==='meadow'&&spec.from==='M1'&&spec.to==='M2')||
+  (spec.region==='skycity'&&spec.from==='S1'&&spec.to==='S2');
+ if(arrivalLead?.length&&firstTurn&&plan.segments.length===1){
+  const path=[...arrivalLead,...plan.segments[0].path],lengthM=pathLength(path),duration=lengthM/WALK_SPEED_MPS;
+  plan={...plan,lengthM,segments:[{path,duration}]};
+  timeoutMs=Math.max(timeoutMs,(duration+6)*1000);
+ }
  /* full6 gate handoff: the meadow→skycity departure stops at the yard gate (B1 goes on to the basket door from there; M6 lies
   * past the door → U-turn, and against the windmill base). One direct segment at the natural speed. */
  {const full=routeKeys(spec.region as any,spec.from,spec.to).path,cut=meadowDepartureCut(spec.region,spec.to,spec.nextRegion??undefined,full);
@@ -78,8 +99,8 @@ export async function runMeadowReopenWalk(character:Pick<CharacterAdapter,'perfo
 }
 /** After mainline-12 she leaves the stair top and walks north to the star-ring terrace. */
 export async function runSkyFinale(character:Pick<CharacterAdapter,'perform'|'cancelAndReset'>,place?:PathPlace,timeoutMs=WALK_SEGMENT_TIMEOUT_MS):Promise<WalkResult>{
- const plan=planWalk('skycity','S4','S6');
- const timedOut=await runPlan(character,plan,'skycity','S6',place,timeoutMs);
+ const plan=SKY_PASSAGE;
+ const timedOut=await runPlan(character,plan,'skycity','S6',place,Math.max(timeoutMs,(plan.segments[0].duration+8)*1000));
  return {transport:'walk',departure:false,segments:plan.segments.length,region:'skycity',to:'S6',timedOut};
 }
 
@@ -94,3 +115,4 @@ export async function runSkyResumeToS6(character:Pick<CharacterAdapter,'perform'
  emitTransitCue('node-arrive',{t:0,region:'skycity',node:'S6'});
  return true;
 }
+

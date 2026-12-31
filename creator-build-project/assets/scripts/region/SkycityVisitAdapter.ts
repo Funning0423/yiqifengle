@@ -1,5 +1,6 @@
 import {Camera,Node,Vec3,isValid,view} from 'cc';
 import {REGIONS,loadRegionPrefab,mountRegion} from './RegionLoader';
+import {mountSkyVerge} from './SkyVerge';
 import {RegionAmbientAnimation} from './RegionAmbientAnimation';
 import {SkycityRobotInteract} from './SkycityRobotInteract';
 import {applyCameraPose,fromLookAt} from '../world-r1/CameraPose';
@@ -22,7 +23,7 @@ export function createSkycityVisitAdapter(options:{parent:Node;camera:Camera;sna
       if(!applyCameraPose(options.camera,fromLookAt(pose),'skycity.normal-visit'))throw Error('Skycity camera rejected');
     };
     try{
-      model=mountRegion(REGIONS.skycity,prefab,options.parent);model.name='SkycityNormalVisit';model.active=false;
+      model=mountRegion(REGIONS.skycity,prefab,options.parent);mountSkyVerge(model);model.name='SkycityNormalVisit';model.active=false;
       offCancel=token.onCancel(release);token.check();
       const ambient=model.getComponent(RegionAmbientAnimation);if(!ambient)throw Error('Skycity ambient component missing');
       await token.wait(ambient.prepare());token.check();

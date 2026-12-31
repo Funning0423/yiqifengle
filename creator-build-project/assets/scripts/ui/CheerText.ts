@@ -1,48 +1,75 @@
-/** T6 combo cheer floating text (GGbot). Single source: GameAudio.onCheer((level, visual)) (Voice bot A2 b200456; same decision
- * point as the cheer voice; fires even when muted/backgrounded). Position: visual is the triggering kind==='clear' frame ->
- * centroid of visual.wave.removed[].index cells -> board-canvas UI space; falls back to the board centre when it has no cells. Look: Fredoka bitmap font (CHEER_FONT_PATH, ~4 KB) tinted per tier, outline/shadow = offset copies;
- * until it loads, or if it fails / misses a glyph, the system-font Label with outline + shadow (cb561f3 look).
- * Pool: 4 nodes (one per tier) created once per board canvas; per frame only scale/position/opacity are written (no allocations). */
-import {_decorator,Component,Node,Label,UITransform,UIOpacity,Color,Layers,Vec3,director,Director,isValid,resources,BitmapFont} from 'cc';
+/** Compact, wordless combo sparks. GameAudio remains the sole event source.
+ * The legacy class / observer names and diagnostic word are retained for QA.
+ * Nothing here plays sound, participates in input or starts another clock. */
+import {_decorator,Component,Node,Graphics,UITransform,Color,Layers,Vec3,director,Director,isValid} from 'cc';
 import {GameAudio} from '../audio/GameAudio';
 import {ManagedMobileBoardUI} from '../ManagedMobileBoardUI';
-import {CHEER_STYLES,CHEER_TOTAL_S,decide,poseAt,removedIndexes,clampToSafe,tierOf,CHEER_FONT_PATH,CHEER_OUTLINE_R,CHEER_OUTLINE_OFFSETS,CHEER_SHADOW_OFFSETS,opaque,missingGlyphs} from './CheerTextModel';
+import {CHEER_STYLES,CHEER_TOTAL_S,decide,poseAt,removedIndexes,clampToSafe,tierOf} from './CheerTextModel';
 const {ccclass}=_decorator;
-type Slot={node:Node;label:Label;opacity:UIOpacity;hw:number;hh:number;bitmap:boolean};
+type Slot={node:Node;g:Graphics;hw:number;hh:number;tier:number;alpha:number;inks:Color[]};
+const palette=['#71392b','#E37825','#FFD34B','#FFF9CD','#5D3330','#FC8560'];
+function point(g:Graphics,x:number,y:number,r:number,c:Color){
+ g.fillColor=c;g.circle(x,y,r);g.fill();
+}
+function star(g:Graphics,x:number,y:number,r:number,tips:number,c:Color){
+ g.fillColor=c;
+ for(let i=0;i<tips*2;i++){
+  const a=i*Math.PI/tips,t=i%2?r*(tips===5?.57:.396):r;
+  if(!i)g.moveTo(x,y+r);else g.lineTo(x+Math.sin(a)*t,y+Math.cos(a)*t);
+ }
+ g.close();g.fill();
+}
+/** Graphics does not reliably inherit parent UIOpacity in Creator 3.8.8.
+ * Repaint only during the existing fade and when a faded slot is reused. */
+function paint(s:Slot,alpha:number){
+ const a=Math.round(255*alpha);if(s.alpha===a)return;s.alpha=a;
+ const g=s.g,inks=s.inks,t=s.tier,r=13.5+t*.84;
+ g.clear();if(!a)return;
+ for(const c of inks)c.a=a;
+ const [rim,amber,yellow,ivory,brown,coral,tone,pastel]=inks;
+ // Satellites grow in number with the audio tier. Empty gaps between
+ // them keep the falling pieces visible behind the effect.
+ for(const side of [-1,1]){
+  const x=side*(r+7),y=side>0?5:1;
+  const size=t>=2||t===1&&side>0?6.5:4.7;
+  star(g,x,y,size+1,4,tone);star(g,x,y+.4,size-.35,4,ivory);
+  if(t>0)point(g,x-side*4,y+9,1.75,pastel);
+  if(t>1){point(g,x+side*5,y-8,1.95,tone);point(g,x+side*5-.4,y-7.6,1,ivory);}
+  if(t===3){star(g,x+side*8.6,y+7,4.5,4,tone);star(g,x+side*8.6,y+7.4,3.1,4,pastel);}
+ }
+ star(g,0,-.8,r+1.9,5,rim);
+ star(g,0,-.35,r+1.04,5,amber);
+ star(g,0,.65,r,5,yellow);
+ // Warm lower bevel and two little facets on the upper points.
+ g.fillColor=ivory;g.moveTo(-.3,r-.1);g.lineTo(-4.2,5.3);g.lineTo(-.8,6.7);g.close();g.fill();
+ g.moveTo(-r*.8,r*.28);g.lineTo(-4.3,3.9);g.lineTo(-6.1,2);g.close();g.fill();
+ for(const side of [-1,1]){
+  point(g,side*3.55,.48,1.33,brown);point(g,side*5.95,-1.66,1.23,coral);
+ }
+ g.lineWidth=1.13;g.strokeColor=brown;g.moveTo(-1.99,-1.87);g.bezierCurveTo(-1,-4.44,1,-4.44,1.99,-1.87);g.stroke();
+}
 @ccclass('CheerTextHost')
 export class CheerTextHost extends Component {
  static instance:CheerTextHost|null=null;
  private off:(()=>void)|null=null;private board:ManagedMobileBoardUI|null=null;private layer:Node|null=null;private slots:Slot[]=[];
  private active=-1;private age=0;private x=0;private y=0;private readonly pose={scale:1,dy:0,alpha:1,done:true};private readonly tmp=new Vec3();
- private font:BitmapFont|null=null;private fontState:'loading'|'ready'|'failed'='loading';
  static ensure(){try{const a=GameAudio.ensure();if(!a.node.getComponent(CheerTextHost))a.node.addComponent(CheerTextHost);}catch(e){console.warn('[CheerText] mount failed (gameplay unaffected)',e);}}
- onLoad(){CheerTextHost.instance=this;this.loadFont();this.off=GameAudio.onCheer((level,visual)=>{try{this.show(level,visual);}catch(e){console.warn('[CheerText] show failed (gameplay unaffected)',e);}});}
- onDestroy(){this.off?.();this.off=null;if(this.font){try{this.font.decRef();}catch{}this.font=null;}this.hideAll();if(this.layer&&isValid(this.layer,true))this.layer.destroy();this.layer=null;this.slots=[];if(CheerTextHost.instance===this)CheerTextHost.instance=null;}
+ onLoad(){CheerTextHost.instance=this;this.off=GameAudio.onCheer((level,visual)=>{try{this.show(level,visual);}catch(e){console.warn('[CheerText] show failed (gameplay unaffected)',e);}});}
+ onDestroy(){this.off?.();this.off=null;this.hideAll();if(this.layer&&isValid(this.layer,true))this.layer.destroy();this.layer=null;this.slots=[];if(CheerTextHost.instance===this)CheerTextHost.instance=null;}
  private findBoard():ManagedMobileBoardUI|null{if(this.board&&isValid(this.board,true)&&isValid(this.board.node,true))return this.board;
   const s=director.getScene();this.board=s?s.getComponentsInChildren(ManagedMobileBoardUI).find(b=>isValid(b,true)&&isValid(b.node,true))||null:null;return this.board;}
  /** Pool lives under the board canvas (same UI camera as the cells), built once per canvas. */
  private ensureLayer(root:Node):boolean{if(this.layer&&isValid(this.layer,true)&&this.layer.parent===root)return true;
+  if(this.layer&&isValid(this.layer,true))this.layer.destroy();
   this.layer=new Node('CheerTextLayer');this.layer.layer=Layers.Enum.UI_2D;root.addChild(this.layer);this.layer.addComponent(UITransform);this.slots=[];
-  CHEER_STYLES.forEach((st,i)=>{const n=new Node('Cheer-'+i);n.layer=Layers.Enum.UI_2D;this.layer!.addChild(n);n.addComponent(UITransform);const l=this.newLabel(n,'fill',st);
-   l.isBold=true;l.useSystemFont=true;l.fontFamily='Arial Rounded MT Bold';l.color=new Color(st.fill);
-   l.enableOutline=true;l.outlineColor=new Color(st.outline);l.outlineWidth=4;l.enableShadow=true;l.shadowColor=new Color(st.shadow);l.shadowOffset.set(0,-3);l.shadowBlur=2;
-   const o=n.addComponent(UIOpacity);l.updateRenderData(true);const t=l.node.getComponent(UITransform)!;n.active=false;this.slots.push({node:n,label:l,opacity:o,hw:Math.max(40,t.width/2),hh:Math.max(18,t.height/2),bitmap:false});});
-  this.active=-1;if(this.font)this.applyBitmap();return true;}
- /** Child label node (UIOpacity on the slot node fades all copies together). */
- private newLabel(parent:Node,name:string,st:{word:string;size:number}):Label{const c=new Node(name);c.layer=Layers.Enum.UI_2D;parent.addChild(c);c.addComponent(UITransform);const l=c.addComponent(Label);
-  l.string=st.word;l.fontSize=st.size;l.lineHeight=st.size+8;l.horizontalAlign=Label.HorizontalAlign.CENTER;l.verticalAlign=Label.VerticalAlign.CENTER;l.overflow=Label.Overflow.NONE;return l;}
- /** Bitmap font from the resources bundle; any failure (load error, no resources bundle, missing glyph) keeps the system look. */
- private loadFont(){try{resources.load(CHEER_FONT_PATH,BitmapFont,(e:Error|null,f:BitmapFont)=>{
-   if(!isValid(this,true))return;const dict:any=(f as any)?.fntConfig?.fontDefDictionary;const miss=e||!f||!dict?'?':missingGlyphs(c=>!!dict[c]);
-   if(miss){this.fontState='failed';console.warn('[CheerText] bitmap font unavailable, using system font',e||('missing glyphs '+miss));return;}
-   f.addRef();this.font=f;this.fontState='ready';this.applyBitmap();});}
-  catch(e){this.fontState='failed';console.warn('[CheerText] bitmap font load threw, using system font',e);}}
- /** Switch built slots to the bitmap look: [3 shadow copies, 8 outline copies, fill] as children, drawn in that order. */
- private applyBitmap(){const font=this.font;if(!font)return;this.slots.forEach((s,i)=>{if(s.bitmap||!isValid(s.node,true))return;const st=CHEER_STYLES[i];
-   const copy=(name:string,hex:string,dx:number,dy:number)=>{const l=this.newLabel(s.node,name,st);l.font=font;l.useSystemFont=false;l.color=new Color(hex);l.node.setPosition(dx,dy,0);};
-   CHEER_SHADOW_OFFSETS.forEach(([dx,dy],k)=>copy('shadow'+k,opaque(st.shadow),dx,dy));CHEER_OUTLINE_OFFSETS.forEach(([dx,dy],k)=>copy('outline'+k,st.outline,dx,dy));
-   const l=s.label;l.font=font;l.useSystemFont=false;l.isBold=false;l.enableOutline=false;l.enableShadow=false;l.node.setSiblingIndex(s.node.children.length-1);
-   l.updateRenderData(true);const t=l.node.getComponent(UITransform)!;s.hw=Math.max(40,t.width/2+CHEER_OUTLINE_R);s.hh=Math.max(18,t.height/2+CHEER_OUTLINE_R+3);s.bitmap=true;});}
+  CHEER_STYLES.forEach((st,tier)=>{
+   const node=new Node('Cheer-'+tier);node.layer=Layers.Enum.UI_2D;this.layer!.addChild(node);
+   const hw=[29,32,34,41][tier],hh=21;node.addComponent(UITransform).setContentSize(hw*2,hh*2);
+   const g=node.addComponent(Graphics);node.active=false;
+   const inks=[...palette,st.outline,st.fill].map(c=>new Color(c));
+   this.slots.push({node,g,tier,hw,hh,alpha:-1,inks});
+  });
+  this.active=-1;return true;}
  /** Returns what happened (used by the T0 GB_MARK observer). */
  show(level:number,visual?:any):{tier:number;word:string;decision:string;source:string;x:number;y:number;replaced:number}{
   const tier=tierOf(level),word=CHEER_STYLES[tier]?.word??'?';const d=decide(this.active,this.age,tier);const res={tier,word,decision:d as string,source:'-',x:0,y:0,replaced:-1};
@@ -55,10 +82,10 @@ export class CheerTextHost extends Component {
   const p=clampToSafe(x,y,s.hw,s.hh,w,h,safe);if(this.active>=0&&this.active!==tier){this.slots[this.active].node.active=false;res.replaced=this.active;}
   this.active=tier;this.age=0;this.x=p.x;this.y=p.y;this.layer!.setSiblingIndex(root.children.length-1);s.node.active=true;this.apply(s,0);
   res.source=source;res.x=Math.round(p.x);res.y=Math.round(p.y);return res;}
- private apply(s:Slot,t:number){const q=poseAt(t,this.pose);s.node.setScale(q.scale,q.scale,1);s.node.setPosition(this.x,this.y+q.dy,0);s.opacity.opacity=Math.round(255*q.alpha);return q.done;}
+ private apply(s:Slot,t:number){const q=poseAt(t,this.pose);s.node.setScale(q.scale,q.scale,1);s.node.setPosition(this.x,this.y+q.dy,0);paint(s,q.alpha);return q.done;}
  update(dt:number){if(this.active<0)return;const s=this.slots[this.active];if(!s||!isValid(s.node,true)){this.active=-1;return;}
   this.age+=Math.min(dt,0.1);if(this.apply(s,this.age)){s.node.active=false;this.active=-1;}}
  private hideAll(){for(const s of this.slots)if(isValid(s.node,true))s.node.active=false;this.active=-1;}
- diagnostics(){return {active:this.active,age:this.age,word:CHEER_STYLES[this.active]?.word??null,pool:this.slots.length,totalS:CHEER_TOTAL_S,font:this.fontState,bitmapSlots:this.slots.filter(s=>s.bitmap).length};}
+ diagnostics(){return {active:this.active,age:this.age,word:CHEER_STYLES[this.active]?.word??null,pool:this.slots.length,totalS:CHEER_TOTAL_S,font:null,bitmapSlots:0,visual:'star'};}
 }
 director.once(Director.EVENT_AFTER_SCENE_LAUNCH,()=>CheerTextHost.ensure());

@@ -36,6 +36,10 @@ export function placeBoat(root:Node,pos:Vec,yaw:number,roll:number):void{
 }
 export function basketFloor(root:Node):Node{return find(root,'stand_point')??find(root,'basket_floor')??root;}
 export function flameNode(root:Node):Node|null{return find(root,'burner_flame');}
+// A seated traveler becomes a descendant of the vehicle during the ride.
+// Snapshot only original prefab renderers at instantiation. Re-scanning the
+// subtree would also rebind her skin, dress and vertex-colour portrait.
+const vehicleSurfaces=new WeakMap<Node,readonly MeshRenderer[]>();
 const nightMat=new WeakMap<MeshRenderer,Material>();
 const dayMat=new WeakMap<MeshRenderer,Material>();
 const nightApplied=new WeakSet<MeshRenderer>();
@@ -50,8 +54,10 @@ function albedoOf(r:MeshRenderer):unknown{
  * Night: unlit × albedo × RGB(118,110,116). Flame stays authored. glTF standard ignores mainColor.
  */
 export function applyVehicleNight(root:Node,night:boolean):void{
- const walk=(n:Node)=>{
-  if(n.name!=='burner_flame')for(const r of n.getComponents(MeshRenderer)){
+ const surfaces=vehicleSurfaces.get(root);
+ if(!surfaces)return;
+ for(const r of surfaces){
+   if(!r.isValid)continue;
    if(night){
     dayApplied.delete(r);
     if(nightApplied.has(r))continue;
@@ -82,10 +88,7 @@ export function applyVehicleNight(root:Node,night:boolean):void{
     dayMat.set(r,m);
    }
    try{r.setMaterialInstance(0,m);m.overridePipelineStates({rasterizerState:{cullMode:gfx.CullMode.NONE}},0);dayApplied.add(r);}catch{/* */}
-  }
-  for(const child of n.children)walk(child);
- };
- walk(root);
+ }
 }
 /**
  * The glTF scene is a Prefab *sub-asset*. `bundle.load(fileName, Prefab)` misses it.
@@ -108,5 +111,7 @@ export function loadBundlePrefab(name:string,bundleName='region_transit_balloon'
 }
 export function mountVehicle(prefab:Prefab|null,parent:Node):Node{
  if(!prefab)throw Error('balloon-art-missing');
- const node=instantiate(prefab);node.name='transport_balloon';parent.addChild(node);return node;
+ const node=instantiate(prefab);node.name='transport_balloon';
+ vehicleSurfaces.set(node,node.getComponentsInChildren(MeshRenderer).filter(r=>r.node.name!=='burner_flame'));
+ parent.addChild(node);return node;
 }

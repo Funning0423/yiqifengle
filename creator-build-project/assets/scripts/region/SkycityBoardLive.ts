@@ -1,3 +1,7 @@
+import {skyAdmission} from './SkyCourtProjection';
+import {managedBoardViewport} from '../ui/ManagedBoardViewport';
+import {nativeSky,mainlineSky} from './SkyStageMechanisms';
+import {prepareSkyCourt} from './SkyCourtNative';
 /** r4.2 (GGbot): the sky-city board background = the Build05 lease (SkycityBoardBackground.ts, kept byte-for-byte: the 09 plaza
  *  composition is pinned by tools/journey-integration/test-journey-occlusion.cjs) plus what r4.2 needs around it. */
 import {Camera,Color,DirectionalLight,Node,SphereLight,director,isValid} from 'cc';
@@ -25,6 +29,13 @@ export const createSkycityBoardBackground:LevelBackgroundFactory=async ctx=>{
  const camNode=rig?rig.getChildByName('SkycityBackgroundCamera'):null,camera:Camera|null=camNode?camNode.getComponent(Camera):null;let dead=false;
  // b16 复核4 ②：clear 色归棋盘管；云海组件（region/Skycity 云海）不再在白天强写/夜间还原这台相机（原来夜间还原出一帧存下的夜色，顶部天空闪一帧）。
  if(camera)(camera as any).__qfBoardClearOwner=true;
+ let court:Awaited<ReturnType<typeof prepareSkyCourt>>|null=null;
+ const viewport=ctx.selection.provider==='mainline'&&mainlineSky(ctx.selection.stageId)?managedBoardViewport():null;
+ if(ctx.selection.provider==='r5'&&nativeSky(ctx.selection.stageId)||!!viewport&&!!skyAdmission(viewport.width,viewport.height)){
+   try{if(!rig||!camera)throw Error('sky-native-rig-missing');court=await prepareSkyCourt(rig,camera,ctx.token,ctx.selection.stageId);ctx.token.check();}
+   catch(e){court?.dispose();lease.dispose();throw e;}
+ }
+ const offCourt=ctx.token.onCancel(()=>court?.dispose());
  // Read the live blend, not just a binary night flag. Day always restores the authored sky, including after a hidden prewarm.
  let skyMode:DayNightMode='day',skyNightBlend=0;
  // b16-fix P2: the Build05 lease's warm key light follows the night too (was day-bright under the night sky). Day values captured once.
@@ -73,8 +84,10 @@ export const createSkycityBoardBackground:LevelBackgroundFactory=async ctx=>{
  // b16 复核3 ②：lease.frame 不是每帧都跑，显示期间由 director 每帧推进渐变（隐藏时不做事）。
  const tick=()=>{if(shown&&!dead)syncNight();};director.on(REGION_BOARD_TICK_EVENT,tick);
  return Object.assign({},lease,{
-  frame:(...args:Parameters<typeof lease.frame>)=>{syncNight();lease.frame(...args);},
-  setVisible:(v:boolean)=>{/* b16 复核3 ②：显示首帧按当前日夜直接推目标光照（夜间进场即夜景，不从白天渐变） */if(v&&!shown){snapNext=true;lastT=0;}shown=v;syncNight();lease.setVisible(v);keepActive();},
-  diagnostics:()=>({...lease.diagnostics?.(),skyMode,skyNightBlend,keyLuminance:key?key.luminance:null,skyClearColor:camera?[camera.clearColor.r,camera.clearColor.g,camera.clearColor.b]:null,keyLight:key?{color:[key.color.r,key.color.g,key.color.b],luminance:key.luminance}:null,lightW,sceneLight:scene?{skyIllum:scene.amb?.skyIllum??null,ambientBase:scene.ambBase,mainIlluminance:scene.main?.illuminance??null,mainBase:scene.mainBase}:null}),
-  dispose:()=>{if(!dead){dead=true;offNight();director.off(REGION_BOARD_TICK_EVENT,tick);restoreScene();}lease.dispose();}});
+  ...(court?{boardPresentation:court.presentation}:{}),
+  frame:(...args:Parameters<typeof lease.frame>)=>{syncNight();lease.frame(...args);if(court&&args[1])court.frame(args[1].width,args[1].height);},
+  setVisible:(v:boolean)=>{/* b16 复核3 ②：显示首帧按当前日夜直接推目标光照（夜间进场即夜景，不从白天渐变） */if(v&&!shown){snapNext=true;lastT=0;}shown=v;syncNight();lease.setVisible(v);keepActive();court?.setVisible(v);},
+  setPaused:(v:boolean)=>{lease.setPaused?.(v);court?.setPaused(v);},
+  diagnostics:()=>({...lease.diagnostics?.(),nativeCourt:court?.diagnostics(),skyMode,skyNightBlend,keyLuminance:key?key.luminance:null,skyClearColor:camera?[camera.clearColor.r,camera.clearColor.g,camera.clearColor.b]:null,keyLight:key?{color:[key.color.r,key.color.g,key.color.b],luminance:key.luminance}:null,lightW,sceneLight:scene?{skyIllum:scene.amb?.skyIllum??null,ambientBase:scene.ambBase,mainIlluminance:scene.main?.illuminance??null,mainBase:scene.mainBase}:null}),
+  dispose:()=>{if(!dead){dead=true;offCourt();court?.dispose();offNight();director.off(REGION_BOARD_TICK_EVENT,tick);restoreScene();}lease.dispose();}});
 };

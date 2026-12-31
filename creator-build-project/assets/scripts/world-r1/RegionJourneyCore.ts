@@ -12,7 +12,7 @@ export type JourneyRoute = Readonly<{ from:JourneyRegion; to:JourneyRegion; path
   *  before the counted leg). When present it must start at the checkpoint and end at path[0] (same 1e-4 continuity). */
  entry?:readonly Vec[] }>;
 /** progress (optional, build05-next): walked distance along route.path, every observed frame and once at the stop. */
-export interface JourneySceneLease { route:JourneyRoute; /** b16 ride set-off (运镜bot): the ride's first camera pose. A ride lease that has it never cuts from the live camera in view: the controller holds the live lens (no onFrame writes) until walk(), fades to black, writes this pose under the cover and fades in as the ride starts. */ startPose?():Pose; show(visible:boolean):void; dispose():void; progress?(distance:number):void; /** Sail/balloon only. Bridge leases omit both, so observe/walk stay on the old path. */ onFrame?(dt:number):Pose|void; ride?(actor:CharacterAdapter, world:WorldLease, token:Cancellation):Promise<void>; }
+export interface JourneySceneLease { route:JourneyRoute; startAtDestination?:boolean; beginPierPan?(from:Pose):boolean; /** b16 ride set-off (运镜bot): the ride's first camera pose. A ride lease that has it never cuts from the live camera in view: the controller holds the live lens (no onFrame writes) until walk(), fades to black, writes this pose under the cover and fades in as the ride starts. */ startPose?():Pose; show(visible:boolean):void; dispose():void; progress?(distance:number):void; /** Sail/balloon only. Bridge leases omit both, so observe/walk stay on the old path. */ onFrame?(dt:number):Pose|void; ride?(actor:CharacterAdapter, world:WorldLease, token:Cancellation):Promise<void>; }
 export interface JourneySceneAdapter {
  prepare(from:JourneyRegion,to:JourneyRegion,start:Vec,token:Cancellation,progress:(n:number)=>void):Promise<JourneySceneLease>;
  readCamera():Pose;
@@ -232,6 +232,16 @@ export class RegionJourneyController {
  position():StablePose|null{return this.root?{kind:'standing',controllerRoot:this.root,yawRad:this.yaw}:null;}
  isInTransit(){return !!this.target&&this.phase!=='arrived'&&this.phase!=='idle'&&this.phase!=='disposed';}
  hasCheckpoint(){return !!this.root;}
+ /** A local walk ends while the old board still owns the UI. Keep the
+  * live stand and lens together without changing a pending regional ride. */
+ adoptMeadowStand(root:Vec,yawRad:number):boolean{
+  return this.adoptNodeStand('meadow',root,yawRad);
+ }
+ adoptNodeStand(region:'meadow'|'skycity',root:Vec,yawRad:number):boolean{
+  if(this.region!==region||this.phase!=='arrived'||this.busy||this.target||!this.root||
+     !root.every(Number.isFinite)||!Number.isFinite(yawRad))return false;
+  this.root=[root[0],root[1],root[2]];this.yaw=yawRad;this.refreshLive();return true;
+ }
  async prepare(to:JourneyRegion,start:Vec,token:Cancellation):Promise<void>{
   if(this.busy)throw Error('journey-busy');if(this.phase==='disposed')throw Error('journey-disposed');
   if(this.lease?.route.to===to&&this.target===to)return;
@@ -239,18 +249,22 @@ export class RegionJourneyController {
   this.busy=true;const serial=++this.serial;this.target=to;this.phase='loading';this.error=null;this.loadProgress=0;
   // transitions-continuous: no cover while loading. If loading is still not done after CHAIN_FALLBACK.waitS the WindWipe
   // fallback covers (logged, counted, no loading card); otherwise the chain starts on the live lens.
+  const offered:{lease:JourneySceneLease|null}={lease:null};
   const t0=journeyNow();this.prepareWaitS=0;this.fallbackCovered=false;let fbTimer:any=null;
   const cw=this.coverWorld;
   if(continuousTransitions()&&cw&&typeof cw.fadeCover==='function'&&typeof setTimeout==='function')fbTimer=setTimeout(()=>{fbTimer=null;
    if(serial!==this.serial||token.cancelled||this.phase!=='loading')return;this.fallbackCovered=true;recordFallback(to,journeyNow()-t0,'prepare-slow');
    try{coverContent(null);coverAudioOut(SETOFF_FADE.outS);void Promise.resolve(cw.fadeCover!(1,SETOFF_FADE.outS)).catch(()=>{});}catch{}},CHAIN_FALLBACK.waitS*1000);
   try{
-   const pending=this.adapter.prepare(this.region,to,start,token,p=>{if(serial===this.serial&&!token.cancelled&&Number.isFinite(p))this.loadProgress=Math.max(this.loadProgress,Math.min(.99,Math.max(0,p)));}).then(lease=>{if(token.cancelled||serial!==this.serial){lease.dispose();token.check();throw Error('journey-stale-load');}return lease;});
-   const lease=await token.wait(pending);token.check();
-   let camera:Pose;try{if(lease.route.from!==this.region||lease.route.to!==to)throw Error('journey-loaded-region-mismatch');validateJourneyRoute(lease.route,start);camera=this.adapter.readCamera();if([...camera.position,...camera.target].some(n=>!Number.isFinite(n)))throw Error('journey-invalid-camera');}catch(error){lease.dispose();throw error;}
-   this.lease=lease;this.scenes.push(lease);this.rideHold=!!(lease.ride&&lease.startPose);this.distance=0;this.root=start;this.camera=camera;this.startCamera=this.camera;this.loadProgress=1;this.phase='ready';
+   const pending=this.adapter.prepare(this.region,to,start,token,p=>{if(serial===this.serial&&!token.cancelled&&Number.isFinite(p))this.loadProgress=Math.max(this.loadProgress,Math.min(.99,Math.max(0,p)));}).then(lease=>{if(token.cancelled||serial!==this.serial){lease.dispose();token.check();throw Error('journey-stale-load');}offered.lease=lease;return lease;});
+   const lease=await token.wait(pending);token.check();if(serial!==this.serial)throw Error('journey-stale-load');
+   let camera:Pose;if(lease.route.from!==this.region||lease.route.to!==to)throw Error('journey-loaded-region-mismatch');validateJourneyRoute(lease.route,start);camera=this.adapter.readCamera();if([...camera.position,...camera.target].some(n=>!Number.isFinite(n)))throw Error('journey-invalid-camera');
+   // readCamera is an engine callback and may synchronously hide/destroy this
+   // journey. The offer is not adopted until both authorities are still valid.
+   token.check();if(serial!==this.serial)throw Error('journey-stale-load');
+   this.lease=lease;this.scenes.push(lease);offered.lease=null;this.rideHold=!!(lease.ride&&lease.startPose);this.distance=0;this.root=start;this.camera=camera;this.startCamera=this.camera;this.loadProgress=1;this.phase='ready';
   }catch(error){if(serial===this.serial){this.error=String(error);this.phase=token.cancelled?'paused':'failed';}throw error;}
-  finally{if(fbTimer)clearTimeout(fbTimer);this.prepareWaitS=journeyNow()-t0;if(serial===this.serial)this.busy=false;}
+  finally{try{offered.lease?.dispose();}finally{if(fbTimer)clearTimeout(fbTimer);if(serial===this.serial){this.prepareWaitS=journeyNow()-t0;this.busy=false;}}}
  }
  observe(actor:CharacterAdapter,world:WorldLease,dt:number=0):void{
   // b17r7: a held ride (set-off cover pending) gets NO onFrame at all, not just no camera write: the sail driver's step dresses
@@ -277,6 +291,10 @@ export class RegionJourneyController {
  private patchCamera(world:WorldLease,from:Pose,first:Pose|null,shotId:string){
   const orig=world.setCamera;let hand:LiveHandoff|null=new LiveHandoff(from,first);let run:TransitionRun|null=null;
   try{run=beginTransition(shotId,{pose:from});}catch{run=null;}
+  // When both lenses are on opposite sides of the jetty, the sail driver
+  // can carry the live view around her. A second straight blend here would
+  // push the lens back through the walk. Authored shots still take priority.
+  if(!run&&shotId==='A1-dock-walk'&&this.lease?.beginPierPan?.(from))return;
   let last=journeyNow(),latest:Pose|null=first;
   const patched=(p:Pose)=>{const t=journeyNow(),dt=Math.max(0,Math.min(.1,t-last||1/60));last=t;latest=p;let out=p;
    CT()?.d('RegionJourneyCore');if(run){CT()?.t('TransitionCamera');if(run.phase==='shot'&&run.t>=shotLength(run.spec))run.handTo(()=>latest||p);out=run.step(dt);if(run.phase==='done')run=null;}
@@ -330,6 +348,11 @@ export class RegionJourneyController {
    }
    if(this.lease.ride){
     try{await token.wait(this.lease.ride(actor,world,token));}finally{this.unpatch?.();}token.check();
+    // The lake rider drives world.setCamera directly. Unlike sail and balloon it never
+    // calls patchCamera, so observe() may still hold the old sky-departure pose when
+    // the ride resolves in a draw callback. Commit the actual last lens synchronously
+    // before WorldFlow restores the checkpoint or the board preload can yield.
+    if(this.lease.route.to==='lakeside')this.refreshLive();
     this.activePath=null;this.distance=routeLength(this.lease.route.path);this.root=sampleRoute(this.lease.route.path,this.distance);
     const beforeRide=sampleRoute(this.lease.route.path,Math.max(0,this.distance-.08));this.yaw=Math.atan2(this.root[0]-beforeRide[0],this.root[2]-beforeRide[2]);
     /* onewriter: the ride's last write is on screen (this.camera = it); no re-write in the same frame */if(!(this.lease as any).tail&&!(actor as any).__qfWalkTail)actor.cancelAndReset(this.position()!)/* b15: a ride tail (offscreen exit walk) still owns her */;
@@ -361,8 +384,8 @@ export class RegionJourneyController {
    if(typeof world.wait==='function'){await world.wait(1/30,token);waited+=1/30;}else break;token.check();}
   this.lastContinuous={leg,fallback:fb,waitedS:waited};
   const first=this.lease!.startPose?.()||null;
-  if(fb&&typeof world.fadeCover==='function'){
-   // fallback only: cloud band, NO vehicle/place-name card
+  if((fb||this.lease!.startAtDestination)&&typeof world.fadeCover==='function'){
+   // Use the same cloud cover for a slow load or a direct landing.
    coverContent(null);if(!this.fallbackCovered){coverAudioOut(SETOFF_FADE.outS);this.fadeState='out';await world.fadeCover(1,SETOFF_FADE.outS);token.check();}
    this.fadeState='black';if(first&&first.position&&first.target){this.camera=first;world.setCamera(first);}
    this.rideHold=false;this.show(true);await this.holdCover(world,token);coverAudioIn(SETOFF_FADE.inS);
@@ -407,7 +430,13 @@ export class RegionJourneyController {
  /** 「主页」 from an arrived region (or a paused/failed journey): drop the journey scenes and stand her back on the island.
   * Not a completion: region unlocks/records live in the campaign save, not here; the next trip simply walks the route again. */
  returnToIsland():void{if(this.busy)throw Error('journey-busy');if(this.phase==='disposed')throw Error('journey-disposed');
-  ++this.serial;for(const scene of this.scenes)scene.dispose();this.scenes=[];this.lease=null;this.region='island';this.target=null;this.phase='idle';
-  this.distance=0;this.startDistance=0;this.root=null;this.camera=null;this.startCamera=null;this.activePath=null;this.error=null;this.loadProgress=0;}
- dispose(){++this.serial;this.phase='disposed';this.activePath=null;for(const scene of this.scenes)scene.dispose();this.scenes=[];this.lease=null;this.root=null;}
+  ++this.serial;const scenes=this.scenes;this.scenes=[];this.lease=null;this.region='island';this.target=null;this.phase='idle';
+  this.distance=0;this.startDistance=0;this.root=null;this.camera=null;this.startCamera=null;this.activePath=null;this.error=null;this.loadProgress=0;
+  this.busy=true;try{this.releaseScenes(scenes);}finally{this.busy=false;}}
+ private releaseScenes(scenes:JourneySceneLease[]):void {
+  for(const scene of scenes){try{scene.dispose();}catch(error){console.warn('journey scene dispose failed',String(error));}}
+ }
+ dispose(){if(this.phase==='disposed')return;++this.serial;this.phase='disposed';this.activePath=null;
+  const scenes=this.scenes;this.scenes=[];this.lease=null;this.root=null;this.releaseScenes(scenes);}
+
 }

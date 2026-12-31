@@ -1,6 +1,8 @@
-import {_decorator,Animation,Camera,Color,Component,Mat4,Material,MeshRenderer,Node,Vec3,director,geometry,utils,view} from 'cc';
+import {SKY_PASSAGE} from '../region/SkyPassage';
+import {SKY_APPROACH,SKY_LANDING_TURN} from '../region/SkyApproach';
+import {_decorator,Animation,Camera,Color,Component,Mat4,Material,Mesh,MeshRenderer,Node,Vec3,director,geometry,utils,view} from 'cc';
 import {MINIGAME} from 'cc/env';
-import {applyCameraPose,fromLookAt} from '../world-r1/CameraPose';
+import {applyCameraPose,CAMERA_FIXED,fromLookAt} from '../world-r1/CameraPose';
 import type {Pose,Vec} from '../world-r1/WorldFlowCore';
 import type {CharacterAdapter} from '../world-r1/WorldFlowCore';
 import {BLEND_S,LENS_CLEAR_M,blendPose,finaleLook,finalePose,propFacingPose,ROBOT_FACING,PROP_CLEAR_M,followLookUp,followPose,FollowHeading,mapPose,markersLook,retreatClear,type Aabb,type LensState} from '../region/ExploreCameraCore';
@@ -8,24 +10,27 @@ import {FreeOrbit,ORBIT_LIMITS,orbitColliderName,type OrbitBox,type OrbitPlace} 
 import {setExploreEnabled} from '../region/ExploreGate';
 import {REGION_NODES,type RegionId} from '../region/RegionNodes';
 import {derive,walkPair,type NodePhase} from '../region/RegionNodeProgress';
-import {meadowBlendSeconds,meadowFoldPlan,meadowFoldPose,setMeadowBoardStage,setMeadowReopenAtM0} from '../region/MeadowStageLens';
-import {setMeadowBoardFraming} from '../region/RegionBoardLanding';
-import {planWalk,pointAlong} from '../region/NodeWalker';
+import {MEADOW_OVERLOOK,MEADOW_TO_ROAD,meadowBlendSeconds,meadowOverlookPose,setMeadowBoardStage,setMeadowReopenAtM0} from '../region/MeadowStageLens';
+import {MeadowSceneMotion} from '../region/MeadowBoardBackground';
+import {farmPose} from '../region/SummerField';
+import {poseBlend,regionBoardPose,regionBoardSource,setMeadowBoardFraming} from '../region/RegionBoardLanding';
+import {pathLength,planWalk,pointAlong,WALK_SPEED_MPS} from '../region/NodeWalker';
 import {performBounded,runMeadowReopenWalk,runRewardWalk,runSkyFinale,type PathPlace} from '../region/RegionNodePlay';
 import {emitTransitCue} from '../region/TransitAudioHooks';
 import {PROP_NODES,SCENE_PROPS,propFeedback,resolveTap,pickMarker,type Gesture} from './ExploreInput';
 import {gemLocal,markerAnchor,footprints,routeHintVisible} from '../ui/NodeMarkers';
 import {WorldFlowComponent} from '../world-r1/WorldFlowComponent';
+import {forgetPace,journeyDelta,paceWalk} from '../region/JourneyPace';
 import {SkycityRobotInteract} from '../region/SkycityRobotInteract';
 import {EXIT_EXPLORE_REGIONS,exploreArm,exploreWanted,stageGraph,type ExploreRegion,type StageRegion} from '../region/LakesideExplore';
 import {camTraceStart} from '../region/CamTrace';
-import {bgCamHeld,bgCamHold,bgCamRelease,bgCamWanted} from '../region/BgCamGate';
+import {bgCamHeld,bgCamHold,bgCamRelease,bgCamWanted,isCloseup} from '../region/BgCamGate';
 import {qaHooksEnabled,qaYawFacing} from './QaSkip';
 import {ISLAND_PROPS,signFrontView} from './IslandPropsLayout';
 import {signShot} from '../region/SignShot';
 import {SKY_FINALE,SKY_FINALE_POSE_LOCAL} from '../region/SkyFinaleShot';
 import {skyRailFollow,skyRailHas,skyRailJoin,skyRailJoinPlan,type RailPose} from '../region/SkyRunLens';
-import {endHeading,islandDepartLens,islandEntryPan,islandWalkRail,stageLensClock,type StageLens} from '../region/IslandStageLens';
+import {endHeading,islandCoveLens,islandFramedClose,islandDepartLens,islandEntryPan,islandWalkRail,stageLensClock,type StageLens} from '../region/IslandStageLens';
 import {SKY_DEPARTURE,finaleAutoContinueAtS} from '../region/SkyFinaleDeparture';
 import {onWipeCovered,onWipeRevealed,addWipeBeforeReveal} from '../world-r1/ScreenCover';
 import {LensGuard,LENS_GUARD,guardEval,proxiesToWorld,type OccBox} from '../region/LensOcclusion';
@@ -39,7 +44,7 @@ import {nearestWalkable,walkPath,walkTapPath,walkPathLengthM,walkRayHit,type WVe
 import {PERIOD_HEAVY_REFRESH_ENABLED} from '../region/PeriodHeavyRefresh';
 const {ccclass}=_decorator;
 
-type Cover={host:Node|null;nav:Node|null;cams:{cam:Camera;on:boolean}[];rig:Node|null;rigOn:boolean};
+type Cover={host:Node|null;nav:Node|null;cams:{cam:Camera;on:boolean}[];rig:Node|null;rigOn:boolean;resumeWeather?:()=>void};
 type Pulse={node:Node;sx:number;sy:number;sz:number;ey:number;left:number;motion:'sway'|'spin'|'pulse'};
 
 function findDeep(n:Node|null,name:string):Node|null{
@@ -82,6 +87,25 @@ export class RegionNodeStage extends Component{
  private focus:Vec=[0,0,0];
  private zoom=1.2;
  private markerNode:Node|null=null;
+ private markerMesh:Mesh|null=null;
+ private markerInk:Material|null=null;
+ // The marker is a scene child, outside the board's camera gates.
+ // Retire it at the ownership change, before the new board paints.
+ private clearMarkers(final=false){
+  const n=this.markerNode;
+  if(n?.isValid){
+   n.active=false;
+   const r=n.getComponent(MeshRenderer);
+   if(r&&r.mesh===this.markerMesh)r.mesh=null;
+   if(final)n.destroy();
+  }
+  if(this.markerMesh?.isValid)this.markerMesh.destroy();
+  this.markerMesh=null;
+  if(final){
+   if(this.markerInk?.isValid)this.markerInk.destroy();
+   this.markerInk=null;this.markerNode=null;
+  }
+ }
  private pulses:Pulse[]=[];
  private anim:{t:number;seconds:number;sample:(t:number)=>void;done:()=>void}|null=null;
  private shotPhases:Readonly<Record<string,NodePhase>>|null=null;
@@ -138,8 +162,8 @@ export class RegionNodeStage extends Component{
   return path.map(p=>{Vec3.transformMat4(v,new Vec3(p[0],p[1],p[2]),m);return [v.x,v.y,v.z] as Vec;});
  }
  private place(region:StageRegion):PathPlace{return path=>this.toWorld(region,path);}
- private readPose():Pose{
-  const cam=this.camera!;const n=cam.node,p=n.worldPosition,f=n.forward;
+ private readPose(cam=this.camera!):Pose{
+  const n=cam.node,p=n.worldPosition,f=n.forward;
   return {position:[p.x,p.y,p.z],target:[p.x+f.x*10,p.y+f.y*10,p.z+f.z*10],fovVerticalDeg:cam.fov};
  }
  private writePose(pose:Pose,clear=false,clearM=LENS_CLEAR_M):Pose{
@@ -162,6 +186,10 @@ export class RegionNodeStage extends Component{
   if(j&&typeof j.refreshLive==='function'&&typeof j.hasCheckpoint==='function'){if(j.hasCheckpoint()&&!j.isInTransit?.())j.refreshLive();return true;}
   if(!this.journeyWarned){this.journeyWarned=true;console.warn('[QF_NODE_LENS] meadow board exit: journey handover unavailable');}
   return false;
+ }
+ private keepMeadowStand(){
+  const journey=(this.flow() as any)?.flow?.journey;
+  if(this.region==='meadow'&&this.character&&journey?.adoptMeadowStand)journey.adoptMeadowStand(this.girl(),this.yaw());
  }
  /** Finale and free-explore lenses: AABB retreat, then a 0.6 m ray so the near plane cannot enter a mesh. */
  private guardLens(pose:Pose,clear=LENS_CLEAR_M):Pose{
@@ -243,18 +271,28 @@ export class RegionNodeStage extends Component{
   const scene=director.getScene();if(!scene)return;
   const host=findDeep(scene,'ManagedNativeBoardHost');
   const nav=findDeep(scene,'WorldNavigationCanvas');
-  const cams=scene.getComponentsInChildren(Camera).filter(c=>/BackgroundCamera$/.test(c.node.name));
+  const cams=scene.getComponentsInChildren(Camera).filter(c=>isCloseup(c)||/BackgroundCamera$/.test(c.node.name));
+  const islandLens=region==='island'?cams.find(c=>isCloseup(c)&&c.enabledInHierarchy):null;
+  const close=islandLens?this.readPose(islandLens):null;
   const rig=region==='island'?null:findDeep(scene,'RegionJourney-'+region);
   this.cover={host,nav,cams:cams.map(cam=>({cam,on:cam.enabled})),rig,rigOn:!!rig?.active};
   if(host)host.active=false;
   for(const c of cams)bgCamHold(c,'cover');/* p0drag6: a hold the owner's setVisible respects (BgCamGate), not a raw toggle */
   if(rig)rig.active=true;
+  const weather=region==='meadow'?rig?.getComponent(MeadowSceneMotion):null;
+  if(weather){
+   const {visible,hostPaused}=weather;
+   weather.visible=true;weather.hostPaused=false;
+   this.cover.resumeWeather=()=>{if(weather.isValid){weather.visible=visible;weather.hostPaused=hostPaused;}};
+  }
   this.flow()?.presentNodeWalkWorld(true);
+  if(close)this.writePose(islandFramedClose(close,CAMERA_FIXED.minFov));
   try{this.character?.setVisible(true);}catch{/* no adapter */}
   this.region=region;
  }
  private restoreBoard(){
   const c=this.cover;if(!c){this.releaseSyncCams();return;}this.cover=null;
+  c.resumeWeather?.();
   if(c.rig)c.rig.active=c.rigOn;
   this.flow()?.presentNodeWalkWorld(false);
   for(const x of c.cams)if(x.cam?.isValid)bgCamRelease(x.cam,true,'cover',x.on);/* owner's current want wins; x.on only for ungated cameras */
@@ -262,7 +300,7 @@ export class RegionNodeStage extends Component{
   if(c.nav?.isValid)c.nav.active=true;
   try{this.character?.setVisible(false);}catch{/* level hides her */}
   this.releaseSyncCams();
-  this.lens='Board';this.exploring=false;setExploreEnabled(false);this.shotPhases=null;
+  this.lens='Board';this.clearMarkers();this.exploring=false;setExploreEnabled(false);this.shotPhases=null;
   this.orbit.armBoard();
   if(this.region==='meadow')this.handJourneyLive()/* b21: the board lens on screen is the checkpoint restore re-places */;
  }
@@ -280,73 +318,100 @@ export class RegionNodeStage extends Component{
   await (character as any).__qfWalkTail?.done/* b15: never cut her exit walk */;
   this.character=character;
   const spec=walkPair(fromStage,toStage);
+  const next=handoff&&spec.departure?(spec.region==='island'?'meadow':spec.region==='meadow'?'skycity':null):null;
+  const finish=paceWalk(this,next);let handed=false;
+  try{
   this.showWorld(spec.region);
-  const start=this.toWorld(spec.region,planWalk(spec.region,spec.from,spec.to).segments[0].path)[0];
-  try{character.cancelAndReset({kind:'standing',controllerRoot:[start[0],start[1],start[2]],yawRad:0});}catch{/* still blend */}
+  if(next==='skycity')regionBoardSource('meadow')?.callBalloon?.();
+  const approach=spec.region==='skycity'?SKY_APPROACH[spec.from+'>'+spec.to]:null;
+  const [start,second]=this.toWorld(spec.region,approach??planWalk(spec.region,spec.from,spec.to).segments[0].path);
+  const initialHeading=approach&&second?Math.atan2(second[0]-start[0],second[2]-start[2]):0;
+  let lead:readonly Vec[]|undefined;
+  if(spec.region==='meadow'&&spec.from==='M1'&&spec.to==='M2'){
+   const p=this.girl(),s=this.toWorld('meadow',[MEADOW_OVERLOOK])[0];
+   if(Math.hypot(p[0]-s[0],p[1]-s[1],p[2]-s[2])<.08)lead=MEADOW_TO_ROAD;
+  }
+  if(approach&&spec.from==='S1'){
+   const p=this.girl(),s=this.toWorld('skycity',[SKY_LANDING_TURN[0]])[0];
+   if(Math.hypot(p[0]-s[0],p[1]-s[1],p[2]-s[2])<.12)lead=SKY_LANDING_TURN;
+  }
+  if(!lead)try{character.cancelAndReset({kind:'standing',controllerRoot:[start[0],start[1],start[2]],yawRad:initialHeading});}catch{/* still blend */}
   const {w,h}=this.viewport();
   const board=this.readPose();
-  /* b20 meadow-board-lens (运镜bot, Grok Bot plan 1): each meadow board frames its own node (same view + FOV, translated only) */
+  // Within the meadow the camera returns to the original landscape after every walk.
   const meadow=spec.region==='meadow'&&!spec.departure;
   this.lens='BoardToFollow';setExploreEnabled(false);
   /* b17r13: the reward close-up is held for her walk, so it blends to the occlusion-planned pose (Mac r13b: a stone pillar filled its right half) */
   const wk=spec.from+'>'+spec.to,rail=spec.region==='skycity'?this.skyRailOf(wk):null;
-  if(spec.region==='meadow'){await this.meadowRewardFold(character,fromStage,toStage,spec,board,meadow,w,h);if(handoff&&spec.departure){this.releaseForJourney();return;}if(meadow){this.restoreBoard();return;}}
+  if(spec.region==='meadow'){await this.meadowRewardFold(character,fromStage,toStage,spec,board,meadow,w,h,lead);if(handoff&&spec.departure){this.releaseForJourney();handed=true;return;}if(meadow){this.keepMeadowStand();this.restoreBoard();return;}}
   /* b20 方案 E (运镜bot IslandStageLens; scene c651ba8c I4): island stage-04 walks never blend 46-60 m in 0.6 s. Entry I3>I4: the board
    * lens pans onto her; departure I4>I6: the live lens rides a tangent line + arc to the follow pose at I6 over the uncut walk. */
   const seg=spec.region==='island'&&!rail?planWalk('island',spec.from,spec.to).segments:null,isl=seg&&seg.length===1?this.toWorld('island',seg[0].path):null;
   const dep=isl&&spec.departure?islandDepartLens(board,isl,followPose(isl[isl.length-1],endHeading(isl),w,h,followLookUp('island',99))):null;
-  const ent=isl&&!spec.departure&&spec.to==='I4'?islandEntryPan(board,isl):null;let walkRail:StageLens|null=null;/* b21: I5>I6 rail (ISLAND_WALK_RAILS) from the held lens */
-  if(rail)await this.skyJoin(wk,board,rail,false);else if(dep)await this.blendPath(dep.preS,t=>dep.at(t));else if(!ent){const held=this.occludeHeld(followPose(this.girl(),this.yaw(),w,h,followLookUp(spec.region,99)));
+  const cove=isl&&!spec.departure?islandCoveLens(isl,wk):null;
+  const ent=cove??(isl&&!spec.departure&&spec.to==='I4'?islandEntryPan(board,isl):null);let walkRail:StageLens|null=null;/* b21: I5>I6 rail (ISLAND_WALK_RAILS) from the held lens */
+  if(cove)this.writePose(cove.at(0));else if(rail)await this.skyJoin(wk,board,rail,false);else if(dep)await this.blendPath(dep.preS,t=>dep.at(t));else if(!ent){const held=this.occludeHeld(followPose(this.girl(),this.yaw(),w,h,followLookUp(spec.region,99)));
   await this.blend(BLEND_S.boardToFollow,board,()=>held);if(isl)walkRail=islandWalkRail(held,isl,wk);}
   this.lens='FollowWalk';this.followHeading?.seed(this.yaw());setExploreEnabled(true);
   this.handOrbitBack(spec.region);
   this.skyRail=rail||(dep?stageLensClock(dep,dep.preS):ent?stageLensClock(ent):walkRail?stageLensClock(walkRail):null);
-  try{await runRewardWalk(character,fromStage,toStage,undefined,this.place(spec.region));}
+  try{await runRewardWalk(character,fromStage,toStage,undefined,this.place(spec.region),undefined,lead);}
   finally{setExploreEnabled(false);this.skyRail=null;}
   /* sail-blue (Mac d3fe578e night, frames 26-29: beach close-up → 1 blank frame → island wide): a departure walk that hands straight
    * into a continuous ride (04→05 sail, 08→09 balloon) must NOT blend back to the parked board lens and switch the world layers off
    * (restoreBoard → presentNodeWalkWorld(false)): the level is being left, so that pose/blank is never meant to be seen. Keep the
    * world and the live follow lens on; the journey picks this lens up as its handoff start (RegionJourneyCore.refreshLive). */
-  if(handoff&&spec.departure){this.releaseForJourney();return;}
+  if(handoff&&spec.departure){this.releaseForJourney();handed=true;return;}
   const arrived=this.readPose();
   this.lens='FollowToBoard';
-  if(rail)await this.skyJoin(wk,arrived,()=>board,true);else await this.blend(BLEND_S.followToBoard,arrived,()=>board);
+  // No trip back to the solved beach before the next board's own 1.60s approach.
+  if(cove)await this.blendPath(.31,()=>arrived);
+  else if(rail)await this.skyJoin(wk,arrived,()=>board,true);else await this.blend(BLEND_S.followToBoard,arrived,()=>board);
+  if(spec.region==='skycity'){
+   // Switching between adjacent sky levels used to restore the old balloon
+   // dock and play a second approach. Hand off this stand with the actual
+   // end-of-dolly lens. A genuine exit from the next board re-arms explore.
+   const journey=(this.flow() as any)?.flow?.journey;
+   journey?.adoptNodeStand?.('skycity',this.girl(),this.yaw());
+   this.exploreArmed.skycity=false;
+  }
   this.restoreBoard();
+  }finally{finish(handed);}
  }
- /** r3 reopen-at-05 (运镜bot): she was put on M0 with the reopen lens (setMeadowReopenAtM0(true) before the board shows). Walk her to
-  *  M1 with the lens folded into the walk (MeadowStageLens fold: M0 lens → toward the follow → the 05 lens on M1), no fade, no pause,
-  *  one writer; then the 05 board with the sail framing (A) on M1, exactly the pose the fold ends on. Caller: whoever wires reopenAfterKill. */
+ /** A legacy reopen already at M0 keeps its original M0 → M1 walk on the landscape camera. */
  async playMeadowReopen(character:CharacterAdapter){
+  const finish=paceWalk(this,null);
+  try{
   this.character=character;this.showWorld('meadow');
   const plan=planWalk('meadow','M0','M1'),walkS=plan.segments.reduce((n,x)=>n+x.duration,0),wp=this.toWorld('meadow',plan.segments[0].path),start=wp[0];
   try{character.cancelAndReset({kind:'standing',controllerRoot:[start[0],start[1],start[2]],yawRad:0});}catch{/* still walk */}
-  const {w,h}=this.viewport(),board=this.readPose(),aim=pointAlong(wp,3),yaw0=Math.atan2(aim[0]-start[0],aim[2]-start[2]);
-  const fold=meadowFoldPlan(board,followPose(start,yaw0,w,h,followLookUp('meadow',99)),start,walkS,w/h);
+  const board=this.readPose();
   this.lens='FollowWalk';setExploreEnabled(false);
   const walk=runMeadowReopenWalk(character,this.place('meadow'));
-  try{await this.blendPath(walkS,t=>meadowFoldPose(fold,this.girl(),t));await this.rideWalkTail(walk,()=>meadowFoldPose(fold,this.girl(),walkS));await walk;
-   setMeadowReopenAtM0(false);setMeadowBoardFraming('A');setMeadowBoardStage('mainline-05');this.writePose(meadowFoldPose(fold,this.girl(),walkS));}
+  try{await this.blendPath(walkS,t=>meadowOverlookPose(board,this.girl(),walkS,t));await this.rideWalkTail(walk,()=>board);await walk;
+   setMeadowReopenAtM0(false);setMeadowBoardFraming('authored');setMeadowBoardStage('mainline-05');this.keepMeadowStand();}
   finally{setExploreEnabled(false);}
   this.restoreBoard();
+  }finally{finish(false);}
  }
- /** b20 meadow-board-lens (Grok Bot plan 1, r2 speed headroom): the meadow reward walk with the lens move FOLDED INTO the walk, no
-  *  fade, no pause. Mainline walks (05→06→07→08): one path over the whole walk (MeadowStageLens.meadowFoldPose): the board lens rides
-  *  her at the board offset, eases toward the follow lens and back, and ends on the next board lens as she stops (worst 7.5 m/s cap
-  *  with headroom, view ≤ 45°/s). One writer: blendPath pauses the orbit, explore stays off. Departure (08→09): the board lens eases
-  *  onto the live follow lens while she walks, the orbit follows and the ride picks up the live lens. */
- private async meadowRewardFold(character:CharacterAdapter,fromStage:string,toStage:string,spec:ReturnType<typeof walkPair>,board:Pose,meadow:boolean,w:number,h:number){
-  const plan=planWalk(spec.region,spec.from,spec.to),walkS=plan.segments.reduce((n,x)=>n+x.duration,0);
+ /** Walk within one wide composition. Departure keeps the separate live follow handoff. */
+ private async meadowRewardFold(character:CharacterAdapter,fromStage:string,toStage:string,spec:ReturnType<typeof walkPair>,board:Pose,meadow:boolean,w:number,h:number,lead?:readonly Vec[]){
+  const plan=planWalk(spec.region,spec.from,spec.to),walkS=lead&&plan.segments.length===1
+   ?pathLength([...lead,...plan.segments[0].path])/WALK_SPEED_MPS:plan.segments.reduce((n,x)=>n+x.duration,0);
   /* the follow keeps ONE heading (start → 3 m along the planned walk): a 6.6 m follow arm swinging with her live yaw measured > 90°/s */
   const wp=this.toWorld(spec.region,plan.segments[0].path),aim=pointAlong(wp,3),yaw0=Math.atan2(aim[0]-wp[0][0],aim[2]-wp[0][2]);
-  const walk=runRewardWalk(character,fromStage,toStage,undefined,this.place(spec.region));
+  const hillside=regionBoardSource('meadow');
+  if(hillside?.fieldTurn&&Math.abs((board.fovVerticalDeg||0)-farmPose.fovVerticalDeg!)<.05){
+   const view=regionBoardPose(hillside,w/h,{width:w,height:h});
+   await this.blendPath(1.24,poseBlend(board,view,1.24));board=view;
+  }
+  const walk=runRewardWalk(character,fromStage,toStage,undefined,this.place(spec.region),undefined,lead);
   try{
    if(meadow&&plan.segments.length===1){
-    const start=wp[0],fold=meadowFoldPlan(board,followPose(start,yaw0,w,h,followLookUp(spec.region,99)),start,walkS,w/h);
     this.lens='FollowWalk';setExploreEnabled(false);
-    await this.blendPath(walkS,t=>meadowFoldPose(fold,this.girl(),t));
-    await this.rideWalkTail(walk,()=>meadowFoldPose(fold,this.girl(),walkS))/* b21: she may still be walking (Mac fr 7949: 0.88 m snap) */;
+    await this.blendPath(walkS,t=>meadowOverlookPose(board,this.girl(),walkS,t));
+    await this.rideWalkTail(walk,()=>board);
     await walk;setMeadowBoardStage(toStage)/* the board lease stays hidden until restoreBoard */;
-    const end=this.girl();this.writePose(meadowFoldPose(fold,end,walkS))/* she stands on the node: = the next board lens */;
    }else{
     const live=()=>this.occludeHeld(followPose(this.girl(),yaw0,w,h,followLookUp(spec.region,99)));
     await this.blend(meadowBlendSeconds(board,live(),BLEND_S.boardToFollow),board,live);
@@ -358,16 +423,20 @@ export class RegionNodeStage extends Component{
  /** Like restoreBoard, but the world layers, the girl and the camera stay exactly as on screen (handoff to a continuous ride). */
  private releaseForJourney(){
   const c=this.cover;this.cover=null;
+  c?.resumeWeather?.();
   if(c){for(const x of c.cams)if(x.cam?.isValid)bgCamRelease(x.cam,true,'cover',x.on);if(c.host?.isValid)c.host.active=true;if(c.nav?.isValid)c.nav.active=true;}
   this.releaseSyncCams();
-  this.lens='Board';this.exploring=false;setExploreEnabled(false);this.shotPhases=null;
+  this.lens='Board';this.clearMarkers();this.exploring=false;setExploreEnabled(false);this.shotPhases=null;
  }
  async playFinale(character:CharacterAdapter){
   await (character as any).__qfWalkTail?.done;
+  const finish=paceWalk(this,'lakeside');let complete=false;
+  try{
   this.character=character;
   this.showWorld('skycity');
-  const start=this.toWorld('skycity',planWalk('skycity','S4','S6').segments[0].path)[0];
-  try{character.cancelAndReset({kind:'standing',controllerRoot:[start[0],start[1],start[2]],yawRad:0});}catch{/* continue */}
+  const [start,next]=this.toWorld('skycity',SKY_PASSAGE.segments[0].path);
+  const heading=Math.atan2(next[0]-start[0],next[2]-start[2]);
+  try{character.cancelAndReset({kind:'standing',controllerRoot:[start[0],start[1],start[2]],yawRad:heading});}catch{/* continue */}
   const {w,h}=this.viewport();
   const board=this.readPose();
   this.lens='BoardToFollow';
@@ -381,6 +450,18 @@ export class RegionNodeStage extends Component{
   this.writePose(this.skyFinalePose(),false);this.finaleApproachS=0;
   this.recordFinaleEnd();
   this.openExplore('skycity');
+  complete=true;
+  }finally{finish(complete);}
+ }
+ /** The scripted walk has a moving subject even if free orbit has never
+  * been opened. Deposit the final shot just once and release its camera
+  * owner before another region starts writing its own arrival. */
+ handOffSky(){
+  if(this.region!=='skycity')return;
+  this.syncOpened=null;this.exploreArmed.skycity=false;
+  this.finalePose=null;this.finaleEnd=null;this.holdPose=null;
+  this.entry=null;this.skyRail=null;this.orbit.forget();
+  this.releaseForJourney();
  }
  private skyRail:((dt?:number)=>Pose)|null=null;
  private skyRailOf(w:string):((dt?:number)=>Pose)|null{this.skycityAllOccluders();const L=this.skyL;if(!L||!skyRailHas(w))return null;const f=skyRailFollow(w);return (dt=0)=>this.skyW(f(toFrame(L,this.girl()),dt)!);}
@@ -430,7 +511,7 @@ export class RegionNodeStage extends Component{
  markFinaleDeparture(now=Date.now()){this.disarmFinale();this.departAt=now;try{(globalThis as any).__QF_SKY_DEPARTURE={at:now};}catch{}}
  finaleDeparting(now=Date.now()){return SKY_DEPARTURE.ignoreGesturesAfterWalk&&this.departAt>0&&this.region==='skycity'&&now-this.departAt<SKY_DEPARTURE.departGuardMaxS*1000;}
  private wipeHooks:(()=>void)[]=[];
- onDestroy(){this.disarmFinale();for(const u of this.wipeHooks.splice(0))try{u();}catch{}}
+ onDestroy(){this.clearMarkers(true);forgetPace(this);this.disarmFinale();for(const u of this.wipeHooks.splice(0))try{u();}catch{}}
  private named(name:string):Node|null{const nodes:Node[]=[];findAll(director.getScene(),name,nodes);return nodes.find(n=>n.activeInHierarchy)||nodes[0]||null;}
  /** Great-tree canopy sits on the finale sightline. Hide it by name, and drop the mesh the lens ray hits before the ring. */
  private treeVisible(on:boolean){
@@ -965,7 +1046,7 @@ export class RegionNodeStage extends Component{
   if(this.anim||this.holdPose||(this.lens!=='MapExplore'&&this.lens!=='FollowWalk'))return;
   if(this.orbit.shouldWrite()||(this.groundWalking&&this.orbit.seeded)||(this.entry&&this.orbit.seeded))this.writeOrbit(dt);
   else if(this.lens==='MapExplore'&&this.exploring&&this.orbit.seeded&&this.lakesideOccluders())this.writeOrbit(dt);
-  else if(this.lens==='FollowWalk'&&this.exploring&&(this.region==='skycity'||this.region==='island')&&this.skyRail)this.writePose(this.skyRail(dt),false);
+  else if(this.lens==='FollowWalk'&&(this.region==='skycity'||this.region==='island')&&this.skyRail)this.writePose(this.skyRail(dt),false);
   else if(this.lens==='FollowWalk'&&this.exploring){const {w,h}=this.viewport();(globalThis as any).__qfCamTraceSub?.('follow');this.writePose(this.occlude(followPose(this.girl(),this.region==='island'&&this.followHeading?this.followHeading.step(this.yaw(),dt):this.yaw(),w,h,followLookUp(this.region==='lakeside'?'island':this.region,99)),dt),false);}
  }
  private aimOrbit(gesture:'drag'|'pinch'|'release',x:number,y:number){
@@ -1123,7 +1204,7 @@ export class RegionNodeStage extends Component{
   if(this.syncOpened&&!exploreWanted(this.syncOpened,s)){
    const r=this.syncOpened;this.syncOpened=null;this.exploreArmed[r]=false;(globalThis as any).__qfExploreSync={region:r,open:false,at:Date.now()};
    this.releaseSyncCams();
-   if(this.region===r&&!this.cover&&this.exploring){this.walkToken++;this.exploring=false;this.lens='Board';setExploreEnabled(false);this.orbit.forget();}
+   if(this.region===r&&!this.cover&&this.exploring){this.walkToken++;this.exploring=false;this.lens='Board';this.clearMarkers();setExploreEnabled(false);this.orbit.forget();}
    return;
   }
   if(this.syncOpened||this.cover||this.anim||!this.ensureCharacter()||!this.camera)return;
@@ -1212,6 +1293,12 @@ export class RegionNodeStage extends Component{
    if(!shot){const p=c.node.worldPosition,f=c.node.forward;shot={position:[p.x,p.y,p.z],target:[p.x+f.x*10,p.y+f.y*10,p.z+f.z*10],fovVerticalDeg:c.fov};}
    bgCamHold(c);this.syncCams.push({cam:c,region,model});
   }
+  if(region==='meadow'){
+   // The board copy lives at the origin. Its raw camera would point back at the
+   // island here, so use the journey's rigid transform for both ends of the ray.
+   const src=regionBoardSource('meadow'),{w,h}=this.viewport();
+   if(src)return regionBoardPose(src,w/h,{width:w,height:h});
+  }
   return shot;
  }
  /** Drop explore's hold. Re-enable only if the owner still wants the camera visible (bgCamWant, its setVisible is the truth) and
@@ -1244,6 +1331,7 @@ export class RegionNodeStage extends Component{
   const live=nodes.filter(n=>n.activeInHierarchy);
   const fb=propFeedback(id);
   for(const node of (live.length?live:nodes)){
+   if(id==='bell'&&region==='meadow'){node.emit('qf-bell-touch');continue;}
    const s=node.scale,e=node.eulerAngles;
    this.pulses.push({node,sx:s.x,sy:s.y,sz:s.z,ey:e.y,left:fb.seconds,motion:fb.motion});
   }
@@ -1272,19 +1360,19 @@ export class RegionNodeStage extends Component{
   return hits;
  }
  private rebuildMarkers(){
-  if(this.region==='lakeside'){if(this.markerNode)this.markerNode.active=false;return;}
-  if(this.lens!=='FollowWalk'&&this.lens!=='MapExplore'&&this.lens!=='BoardToFollow'&&this.lens!=='FollowToBoard'){if(this.markerNode)this.markerNode.active=false;return;}
+  if(this.region==='lakeside'){this.clearMarkers();return;}
+  if(this.lens!=='FollowWalk'&&this.lens!=='MapExplore'&&this.lens!=='BoardToFollow'&&this.lens!=='FollowToBoard'){this.clearMarkers();return;}
   const scene=director.getScene();if(!scene)return;
   if(!this.markerNode?.isValid){
+   this.clearMarkers(true);
    const n=new Node('RegionNodeMarkers');scene.addChild(n);const r=n.addComponent(MeshRenderer);
    const mat=new Material();mat.initialize({effectName:'builtin-unlit',technique:0,defines:{USE_VERTEX_COLOR:true}});mat.setProperty('mainColor',new Color(255,255,255,255));
-   r.setMaterial(mat,0);this.markerNode=n;
+   r.setSharedMaterial(mat,0);this.markerInk=mat;this.markerNode=n;
   }
   try{this.paintMarkers();}catch(error){console.warn('region-markers',error);}
  }
  private paintMarkers(){
   const scene=director.getScene();if(!scene||!this.markerNode)return;
-  this.markerNode.active=true;
   const positions:number[]=[],normals:number[]=[],colors:number[]=[],indices:number[]=[];
   const nodes=stageGraph(this.region).nodes;
    const pushGem=(at:Vec,phase:NodePhase,foot=false)=>{
@@ -1300,8 +1388,13 @@ export class RegionNodeStage extends Component{
    const from=this.girl();
    for(const p of footprints(from,this.toWorld(this.region,[next.at])[0]).slice(0,24))pushGem(p,'passed',true);
   }
+  if(!indices.length){this.clearMarkers();return;}
   const mesh=utils.createMesh({positions,normals,colors,indices});
-  const renderer=this.markerNode.getComponent(MeshRenderer)!;renderer.mesh=mesh;
+  const renderer=this.markerNode.getComponent(MeshRenderer)!;
+  const old=this.markerMesh;
+  try{renderer.mesh=mesh;}catch(error){mesh.destroy();throw error;}
+  this.markerMesh=mesh;this.markerNode.active=true;
+  if(old?.isValid)old.destroy();
  }
  /** ?camTrace=1 only (CamTrace.ts). */
  /** p0drag10: camTrace occFace / occChest — her face / chest hidden from the lens by a proxy box (LensAvoid.herOcclusion, the same
@@ -1321,6 +1414,7 @@ export class RegionNodeStage extends Component{
    entry:this.entry?Math.round(this.entry.t/this.entry.T*100)/100:null,hold:!!this.holdPose,anim:!!this.anim});
  }
  update(dt:number){
+  dt=journeyDelta(dt);
   this.syncExplore(dt);
   if(this.anim){this.anim.t+=dt;if(this.anim.t<this.anim.seconds)this.anim.sample(this.anim.t);else{const d=this.anim.done;this.anim=null;d()/* writes the end once */;}}
   if(this.holdPose){this.orbit.pause();(globalThis as any).__qfCamTraceSub?.('hold');this.writePose(this.holdPose,false);}
@@ -1344,4 +1438,3 @@ export class RegionNodeStage extends Component{
   if(PERIOD_HEAVY_REFRESH_ENABLED&&(this.lens==='MapExplore'||this.lens==='FollowWalk')){this.markerWait+=dt;if(this.markerWait>=0.25){this.markerWait=0;this.rebuildMarkers();}}
  }
 }
-

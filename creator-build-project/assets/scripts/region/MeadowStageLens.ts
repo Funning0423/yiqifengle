@@ -1,4 +1,20 @@
 import {stageNode} from './RegionNodeProgress';
+import type {Pose,Vec} from '../world-r1/WorldFlowCore';
+import {MEADOW_STAND_LOCAL} from './RegionJourneyLayout';
+
+/** Original summer view. After leaving the jetty the traveller crosses the trail edge
+ * to the overlook. Heights sampled from the v0.8 terrain and path in model space. */
+export const MEADOW_OVERLOOK:Vec=MEADOW_STAND_LOCAL[MEADOW_STAND_LOCAL.length-1];
+export const MEADOW_ASHORE:readonly Vec[]=[
+ [1.15,1.399,18.08],[.88,1.477,17.56],[.62,1.506,17.248],[.43,1.512,17.02],
+ [-.10,1.598,16.43],[-.55,1.678,15.8],[-.8,1.754,15.18],[-.89,1.819,14.6],MEADOW_OVERLOOK,
+];
+/** Continuation into the unchanged M1 → M2 path. M1 itself belongs to that path. */
+export const MEADOW_TO_ROAD:readonly Vec[]=[
+ MEADOW_OVERLOOK,[-.55,1.955,13.35],[.02,2.044,12.56],[.75,2.123,11.85],
+ [1.44,2.202,11.18],[1.55,2.244,11.07],[1.70,2.285,10.9],[2.12,2.36,10.28],
+ [2.26,2.45,9.51],[2.31,2.547,8.75],[2.27,2.669,7.73],
+];
 
 /** 运镜bot b20 meadow-board-lens: which meadow node the board lens frames. 场景设计部 moved M1–M3 (scene/b20-meadow-walk-fixes);
  *  one shared lens on M1 left stage 06 (M2) off-screen on 390×844. Each meadow board 05–08 now frames ITS OWN node with the
@@ -42,6 +58,15 @@ export const FOLD_CAPS={mps:6.0,herMps:1.25,degPerS:45,degPerS2:120,fovDegPerS:2
 export type FoldPlan=Readonly<{walkS:number;k:number;aspect:number;board:Readonly<{dp:V3;dir:V3;fov:number;ndc:readonly [number,number]}>;follow:Readonly<{dp:V3;dir:V3;fov:number;ndc:readonly [number,number]}>}>;
 const dirOf=(p:P):V3=>{const d=[p.target[0]-p.position[0],p.target[1]-p.position[1],p.target[2]-p.position[2]],l=Math.hypot(d[0],d[1],d[2])||1;return [d[0]/l,d[1]/l,d[2]/l];};
 const smooth=(x:number)=>{const u=Math.max(0,Math.min(1,x));return u*u*u*(u*(u*6-15)+10);};
+/** A gentle dolly along the live sight line to her chest. Both ends are the same
+ * map camera, even when she walked to another node or her gait clock ran late. */
+export function meadowOverlookPose(board:Pose,her:Vec,walkS:number,t:number):Pose{
+ if(!(t>0&&t<walkS))return board;
+ const p=board.position,q=board.target,dx=her[0]-p[0],dy=her[1]+.86-p[1],dz=her[2]-p[2];
+ const d=Math.max(1,Math.hypot(dx,dy,dz));
+ const w=smooth(2*Math.min(t,walkS-t)/walkS)*Math.min(.16,5.6/d,walkS*.96/d);
+ return {position:[p[0]+w*dx,p[1]+w*dy,p[2]+w*dz],target:[q[0]+w*dx,q[1]+w*dy,q[2]+w*dz],fovVerticalDeg:board.fovVerticalDeg};
+}
 /** her chest (0.86 m over the root, as meadowFramedPose) is the framing anchor */
 const CHEST=0.86;
 function ndcOf(pos:readonly number[],f:readonly number[],fov:number,aspect:number,x:readonly number[]):[number,number]{

@@ -48,13 +48,11 @@ export const SEA_STANDIN_PREFAB='far_meadow_impostor',SEA_REEF_PREFAB='sea_reef_
 export function seaReefSlots(start:Vec,end:Vec):[number,number,number][]{
  const mx=(start[0]+end[0])/2,mz=(start[2]+end[2])/2;
  return [[mx+46,.6,mz-30],[mx-58,2.1,mz+12],[end[0]+64,4.0,end[2]-48]];}
-/** Plan E needs 运镜bot's open-sea lateral shot (PROPOSAL §2.2/§3: lens looks away from the meadow in 11.4–18.0 s). With the current
- *  sailCamera the lens faces the meadow the whole leg, so a frustum-safe handoff never exists. Until that camera lands plan E is
- *  opt-in: `?seaReveal=1` or globalThis.__QF_SEA_REVEAL=true; set SEA_REVEAL_DEFAULT=true when the camera + mesh are in. */
-export const SEA_REVEAL_DEFAULT=false;
+/** Paired with the beam lens. An ashore start has no sailing frames to hand off. */
+export const SEA_REVEAL_DEFAULT=true;
 export function seaRevealEnabled():boolean{
  const g=globalThis as any;if(g.__QF_SEA_REVEAL===true)return true;if(g.__QF_SEA_REVEAL===false)return false;
- try{const q=debugSearch(g);if(/[?&]seaReveal=1\b/.test(q))return true;if(/[?&]sailVoyage=1(?:&|$)/.test(q)&&!/[?&]seaReveal=0\b/.test(q))return true/* 运镜bot plan E lens ⇒ plan E scene */;if(/[?&]seaReveal=0\b/.test(q))return false;}catch{}
+ try{const q=debugSearch(g);if(/[?&](qfSkip=meadow-morning|sailVoyage=0)(?:&|$)/.test(q))return false;if(/[?&]seaReveal=1\b/.test(q))return true;if(/[?&]sailVoyage=1(?:&|$)/.test(q)&&!/[?&]seaReveal=0\b/.test(q))return true/* 运镜bot plan E lens ⇒ plan E scene */;if(/[?&]seaReveal=0\b/.test(q))return false;}catch{}
  return SEA_REVEAL_DEFAULT;}
 /** Prototype open-sea lateral lens (PROPOSAL §2.2): boat + (−7.5, 2.6, 0.6) looking at boat + (30, 0.6, −9), fov 46. Test reference only. */
 export function seaLateralPose(boat:Vec):{position:Vec;target:Vec;fovVerticalDeg:number}{
@@ -80,3 +78,4 @@ export function aboveWaterTiles(pts:ArrayLike<number>,waterY:number,cell=SEA_TIL
 /** The river stays drawn through the reveal (INTEGRATION.md §2): south of z 45 it is sunk under the sea, north of it is the dug channel
  *  the boat sails into — water, not island — so it neither hides nor pops at the swap (and is not in the handoff bounds). */
 export const SEA_ALWAYS_DRAWN=/^meadow_river$/;
+

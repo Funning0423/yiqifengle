@@ -7,6 +7,7 @@
  * rotation is never authored; it is derived with fromLookAt(up=+Y, roll 0) and transitions interpolate position/target.
  * fovVerticalDeg replaces the old fovDeg field.
  */
+import { filmInset } from '../ui/FilmInset';
 import type { AuthoredPose } from './CameraPose';
 export type IslandPoseSource = 'legacy-capsule' | 'temporary-6m' | 'yunjing-final' | 'v23-wide' | 'v23-girl' | 'v24-readable';
 export type HomePoseSource = 'legacy-capsule' | 'oi-interim-standing' | 'sitting-room' | 'corner-all-four';
@@ -43,8 +44,8 @@ export const REGION_CAMERA = {
       'oi-interim-standing': { position: [-1.1, 1.5, -2.4], target: [0.1, 0.86, -4.35], fovVerticalDeg: 55,
         source: 'Oi OI-FRAME-001 interim home framing (was written every frame by WorldIntegrationBoot.paintNavigation in e87c409, fov 55)' },
       // User-approved 2026-10-10 room/window portrait, pulled back only 0.10 m. Original actor route and transition timing stay unchanged.
-      'sitting-room': { position: [-1.32022071, 1.38613379, -2.11374307], target: [0.04, 1.22, -4.45], fovVerticalDeg: 75,
-        source: 'Approved rear-room-profile-e composition, 10 cm pullback. True arch/sea/palm. Static camera clearance 7.87 cm; native transition/HUD review required.' },
+      'sitting-room': { position: [-1.32022071, 1.38613379, -2.11374307], target: [0.352, 1.119, -4.45], fovVerticalDeg: 60,
+        source: 'Frame the entire sea chart from the approved rear-room origin. 60 degree vertical travel lens. True arch/sea/palm. Static camera clearance 7.87 cm; native transition/HUD review required.' },
       // T2+ CANDIDATE, NOT ACTIVE: the only lens volume in the existing room (CPU search over decoded GLB, LOS-checked)
       // that frames seated girl + chair + front arched window + door at once in 586x1266 portrait. Needs fov 92 > CAMERA_FIXED.maxFov 75
       // (pose would be rejected) and is a high back-wall angle (pitch -38), not a 3/4 side shot. Lead decision pending.
@@ -74,7 +75,14 @@ function pick<K extends string>(kind: string, variants: Record<K, PoseEntry | nu
 }
 export function islandPoseEntry(): PoseEntry { return pick('island', REGION_CAMERA.island.variants, REGION_CAMERA.islandPoseSource, 'temporary-6m'); }
 export function characterPoseEntry(): PoseEntry { return pick('character', REGION_CAMERA.island.variants, REGION_CAMERA.characterPoseSource, 'v23-girl'); }
-export function homePoseEntry(): PoseEntry { return pick('home', REGION_CAMERA.home.variants, REGION_CAMERA.homePoseSource, 'legacy-capsule'); }
+export function homePoseEntry(): PoseEntry {
+ const pose=pick('home',REGION_CAMERA.home.variants,REGION_CAMERA.homePoseSource,'legacy-capsule');
+ if(REGION_CAMERA.homePoseSource!=='sitting-room'||typeof window==='undefined'||!window.innerHeight)return pose;
+ // Leave room above the chart and below both soles on short portrait
+ // phones. Keep the origin and the route's departure and return keys common.
+ const short=Math.max(0,Math.min(1,(filmInset()-47)/27));
+ return short?{...pose,fovVerticalDeg:60+short*2.86}:pose;
+}
 
 /** Camera-only clearance correction against combined_visual_m.glb sha256 7777f80c… .
  * Original actor roots, targets, FOVs, key progress and transition durations stay unchanged.
@@ -115,8 +123,8 @@ export const TRANSITION_CAMERA = Object.freeze({
     D0:{position:[-1.934,1.82,-3.55],targetHeight:0.8,fovVerticalDeg:67.2},
     D1:{position:[-1.786,1.799,-3.503],targetHeight:1.137,fovVerticalDeg:71.5},
     D2:{position:[-1.212,1.665,-3.08],targetHeight:0.91,fovVerticalDeg:71.8},
-    D3:{position:[-1.135,1.7,-2.675],targetHeight:1.141,fovVerticalDeg:71},
-    D4:{position:[-1.214,1.694,-2.307],targetHeight:1.024,fovVerticalDeg:68},
+    D3:{position:[-1.169,1.176,-2.675],targetHeight:1.015,fovVerticalDeg:66},
+    D4:{position:[-1.174,1.581,-2.046],targetHeight:.957,fovVerticalDeg:61},
     X1:{position:[-0.647,1.498,-1.448],targetHeight:0.978,fovVerticalDeg:69.2},
     X2:{position:[-0.4,1.454,-1.2],targetHeight:0.879,fovVerticalDeg:71.6},
     O:{position:[-0.353,1.394,-0.923],targetHeight:1.065,fovVerticalDeg:71.9},

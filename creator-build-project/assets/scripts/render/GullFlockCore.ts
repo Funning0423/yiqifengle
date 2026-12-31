@@ -65,7 +65,7 @@ export function wingGeometry(side: number): FxGeometry {
 /** Unlit wing colour multiplier: 1 by day; at night the gull night tint x wing.night (the wings get no night lighting). */
 export function wingTint(night: number): V3 { const w = clamp01(night), T = GULL_FX.nightTint, k = 1 + (GULL_FX.wing.night - 1) * w;
   return [(1 + (T[0] - 1) * w) * k, (1 + (T[1] - 1) * w) * k, (1 + (T[2] - 1) * w) * k]; }
-export type GullCam = { pos: V3; fwd: V3; up: V3; right: V3; tanY: number; aspect: number; vel?: V3; turn?: V3 };
+export type GullCam = { pos: V3; fwd: V3; up: V3; right: V3; tanY: number; aspect: number; vel?: V3; turn?: V3; islandProps?: boolean };
 export type GullCallEvent = { id: number; phase: 'scheduled' | 'start' | 'cancelled' | string; at?: number; dist: 'near' | 'far' | string;
   yawWorldDeg: number; distM?: number; durS?: number; leadS?: number; kind?: string };
 export type GullPose = { visible: boolean; pos: V3; rot: Q4; size: number; wingL: Q4; wingR: Q4; wingScaleX: number; mode: string; perch: string | null };
@@ -119,11 +119,24 @@ export function pointClear(p: V3, kind: string, end: V3 | null, hero: V3 | null,
   if (hero && segDist(p, hero, [hero[0], hero[1] + 1.7, hero[2]]) < G.heroClearM + m) return 'heroine';
   return null;
 }
+/** Overview in the player's projected frame. Reserve a half-wing either side
+ * of the map, the sailing sign and the three moored rafts. Reject a proposed
+ * flight before take-off rather than hiding or steering a bird mid-flight. */
+export function crossesIslandProp(cam:GullCam,p:V3,lead=0){
+ const q=project(cam,p); if(q.z<=.3)return false;
+ const dy=Math.min(.111,.485/(q.z*cam.tanY))+lead,dx=dy/cam.aspect;
+ const x=(1+q.sx)*.5,y=(1-q.sy)*.5;
+ if(x < -dx||x>1+dx||y< -dy||y>1+dy)return false;
+ if(y+dy>.817)return true;
+ if(x+dx>.789&&y-dy<.097)return true;
+ return x+dx>.514&&x-dx<.985&&y+dy>.613&&y-dy<.782;
+}
 /** Samples a leg chain; checks static clearance and the camera (predicted along cam.vel for up to 1.5 s) >= minCam. */
 export function legsClear(legs: Leg[], cam: GullCam, hero: V3 | null, minCam: number, perch: V3 | null): string | null {
   let t = 0;
   for (let k = 0; k < legs.length; k++) { const l = legs[k], n = Math.max(8, Math.ceil(l.dur * 30));
     for (let j = 0; j <= n; j++) { const u = j / n, p = bez(l, u), why = pointClear(p, l.kind, perch, hero, .25); if (why) return why;
+      if(cam.islandProps&&crossesIslandProp(cam,p,.015))return 'island-prop';
       const cp = cam.vel ? mad(cam.pos, cam.vel, Math.min(1.5, t + u * l.dur)) : cam.pos; if (dist(p, cp) < minCam) return 'camera'; }
     t += l.dur; }
   return null;
@@ -160,15 +173,48 @@ export class GullFlock {
     }
     return null;
   }
+  /** Descend along the patch of open water to port, skim, then bank
+   * upwards before the sign. Both bearings are possible. Only the
+   * planning rays use screen space; every leg is flown in world metres. */
+  private portGlide(cam:GullCam,y:number): Leg[]|null {
+    const G=GULL_FX;
+    const surface=(sx:number,sy:number):V3|null=>{
+      const d=sub(screenPoint(cam,sx,sy,1),cam.pos);
+      if(d[1]>=-.05)return null;
+      const t=(y-cam.pos[1])/d[1];
+      return t>7&&t<50?mad(cam.pos,d,t):null;
+    };
+    for(let i=0;i<9;i++){
+      const a=surface(this.R(-1.09,-.67),this.R(-.548,-.401));
+      const b=surface(this.R(-.65,-.301),this.R(-.367,-.262));
+      if(!a||!b||dist(a,b)<3.8)continue;
+      const forward=norm(sub(b,a)),v=mul(forward,G.speed.glide*.82);
+      const da=dot(sub(a,cam.pos),cam.fwd),db=dot(sub(b,cam.pos),cam.fwd);
+      const p=screenPoint(cam,-this.R(1.41,1.81),this.R(-.18,.214),da-this.R(1.1,5));
+      const c=screenPoint(cam,this.R(-.12,.316),this.R(.055,.341),db+this.R(.25,3.26));
+      const end=screenPoint(cam,this.R(1.42,1.67),this.R(.131,.69),db+this.R(1,6.38));
+      const va=mul(norm(sub(a,p)),G.speed.glide);
+      const vc=mul(norm(sub(end,b)),7.88),ve=mul(norm(sub(end,c)),7.97);
+      let legs=[hermite(p,va,a,v,'glide'),hermite(a,v,b,v,'glide'),hermite(b,v,c,vc,'glide'),hermite(c,vc,end,ve,'fly')];
+      if(this.rand()<.45)legs=legs.reverse().map(l=>({...l,a:l.d,b:l.c,c:l.b,d:l.a}));
+      if(!legsClear(legs,cam,this.hero,G.planClearM,null))return legs;
+      this.stats.rejects++;
+    }
+    return null;
+  }
   /** Long glide that drops to the sea, skims ~12 m across the lower frame and climbs out (overview cameras only). */
   planGlide(cam: GullCam): Leg[] | null {
     const G = GULL_FX, y = G.seaY + G.glideAboveSeaM;
+    if(cam.islandProps)return this.portGlide(cam,y);
     for (let k = 0; k < 8; k++) {
       const sx = this.R(-.5, .5), sy = this.R(-.85, -.2), tanX = cam.tanY * cam.aspect, d = norm(add(add(cam.fwd, mul(cam.right, sx * tanX)), mul(cam.up, sy * cam.tanY)));
       if (d[1] > -.05) continue; const t = (y - cam.pos[1]) / d[1]; if (t < 8 || t > 45) continue;
       const s0 = mad(cam.pos, d, t), across = norm(cross([0, 1, 0], cam.fwd)), turn = this.R(-.6, .6), side = this.rand() < .5 ? -1 : 1;
       const dir = norm(mad(mul(across, side), cam.fwd, turn)), v = mul(dir, G.speed.glide), A = mad(s0, dir, -6), B = mad(s0, dir, 6);
-      const dA = Math.max(10, dot(sub(A, cam.pos), cam.fwd)), p0 = screenPoint(cam, -side * 1.4, this.R(.1, .6), dA);
+      const dA = Math.max(10, dot(sub(A, cam.pos), cam.fwd));
+      // across uses up × forward, i.e. minus screen right. Enter
+      // from A's side, so the bird never doubles back through the lens.
+      const p0 = screenPoint(cam, side * 1.48, this.R(.1, .6), dA);
       const p3 = mad(mad(B, dir, 16), [0, 1, 0], 7);
       const legs = [hermite(p0, mul(norm(sub(A, p0)), G.speed.glide), A, v, 'fly'), hermite(A, v, B, v, 'glide'), hermite(B, v, p3, mul(norm(sub(p3, B)), 7), 'fly')];
       legs[0].kind = 'glide'; legs[2].kind = 'glide';

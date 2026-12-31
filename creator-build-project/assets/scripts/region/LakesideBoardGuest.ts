@@ -1,4 +1,6 @@
 import {Component,MeshRenderer,Node,Quat,SkeletalAnimation,Vec3,director,instantiate,isValid} from 'cc';
+import {clearMeadowStand} from './SummerField';
+import {mirrorTravelerCharms} from '../world-r2/TravelerCharms';
 import type {LevelBackgroundFactory} from '../world-r2/LevelBackground';
 import {stageRegionBoard,type BoardStaging} from './RegionBoardStaging';
 /** r4-prep B (lead): she stays in frame after landing. While 风铃湖畔's board shows, the world layers (and she) are off and only the
@@ -72,9 +74,10 @@ export function mountBoardGuest(boardScene:Node,layer:number,journey:Node|null):
   // morph weights + renderer state from the original, before (stored weights) and after (live morph instance) it enters the scene
   const srcR=src.getComponentsInChildren(MeshRenderer);copyGuestRendererState(srcR,copy.getComponentsInChildren(MeshRenderer));boardScene.addChild(copy);
   const morph=copyGuestRendererState(srcR,copy.getComponentsInChildren(MeshRenderer));
+  const detachCharms=mirrorTravelerCharms(src,copy);
   const renderers=copy.getComponentsInChildren(MeshRenderer).length,node=copy;let dead=false;
   try{if((globalThis as any).__worldFlowLog)console.info('[QF_LAKESIDE] '+JSON.stringify({event:'board-guest',board:boardScene.name,renderers,morph,pos:[local.pos.x,local.pos.y,local.pos.z]}));}catch{}
-  return {node,renderers,morph,dispose(){if(dead)return;dead=true;if(isValid(node,true))node.destroy();}};
+  return {node,renderers,morph,dispose(){if(dead)return;dead=true;detachCharms();if(isValid(node,true))node.destroy();}};
  }catch(error){try{if(copy&&isValid(copy,true))copy.destroy();}catch{}try{console.warn('[QF_LAKESIDE] '+JSON.stringify({event:'board-guest-skipped',error:String((error as any)?.message||error)}));}catch{}return null;}
 }
 /** r4 sky-city figure: the region model's own ambient animation (sky city: the court's robot gardener chr_robot_gardener on
@@ -99,11 +102,22 @@ export function withRegionBoardGuest(region:string,rigName:string,layer:number,f
   let rigNode:Node|null=null;try{const scene=director.getScene(),jr=scene?findDeep(scene as any,'RegionJourney-'+region):null,rig=rigNode=ctx.parent.getChildByName(rigName);
    const names=new Set((jr?jr.children:[]).map(c=>c.name));model=rig?rig.children.find(c=>names.has(c.name))||null:null;
    journey=model&&jr?jr.children.find(c=>c.name===model!.name)||null:null;
-   if(model)guest=mountRegionBoardGuest(region,model,layer);}catch{guest=null;}
+   // SkycityBoardLive supplies a native presentation only for an admitted court.
+   // Its overhead lens frames the landing point inside the foreground clouds.
+   // Leave the traveler in the journey and keep both models for ambient sync.
+   const overheadCourt=region==='skycity'&&ctx.selection.provider==='mainline'&&!!lease.boardPresentation?.validateEntry;
+   if(model&&!overheadCourt)guest=mountRegionBoardGuest(region,model,layer);
+   if(region==='meadow'&&guest&&lease.boardPresentation&&ctx.selection.provider==='mainline'&&/^mainline-0[6-8]$/.test(ctx.selection.stageId)){
+    const {x,y,z}=guest.node.position;
+    if(!clearMeadowStand(x,y,z)){guest.node.active=false;guest.dispose();guest=null;}
+   }
+  }catch{guest=null;}
   if(!guest&&!(model&&journey))return lease;const g=guest,dispose=lease.dispose,m=model,j=journey;let synced=false,ambient=0;
   // r5 G1: spread model creation + first-draw shader compiles over the level-loading frames (RegionBoardStaging); the reveal finishes it.
-  let staging:BoardStaging|null=null;try{staging=stageRegionBoard(rigNode);}catch{staging=null;}
-  return {frame:(p,l)=>lease.frame(p,l),
+  let staging:BoardStaging|null=null;// Native court owns its hidden structural preflight and exact camera lifecycle.
+  // Do not deliberately disable its floor/slot renderers via the legacy pixel-corner warmer.
+  try{if(!lease.boardPresentation?.validateEntry)staging=stageRegionBoard(rigNode);}catch{staging=null;}
+  return {...(lease.nativePick?{nativePick:lease.nativePick}:{}),...(lease.boardPresentation?{boardPresentation:lease.boardPresentation}:{}),frame:(p,l)=>lease.frame(p,l),
    setVisible:v=>{if(v&&staging)staging.finish('reveal');lease.setVisible(v);if(v&&!synced){synced=true;try{ambient=syncRegionAmbient(j,m);}catch{ambient=0;}
     try{if((globalThis as any).__worldFlowLog)console.info('[QF_REGION] '+JSON.stringify({event:'board-ambient-sync',region,clips:ambient}));}catch{}}},
    setPaused:v=>lease.setPaused?.(v),

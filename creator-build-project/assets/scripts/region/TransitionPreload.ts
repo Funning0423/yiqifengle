@@ -35,13 +35,16 @@ let skyArmed=false;let skyStaged:Promise<boolean>|null=null;
 export function armSkycityWarmOnSailRide():void{skyArmed=true;}
 export function sailRideStarted():void{if(!skyArmed)return;skyArmed=false;void warmSkycityLegStaged();}
 function bundleAsset(bundleName:string,name:string,type:any):Promise<boolean>{
- return new Promise(ok=>assetManager.loadBundle(bundleName,(err,b)=>{if(err||!b||typeof (b as any).load!=='function'){ok(false);return;}b.load(name,type,(e:any,a:any)=>ok(!e&&!!a));}));
+ return new Promise(ok=>assetManager.loadBundle(bundleName,(err,b)=>{
+  if(err||!b||typeof b.load!=='function'){ok(false);return;}
+  try{b.load(name,type,(e:any,a:any)=>ok(!e&&!!a));}catch{ok(false);}
+ }));
 }
 export function warmSkycityLegStaged(gap=SKY_WARM_GAP_MS):Promise<boolean>{
  if(skyStaged)return skyStaged;
  const wait=()=>new Promise<void>(r=>setTimeout(r,gap));
  const run:Record<string,()=>Promise<unknown>>={
-  'bundle:region_skycity':()=>new Promise<void>((ok,fail)=>assetManager.loadBundle('region_skycity',e=>e?fail(e):ok())),
+  'bundle:region_skycity':()=>new Promise<boolean>(ok=>assetManager.loadBundle('region_skycity',(e,b)=>ok(!e&&!!b))),
   'prefab:env_skycity+siblings':()=>loadRegionPrefab(REGIONS.skycity),
   'prefab:transport_balloon':()=>loadBundlePrefab('transport_balloon','region_transit_balloon'),
   'prefab:transit_clouds_merged':()=>loadBundlePrefab('transit_clouds_merged','region_transit_balloon'),
@@ -50,16 +53,21 @@ export function warmSkycityLegStaged(gap=SKY_WARM_GAP_MS):Promise<boolean>{
   'json:balloon_flightpath':()=>bundleAsset('region_transit_balloon','balloon_flightpath',JsonAsset),
   'effect:balloon-grade':()=>bundleAsset('region_transit_balloon','balloon-grade',EffectAsset),
  };
- skyStaged=(async()=>{
+ // Publish the job identity before the first loader runs (warm calls can reenter via synchronous hooks).
+ const job=Promise.resolve().then(async()=>{
   let all=true;
   for(const st of SKY_LEG_STAGES){
-   const t0=Date.now();let ok=true;try{await run[st.id]();}catch{ok=false;}all=all&&ok;
+   const t0=Date.now();let ok=false;try{ok=!!(await run[st.id]());}catch{/* availability is a best-effort hint */}
+   all=all&&ok;
    try{console.info('[QF_PRELOAD_STAGE] '+JSON.stringify({target:'skycity',stage:st.id,ms:Date.now()-t0,budgetMs:st.ms,ok}));}catch{}
    await wait();
   }
   return all;
- })();
- return skyStaged;
+ }).catch(()=>false);
+ skyStaged=job;
+ // Failures do not spin a new load; the next explicit boot/entry/ride can retry.
+ void job.then(ok=>{if(!ok&&skyStaged===job)skyStaged=null;});
+ return job;
 }
 
 /* P0 wipe: staged island→meadow warm (see MEADOW_LEG_STAGES). Each stage logs ms and the longest frame seen while it ran

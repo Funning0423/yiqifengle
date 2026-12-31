@@ -1,11 +1,12 @@
 import { managedTools } from './ManagedTools';
+import { registeredNext } from './EndingFlow';
 import { openMainlineSession } from './MainlineHost';
 import CampaignHost from '../regional-r05/runtime/campaign-host.js';
 /** No cc imports. NativeBoardUI managed seam + unchanged R4 binder + selected real provider. */
 export type Selection={provider:'r4'|'r5'|'mainline';stageId:string;seed:number};
 export type Reply={ok:boolean;reason?:string;token?:string};
 export type DisposableStores={r4:Map<string,string>;r5:Map<string,string>};
-export type Dependencies={R4:new(options:any)=>any;R5:new(options:any)=>any;port:any;mainlinePort?:any;r4Persistence?:any;r5Persistence?:{platform:any;journey:any;inspect:()=>any}};
+export type Dependencies={onNativeDrawLost?:(fn:()=>void)=>()=>void;admitNativeAction?:(action?:any)=>boolean;admitNativeRetry?:()=>boolean;R4:new(options:any)=>any;R5:new(options:any)=>any;port:any;mainlinePort?:any;r4Persistence?:any;r5Persistence?:{platform:any;journey:any;inspect:()=>any}};
 const copy=(value:any)=>value==null?value:JSON.parse(JSON.stringify(value));
 const BOARD_COMMANDS=new Set(['previewAction','cancelPreview','commitAction','pause','resume','requestExit','retrySave']);
 /** Presentation only: retain intermediate frame state rather than leaking R5's final turn board. */
@@ -29,7 +30,7 @@ export class FramePresenter {
         }
         if(v.kind==='tool'){
           if(v.tool==='sunSeed'&&v.tile)this.display.board[v.index]=copy(v.tile);
-          if(v.tool==='prismShift')this.display.regionPieces=this.display.regionPieces.map((p:any)=>p.index===v.from?{...p,index:v.to,shifted:true}:p);
+          if(v.tool==='prismShift')this.display.regionPieces=this.display.regionPieces.map((p:any,j:number)=>j===v.relay?{...p,index:v.to,partner:v.from,shifted:true}:p);
           if(v.tool==='tideAnchor')this.display.scene={...this.display.scene,phase:v.phase,heldTurns:v.heldTurns};
         }
         if(v.kind==='scene')this.display.scene={...this.display.scene,phase:v.after,heldTurns:v.heldTurns,clock:s.active.scene.clock};
@@ -38,8 +39,11 @@ export class FramePresenter {
       this.display.moves=s.active.moves;this.display.tool=copy(s.active.tool);
       s.active=copy(this.display);
     }
-    s.stages=[];s.regions=[];s.readOnly=s.state==='error.readonly';
-    const region=s.active?.region,names:any={tide:'潮汐小径',meadow:'花粉草甸',sky:'天空之城'};
+    // The visible board receives no stage catalogue. Resolve a missing
+    // registered lake stage while the saved, unlock-checked rows still exist.
+    if(s.state==='result.saved'&&!s.nextStageId)s.nextStageId=registeredNext(s);
+    s.stages=[];s.regions=[];s.readOnly=!!s.readOnly||s.state==='error.readonly';
+    const region=s.active?.region,names:any={tide:'潮汐小径',meadow:'花粉草甸',sky:'天空之城',lake:'风铃湖畔'};
     s.uiTitle=names[region]||'地区旅程';
     if(s.state==='result.session-saved'){
       s.uiResultTitle=s.active?.status==='won'?'本局完成':'再试一阵风';
@@ -52,10 +56,52 @@ export class FramePresenter {
     return s;
   }
 }
+// Only for an explicitly attached mainline receiver. The original durable provider
+// and the legacy viewport fallback stay unchanged. One wrapper is shared by the view,
+// public commands, submit and tool routes; no bypass via a retained unwrapped binding.
+function islandMainlineAdmission(port:any, deps:Dependencies) {
+  let raw:any=null, authority:any=null, pending:string|null=null, action:any=null, epoch=0, hidden=false, closed=false, off=()=>{};
+  const reject=(reason:string)=>({ok:false,reason});
+  const good=(a:any)=>{const e=epoch;try{return !closed&&!hidden&&!!deps.admitNativeAction?.(a)&&epoch===e&&!closed&&!hidden;}catch{return false;}};
+  const revoke=()=>{++epoch;const old=pending;pending=null;action=null;if(old&&authority)authority.cancelPreview(old);};
+  const wrapped=Object.create(port);
+  wrapped.bind=(controller:any,view:any)=>{
+    if(raw||closed)throw Error('island mainline world binding already claimed');
+    authority=controller; raw=port.bind(controller,view);
+    try{const h=deps.onNativeDrawLost?.(revoke);if(typeof h!=='function')throw Error('island native draw-lost subscription required');off=h;}
+    catch(e){closed=true;raw.dispose();throw e;}
+    return {
+      refresh:()=>raw.refresh(),
+      command:(name:string,...args:any[])=>{
+        if(closed)return reject('disposed');
+        if(name==='previewAction'){
+          revoke();const a=Array.isArray(args[0])?args[0].slice():null;if(!a||!good(a))return reject('native-board-not-ready');const v=epoch;
+          const r=raw.command(name,a);if(!r?.ok)return r;
+          if(epoch!==v||!good(a)){authority.cancelPreview(r.token);return reject('native-board-not-ready');}
+          pending=r.token;action=a;return r;
+        }
+        if(name==='commitAction'){
+          if(!pending||pending!==args[0])return reject('stale-native-preview');
+          if(!good(action)){revoke();return reject('native-board-not-ready');}
+          pending=null;action=null;return raw.command(name,...args);
+        }
+        if(name==='pause'||name==='requestExit'||name==='discardActive'||name==='startStage')revoke();
+        if(name==='cancelPreview'&&pending===args[0]){pending=null;action=null;}
+        return raw.command(name,...args);
+      },
+      hide:()=>{hidden=true;revoke();return raw.hide();},
+      show:()=>{const r=raw.show();if(r?.ok)hidden=false;return r;},
+      dispose:()=>{if(closed)return {ok:true,duplicate:true};closed=true;off();revoke();return raw.dispose();}
+    };
+  };
+  return wrapped;
+}
 export function createManagedBoardSession(selection:Selection,deps:Dependencies,stores:DisposableStores,navigation:{exit:()=>Reply;resume:()=>Reply|undefined},afterPaint:(s:any,cells:any[])=>void) {
   if(selection.provider==='mainline'){
     if(!deps.mainlinePort)throw Error('Mainline requires persistent port');
-    const session=openMainlineSession({port:deps.mainlinePort,stageId:selection.stageId,seed:selection.seed,navigation});
+    const nativeIsland=!!deps.admitNativeAction&&/^mainline-(?:0[1-9]|1[0-2])$/.test(selection.stageId);
+    if(nativeIsland&&typeof deps.onNativeDrawLost!=='function')throw Error('island native draw-lost subscription required');
+    const session=openMainlineSession({port:nativeIsland?islandMainlineAdmission(deps.mainlinePort,deps):deps.mainlinePort,stageId:selection.stageId,seed:selection.seed,navigation});
     let bound:any=null,disposed=false;
     const originalBind=session.binding.bind;
     session.binding.bind=(c:any,v:any)=>bound=originalBind(c,v);
@@ -90,6 +136,11 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
   const initial=controller.snapshot();if(!initial.active||initial.active.stageId!==selection.stageId||initial.state==='error.readonly')throw Error('Provider refused selected stage; existing data retained');
   const presenter=new FramePresenter();presenter.present(initial);
   let host:any=null,view:any=null,disposed=false,epoch=0;
+  let nativeToken:string|null=null,nativeAction:any=null;
+  // Draw proof revocation cancels only the in-memory R5 preview, never starts
+  // a command, re-renders the host, discards the saved attempt or spends a move.
+  const clearNative=()=>{const t=nativeToken;nativeToken=null;nativeAction=null;if(t)controller.cancelPreview(t);};
+  const stopNative=deps.onNativeDrawLost?.(clearNative);
   const safeCommand=(name:string,...args:any[]):Reply=>{
     if(disposed)return {ok:false,reason:'disposed'};
     // Do not expose arbitrary stage navigation through the board UI. Retry only
@@ -98,13 +149,63 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
       const s=controller.snapshot();
       if(args.length||selection.provider!=='r5'||s.state!=='result.saved'||s.active?.status!=='lost'||s.active.stageId!==selection.stageId)
         return {ok:false,reason:'retry-not-available'};
-      return host.command('startStage',selection.stageId,{seed:selection.seed});
+      if(deps.admitNativeRetry&&!deps.admitNativeRetry())return {ok:false,reason:'native-board-not-ready'};
+      return host.command('startStage',selection.stageId,{seed:s.active.seed??selection.seed});
     }
+    if((name==='previewAction'||name==='commitAction')&&deps.admitNativeAction&&!deps.admitNativeAction(name==='previewAction'?args[0]:nativeAction)){
+      clearNative();return {ok:false,reason:'native-board-not-ready'};}
+    if(stopNative&&name==='commitAction'&&(!nativeToken||nativeToken!==args[0]))return {ok:false,reason:'stale-native-preview'};
     if(!BOARD_COMMANDS.has(name))return {ok:false,reason:'host-navigation-only'};
-    return host.command(name,...args);
+    const result=host.command(name,...args);
+    if(stopNative&&name==='previewAction'&&result.ok){nativeToken=result.token;nativeAction=Array.isArray(args[0])?args[0].slice():null;if(!deps.admitNativeAction?.(nativeAction)){clearNative();return {ok:false,reason:'native-board-not-ready'};}}
+    if(stopNative&&((name==='commitAction'&&result.ok)||((name==='cancelPreview')&&nativeToken===args[0]))){nativeToken=null;nativeAction=null;}
+    return result;
   };
   const submit=(action:any):Reply=>{const preview=safeCommand('previewAction',action);return preview.ok?safeCommand('commitAction',preview.token):preview;};
-  const binding={controller,storageEntries:()=>selection.provider==='r5'&&deps.r5Persistence?deps.r5Persistence.inspect():deps.r4Persistence?.inspect()??Array.from(values),
+  // Preview just the first wave. Never create a pending action or consume a
+  // random number in order to show the child a move. Water chimes accept a
+  // hit from their own cell or one orthogonal neighbour, once per wave.
+  const lakeHint=()=>{
+    if(disposed||selection.provider!=='r5'||controller.snapshot().state!=='run.ready')return null;
+    const run=controller.session,e=run?.engine;
+    if(!e||run.stage?.region!=='lake'||run.pending)return null;
+    const targets=run.pieces.filter((p:any)=>!p.done);
+    const dist=(a:number,b:number)=>Math.abs(a%7-b%7)+Math.abs(Math.floor(a/7)-Math.floor(b/7));
+    let best=-Infinity,cells:number[]=[];
+    for(const a of run.legalActions({tools:false})){
+      if(!['swap','activate'].includes(a[0]))continue;
+      const plan=a[0]==='swap'?e.planSwap(a[1],a[2]):e.planActivation(a[1]);
+      if(!plan?.valid||!plan.wave)continue;
+      const w=plan.wave;
+      let score=w.removed.length*.035+(w.created?.length??0)*1.9;
+      for(const target of targets){
+        let near=14;
+        for(const t of w.removed)near=Math.min(near,dist(target.index,t.index));
+        if(near<=1)score+=14+(target.hits-target.progress>1?2:0);
+        else score+=1/near;
+      }
+      for(const key of Object.keys(w.goalsDelta||{}))
+        if(e.goals[key]>0)score+=Math.min(e.goals[key],w.goalsDelta[key])*(key==='roots'?5:key==='moss'?3:1);
+      if(score>best){best=score;cells=a.slice(1);}
+    }
+    return cells.length?{cells}:null;
+  };
+  // A restart belongs to this paused attempt only. Keep the original seed,
+  // including checkpoints made before a new opening was picked for the lake.
+  const restartLake=():Reply=>{
+    if(disposed||!host||selection.provider!=='r5')return {ok:false,reason:'not-bound'};
+    const s=controller.snapshot(),a=s.active;
+    if(!a||a.stageId!==selection.stageId||a.status!=='playing'||s.readOnly||s.hidden||
+       s.state!=='run.paused'||!Number.isInteger(a.seed))return {ok:false,reason:'not-playing'};
+    if(deps.admitNativeRetry&&!deps.admitNativeRetry())return {ok:false,reason:'native-board-not-ready'};
+    clearNative();
+    // Both durable operations are synchronous. Never display the provider's
+    // intermediate book while it has no selected stage.
+    const closed=controller.discardActive();
+    if(!closed?.ok){host.refresh();return closed||{ok:false,reason:'save-failed'};}
+    return host.command('startStage',selection.stageId,{seed:a.seed});
+  };
+  const binding={controller,restart:selection.provider==='r5'?restartLake:undefined,hint:selection.provider==='r5'?lakeHint:undefined,storageEntries:()=>selection.provider==='r5'&&deps.r5Persistence?deps.r5Persistence.inspect():deps.r4Persistence?.inspect()??Array.from(values),
     bind:(_controller:any,nativeView:any)=>{
       if(host)throw Error('Only one NativeBoardUI binding per session');view=nativeView;
       host=deps.port.bindChallengeController(controller,{
@@ -135,7 +236,7 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
       return submit(tool.kind==='sunSeed'?['tool',tool.kind,index]:['tool',tool.kind]);
     },afterPaint,
   };
-  function dispose(){if(disposed)return {ok:true,duplicate:true};disposed=true;epoch++;return host?.dispose()||{ok:true};}
+  function dispose(){if(disposed)return {ok:true,duplicate:true};disposed=true;epoch++;stopNative?.();clearNative();return host?.dispose()||{ok:true};}
   return {binding,controller,selection,submit,command:safeCommand,snapshot:()=>controller.snapshot(),
     hide:()=>{epoch++;return host.hide();},show:()=>host.show(),dispose,
     resume:()=>controller.snapshot().state==='run.paused'?safeCommand('resume'):{ok:true},

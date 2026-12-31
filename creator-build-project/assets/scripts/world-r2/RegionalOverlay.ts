@@ -1,7 +1,10 @@
+import {nativeMeadow} from '../region/MeadowFieldProjection';
+import {advancedSky} from '../region/SkyStageMechanisms';
 import { Node, Label, Color, UITransform, Layers, Graphics, Sprite } from 'cc';
 /** Presentation only: progress comes from the existing regional snapshot. Frames are borrowed from the board art.
  * Plain cells keep the board's 1.21-cell piece size; fixed regional cells shrink the piece above their tag. */
 export function paintRegionalOverlay(snapshot:any,cells:Node[]):void {
+ if(snapshot.active?.region==='lake'||advancedSky(snapshot.active?.stageId)||nativeMeadow(snapshot.active?.stageId)){for(const cell of cells){const stale=cell.getChildByName('RegionalFixedCell');if(stale)stale.active=false;}return;}
  const pieces=snapshot.active?.regionPieces||[],region=snapshot.active?.region,current=pieces.find((p:any)=>!p.done),settled=['run.ready','run.paused'].includes(snapshot.state)?snapshot.active?.guide:null;
  for(let index=0;index<cells.length;index++){
   const cell=cells[index],size=cell.getComponent(UITransform)!.width,art=cell.getChildByName('ProjectPieceArt')!,p=pieces.find((p:any)=>p.index===index);
@@ -23,7 +26,6 @@ export function paintRegionalOverlay(snapshot:any,cells:Node[]):void {
   if(p.done)l.string='✓';
   else if(region==='tide')l.string=p.progress>=p.layers?'待潮':'开壳';
   else if(region==='meadow')l.string=icon.active?'→':'花粉';
-  else if(region==='lake')l.string='风铃';
   else l.string=`${active?'':'待'}${p.polarity===0?'○':'●'}`;
   // A segmented progress strip replaces fractional counters at 6–8px. Current relay
   // is gold, completed segments teal; selected relay/partner is connected on the board.

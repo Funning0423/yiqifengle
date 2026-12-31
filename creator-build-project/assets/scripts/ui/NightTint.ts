@@ -4,11 +4,11 @@ import { approachNight } from '../world-r2/IslandPropsLayout';
  *  The weight follows the world day/night mode with the same 0.5 s linear approach as propNightWeight(). */
 export type TintKind = 'ui' | 'sea' | 'half' | 'none';
 export type TextRole = 'brown' | 'brown2' | 'teal' | 'white' | 'grey' | 'gold';
-export const K_UI: readonly number[] = [0.621, 0.591, 0.562];
+export const K_UI: readonly number[] = [0.96, 0.915, 0.862];
 export const K_SEA: readonly number[] = [0.498, 0.624, 0.702];
-export const K_HALF: readonly number[] = [0.811, 0.796, 0.781];
+export const K_HALF: readonly number[] = [0.975, 0.958, 0.93];
 export const TEXT_DAY: Record<TextRole, readonly number[]> = { brown: [99, 63, 33], brown2: [118, 86, 55], teal: [38, 98, 104], white: [251, 248, 236], grey: [150, 140, 124], gold: [150, 104, 40] };
-export const TEXT_NIGHT: Record<TextRole, readonly number[]> = { brown: [30, 19, 8], brown2: [34, 23, 11], teal: [6, 30, 34], white: [232, 226, 212], grey: [60, 54, 46], gold: [70, 46, 14] };
+export const TEXT_NIGHT: Record<TextRole, readonly number[]> = { brown: [73, 44, 25], brown2: [34, 23, 11], teal: [14, 69, 71], white: [232, 226, 212], grey: [60, 54, 46], gold: [70, 46, 14] };
 const K: Record<TintKind, readonly number[]> = { ui: K_UI, sea: K_SEA, half: K_HALF, none: [1, 1, 1] };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** Multiplier for a sprite of `kind` at night weight w. */

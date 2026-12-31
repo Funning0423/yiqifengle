@@ -1,0 +1,2072 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669",
+  "files": [
+    "__original-animation-0.bin"
+  ],
+  "subMetas": {
+    "12755": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@12755",
+      "displayName": "",
+      "id": "12755",
+      "name": "M_meadow_palette.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "16357": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@16357",
+      "displayName": "",
+      "id": "16357",
+      "name": "ContinuousMeadowSoil_16.mesh",
+      "userData": {
+        "gltfIndex": 40,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "50743": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@50743",
+      "displayName": "",
+      "id": "50743",
+      "name": "UnnamedTexture-5.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@f5858"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "56476": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@56476",
+      "displayName": "",
+      "id": "56476",
+      "name": "ContinuousMeadowSoil_32.mesh",
+      "userData": {
+        "gltfIndex": 56,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "61121": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@61121",
+      "displayName": "",
+      "id": "61121",
+      "name": "ContinuousMeadowSoil_37.mesh",
+      "userData": {
+        "gltfIndex": 61,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "63740": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@63740",
+      "displayName": "",
+      "id": "63740",
+      "name": "meadow_far_hills.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 11602
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "da510": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@da510",
+      "displayName": "",
+      "id": "da510",
+      "name": "meadow_clouds_near.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 2240
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "78d40": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@78d40",
+      "displayName": "",
+      "id": "78d40",
+      "name": "meadow_fence_merged.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 436
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d6db2": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d6db2",
+      "displayName": "",
+      "id": "d6db2",
+      "name": "meadow_path.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 88
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d9b01": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d9b01",
+      "displayName": "",
+      "id": "d9b01",
+      "name": "meadow_river.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 1960
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ad4ef": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@ad4ef",
+      "displayName": "",
+      "id": "ad4ef",
+      "name": "meadow_river_bank.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 1920
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "395a5": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@395a5",
+      "displayName": "",
+      "id": "395a5",
+      "name": "meadow_sky_dome.mesh",
+      "userData": {
+        "gltfIndex": 6,
+        "triangleCount": 1392
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "08664": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@08664",
+      "displayName": "",
+      "id": "08664",
+      "name": "meadow_terrain.mesh",
+      "userData": {
+        "gltfIndex": 7,
+        "triangleCount": 12740
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "c6fa8": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@c6fa8",
+      "displayName": "",
+      "id": "c6fa8",
+      "name": "meadow_trees_merged.mesh",
+      "userData": {
+        "gltfIndex": 8,
+        "triangleCount": 5738
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9b272": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9b272",
+      "displayName": "",
+      "id": "9b272",
+      "name": "wind_bell_00.mesh",
+      "userData": {
+        "gltfIndex": 9,
+        "triangleCount": 352
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "17a9d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@17a9d",
+      "displayName": "",
+      "id": "17a9d",
+      "name": "wind_bell_01.mesh",
+      "userData": {
+        "gltfIndex": 10,
+        "triangleCount": 352
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "07212": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@07212",
+      "displayName": "",
+      "id": "07212",
+      "name": "wind_bell_02.mesh",
+      "userData": {
+        "gltfIndex": 11,
+        "triangleCount": 352
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "92c2d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@92c2d",
+      "displayName": "",
+      "id": "92c2d",
+      "name": "wind_bell_frame.mesh",
+      "userData": {
+        "gltfIndex": 12,
+        "triangleCount": 252
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "04900": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@04900",
+      "displayName": "",
+      "id": "04900",
+      "name": "windmill_sails.mesh",
+      "userData": {
+        "gltfIndex": 13,
+        "triangleCount": 2064
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0cd13": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@0cd13",
+      "displayName": "",
+      "id": "0cd13",
+      "name": "windmill_static_merged.mesh",
+      "userData": {
+        "gltfIndex": 14,
+        "triangleCount": 284
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "c9b86": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@c9b86",
+      "displayName": "",
+      "id": "c9b86",
+      "name": "meadow_flower_instances.0_merged.mesh",
+      "userData": {
+        "gltfIndex": 15,
+        "triangleCount": 4219
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d7e2c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d7e2c",
+      "displayName": "",
+      "id": "d7e2c",
+      "name": "meadow_flower_instances.1_merged.mesh",
+      "userData": {
+        "gltfIndex": 16,
+        "triangleCount": 5866
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "04fed": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@04fed",
+      "displayName": "",
+      "id": "04fed",
+      "name": "meadow_flower_instances.2_merged.mesh",
+      "userData": {
+        "gltfIndex": 17,
+        "triangleCount": 4230
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0444b": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@0444b",
+      "displayName": "",
+      "id": "0444b",
+      "name": "meadow_grass_instances.0_merged.mesh",
+      "userData": {
+        "gltfIndex": 18,
+        "triangleCount": 2050
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0cd04": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@0cd04",
+      "displayName": "",
+      "id": "0cd04",
+      "name": "meadow_grass_instances.1_merged.mesh",
+      "userData": {
+        "gltfIndex": 19,
+        "triangleCount": 8800
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "85da7": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@85da7",
+      "displayName": "",
+      "id": "85da7",
+      "name": "meadow_grass_instances.2_merged.mesh",
+      "userData": {
+        "gltfIndex": 20,
+        "triangleCount": 24840
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "2664c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@2664c",
+      "displayName": "",
+      "id": "2664c",
+      "name": "meadow_grass_instances.3_merged.mesh",
+      "userData": {
+        "gltfIndex": 21,
+        "triangleCount": 3200
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b0541": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b0541",
+      "displayName": "",
+      "id": "b0541",
+      "name": "meadow_grass_instances.4_merged.mesh",
+      "userData": {
+        "gltfIndex": 22,
+        "triangleCount": 2160
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "07716": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@07716",
+      "displayName": "",
+      "id": "07716",
+      "name": "ContinuousMeadowSoil_-1.mesh",
+      "userData": {
+        "gltfIndex": 23,
+        "triangleCount": 298
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "abb99": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@abb99",
+      "displayName": "",
+      "id": "abb99",
+      "name": "ContinuousMeadowSoil_0.mesh",
+      "userData": {
+        "gltfIndex": 24,
+        "triangleCount": 500
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b37e3": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b37e3",
+      "displayName": "",
+      "id": "b37e3",
+      "name": "ContinuousMeadowSoil_1.mesh",
+      "userData": {
+        "gltfIndex": 25,
+        "triangleCount": 400
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a1447": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@a1447",
+      "displayName": "",
+      "id": "a1447",
+      "name": "ContinuousMeadowSoil_2.mesh",
+      "userData": {
+        "gltfIndex": 26,
+        "triangleCount": 450
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "eadd1": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@eadd1",
+      "displayName": "",
+      "id": "eadd1",
+      "name": "ContinuousMeadowSoil_3.mesh",
+      "userData": {
+        "gltfIndex": 27,
+        "triangleCount": 350
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1f06c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@1f06c",
+      "displayName": "",
+      "id": "1f06c",
+      "name": "ContinuousMeadowSoil_4.mesh",
+      "userData": {
+        "gltfIndex": 28,
+        "triangleCount": 250
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b856c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b856c",
+      "displayName": "",
+      "id": "b856c",
+      "name": "ContinuousMeadowSoil_5.mesh",
+      "userData": {
+        "gltfIndex": 29,
+        "triangleCount": 300
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d0256": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d0256",
+      "displayName": "",
+      "id": "d0256",
+      "name": "ContinuousMeadowSoil_6.mesh",
+      "userData": {
+        "gltfIndex": 30,
+        "triangleCount": 200
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d06a6": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d06a6",
+      "displayName": "",
+      "id": "d06a6",
+      "name": "ContinuousMeadowSoil_7.mesh",
+      "userData": {
+        "gltfIndex": 31,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ad059": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@ad059",
+      "displayName": "",
+      "id": "ad059",
+      "name": "ContinuousMeadowSoil_8.mesh",
+      "userData": {
+        "gltfIndex": 32,
+        "triangleCount": 300
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3fd23": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3fd23",
+      "displayName": "",
+      "id": "3fd23",
+      "name": "ContinuousMeadowSoil_9.mesh",
+      "userData": {
+        "gltfIndex": 33,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "59d83": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@59d83",
+      "displayName": "",
+      "id": "59d83",
+      "name": "ContinuousMeadowSoil_10.mesh",
+      "userData": {
+        "gltfIndex": 34,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ca043": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@ca043",
+      "displayName": "",
+      "id": "ca043",
+      "name": "ContinuousMeadowSoil_11.mesh",
+      "userData": {
+        "gltfIndex": 35,
+        "triangleCount": 200
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "68f51": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@68f51",
+      "displayName": "",
+      "id": "68f51",
+      "name": "ContinuousMeadowSoil_12.mesh",
+      "userData": {
+        "gltfIndex": 36,
+        "triangleCount": 250
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "bc423": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@bc423",
+      "displayName": "",
+      "id": "bc423",
+      "name": "ContinuousMeadowSoil_13.mesh",
+      "userData": {
+        "gltfIndex": 37,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9868e": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9868e",
+      "displayName": "",
+      "id": "9868e",
+      "name": "ContinuousMeadowSoil_14.mesh",
+      "userData": {
+        "gltfIndex": 38,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "38f89": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@38f89",
+      "displayName": "",
+      "id": "38f89",
+      "name": "ContinuousMeadowSoil_15.mesh",
+      "userData": {
+        "gltfIndex": 39,
+        "triangleCount": 200
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4aaa7": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@4aaa7",
+      "displayName": "",
+      "id": "4aaa7",
+      "name": "ContinuousMeadowSoil_17.mesh",
+      "userData": {
+        "gltfIndex": 41,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4994a": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@4994a",
+      "displayName": "",
+      "id": "4994a",
+      "name": "ContinuousMeadowSoil_18.mesh",
+      "userData": {
+        "gltfIndex": 42,
+        "triangleCount": 250
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4616d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@4616d",
+      "displayName": "",
+      "id": "4616d",
+      "name": "ContinuousMeadowSoil_19.mesh",
+      "userData": {
+        "gltfIndex": 43,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1c458": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@1c458",
+      "displayName": "",
+      "id": "1c458",
+      "name": "ContinuousMeadowSoil_20.mesh",
+      "userData": {
+        "gltfIndex": 44,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4cb50": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@4cb50",
+      "displayName": "",
+      "id": "4cb50",
+      "name": "ContinuousMeadowSoil_21.mesh",
+      "userData": {
+        "gltfIndex": 45,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "fc67c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@fc67c",
+      "displayName": "",
+      "id": "fc67c",
+      "name": "ContinuousMeadowSoil_22.mesh",
+      "userData": {
+        "gltfIndex": 46,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e3454": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@e3454",
+      "displayName": "",
+      "id": "e3454",
+      "name": "ContinuousMeadowSoil_23.mesh",
+      "userData": {
+        "gltfIndex": 47,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "7dea3": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@7dea3",
+      "displayName": "",
+      "id": "7dea3",
+      "name": "ContinuousMeadowSoil_24.mesh",
+      "userData": {
+        "gltfIndex": 48,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "c353d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@c353d",
+      "displayName": "",
+      "id": "c353d",
+      "name": "ContinuousMeadowSoil_25.mesh",
+      "userData": {
+        "gltfIndex": 49,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e0cbc": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@e0cbc",
+      "displayName": "",
+      "id": "e0cbc",
+      "name": "ContinuousMeadowSoil_26.mesh",
+      "userData": {
+        "gltfIndex": 50,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8e5a0": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@8e5a0",
+      "displayName": "",
+      "id": "8e5a0",
+      "name": "ContinuousMeadowSoil_27.mesh",
+      "userData": {
+        "gltfIndex": 51,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d3232": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d3232",
+      "displayName": "",
+      "id": "d3232",
+      "name": "ContinuousMeadowSoil_28.mesh",
+      "userData": {
+        "gltfIndex": 52,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8167b": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@8167b",
+      "displayName": "",
+      "id": "8167b",
+      "name": "ContinuousMeadowSoil_29.mesh",
+      "userData": {
+        "gltfIndex": 53,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a5700": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@a5700",
+      "displayName": "",
+      "id": "a5700",
+      "name": "ContinuousMeadowSoil_30.mesh",
+      "userData": {
+        "gltfIndex": 54,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "2809b": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@2809b",
+      "displayName": "",
+      "id": "2809b",
+      "name": "ContinuousMeadowSoil_31.mesh",
+      "userData": {
+        "gltfIndex": 55,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6e859": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@6e859",
+      "displayName": "",
+      "id": "6e859",
+      "name": "ContinuousMeadowSoil_33.mesh",
+      "userData": {
+        "gltfIndex": 57,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e647e": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@e647e",
+      "displayName": "",
+      "id": "e647e",
+      "name": "ContinuousMeadowSoil_34.mesh",
+      "userData": {
+        "gltfIndex": 58,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "2261d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@2261d",
+      "displayName": "",
+      "id": "2261d",
+      "name": "ContinuousMeadowSoil_35.mesh",
+      "userData": {
+        "gltfIndex": 59,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8c93d": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@8c93d",
+      "displayName": "",
+      "id": "8c93d",
+      "name": "ContinuousMeadowSoil_36.mesh",
+      "userData": {
+        "gltfIndex": 60,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1ca7f": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@1ca7f",
+      "displayName": "",
+      "id": "1ca7f",
+      "name": "ContinuousMeadowSoil_38.mesh",
+      "userData": {
+        "gltfIndex": 62,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "25cb4": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@25cb4",
+      "displayName": "",
+      "id": "25cb4",
+      "name": "ContinuousMeadowSoil_39.mesh",
+      "userData": {
+        "gltfIndex": 63,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "2d4a1": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@2d4a1",
+      "displayName": "",
+      "id": "2d4a1",
+      "name": "ContinuousMeadowSoil_40.mesh",
+      "userData": {
+        "gltfIndex": 64,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e79a2": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@e79a2",
+      "displayName": "",
+      "id": "e79a2",
+      "name": "ContinuousMeadowSoil_41.mesh",
+      "userData": {
+        "gltfIndex": 65,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b7c23": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b7c23",
+      "displayName": "",
+      "id": "b7c23",
+      "name": "ContinuousMeadowSoil_42.mesh",
+      "userData": {
+        "gltfIndex": 66,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3d676": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3d676",
+      "displayName": "",
+      "id": "3d676",
+      "name": "ContinuousMeadowSoil_43.mesh",
+      "userData": {
+        "gltfIndex": 67,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "080b2": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@080b2",
+      "displayName": "",
+      "id": "080b2",
+      "name": "ContinuousMeadowSoil_44.mesh",
+      "userData": {
+        "gltfIndex": 68,
+        "triangleCount": 250
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "33dcd": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@33dcd",
+      "displayName": "",
+      "id": "33dcd",
+      "name": "ContinuousMeadowSoil_45.mesh",
+      "userData": {
+        "gltfIndex": 69,
+        "triangleCount": 150
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3ce01": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3ce01",
+      "displayName": "",
+      "id": "3ce01",
+      "name": "ContinuousMeadowSoil_46.mesh",
+      "userData": {
+        "gltfIndex": 70,
+        "triangleCount": 100
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b962a": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b962a",
+      "displayName": "",
+      "id": "b962a",
+      "name": "ContinuousMeadowSoil_47.mesh",
+      "userData": {
+        "gltfIndex": 71,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4aa3c": {
+      "importer": "gltf-mesh",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@4aa3c",
+      "displayName": "",
+      "id": "4aa3c",
+      "name": "ContinuousMeadowSoil_48.mesh",
+      "userData": {
+        "gltfIndex": 72,
+        "triangleCount": 50
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "58f70": {
+      "importer": "gltf-animation",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@58f70",
+      "displayName": "",
+      "id": "58f70",
+      "name": "windmill_sails_loop.animation",
+      "userData": {
+        "gltfIndex": 0,
+        "wrapMode": 2,
+        "sample": 30,
+        "span": {
+          "from": 0,
+          "to": 8
+        },
+        "events": []
+      },
+      "ver": "1.0.18",
+      "imported": true,
+      "files": [
+        ".bin"
+      ],
+      "subMetas": {}
+    },
+    "d3bf8": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@d3bf8",
+      "displayName": "",
+      "id": "d3bf8",
+      "name": "meadow_palette_256.image",
+      "userData": {
+        "gltfIndex": 0,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".json",
+        ".png"
+      ],
+      "subMetas": {}
+    },
+    "3c858": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3c858",
+      "displayName": "",
+      "id": "3c858",
+      "name": "meadow_ground_v0_8_1024.image",
+      "userData": {
+        "gltfIndex": 1,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9d104": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9d104",
+      "displayName": "",
+      "id": "9d104",
+      "name": "meadow_sky_4096x1024.image",
+      "userData": {
+        "gltfIndex": 2,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f5858": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@f5858",
+      "displayName": "",
+      "id": "f5858",
+      "name": "G4_OriginalGround_TemperateGrade.image",
+      "userData": {
+        "gltfIndex": 3,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "104b3": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@104b3",
+      "displayName": "",
+      "id": "104b3",
+      "name": "G4_blade_normals.image",
+      "userData": {
+        "gltfIndex": 4,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".json",
+        ".png"
+      ],
+      "subMetas": {}
+    },
+    "c99ce": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@c99ce",
+      "displayName": "",
+      "id": "c99ce",
+      "name": "G4_SurveyedHills_Fields.image",
+      "userData": {
+        "gltfIndex": 5,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "64ba1": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@64ba1",
+      "displayName": "",
+      "id": "64ba1",
+      "name": "Original_summer_cloud_chroma.image",
+      "userData": {
+        "gltfIndex": 6,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "78f3f": {
+      "importer": "gltf-embeded-image",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@78f3f",
+      "displayName": "",
+      "id": "78f3f",
+      "name": "G5_surveyed_edaphic_bands.image",
+      "userData": {
+        "gltfIndex": 7,
+        "fixAlphaTransparencyArtifacts": true,
+        "hasAlpha": false,
+        "type": "texture"
+      },
+      "ver": "1.0.3",
+      "imported": true,
+      "files": [
+        ".jpg",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3effa": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3effa",
+      "displayName": "",
+      "id": "3effa",
+      "name": "UnnamedTexture-0.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@d3bf8"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "221a5": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@221a5",
+      "displayName": "",
+      "id": "221a5",
+      "name": "UnnamedTexture-1.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@d3bf8"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0089c": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@0089c",
+      "displayName": "",
+      "id": "0089c",
+      "name": "UnnamedTexture-2.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@3c858"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9b633": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9b633",
+      "displayName": "",
+      "id": "9b633",
+      "name": "UnnamedTexture-3.texture",
+      "userData": {
+        "wrapModeS": "repeat",
+        "wrapModeT": "repeat",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@9d104"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9b782": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9b782",
+      "displayName": "",
+      "id": "9b782",
+      "name": "UnnamedTexture-4.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@3c858"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "99ea5": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@99ea5",
+      "displayName": "",
+      "id": "99ea5",
+      "name": "UnnamedTexture-6.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@104b3"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "006bd": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@006bd",
+      "displayName": "",
+      "id": "006bd",
+      "name": "UnnamedTexture-7.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@c99ce"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "531b0": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@531b0",
+      "displayName": "",
+      "id": "531b0",
+      "name": "UnnamedTexture-8.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@64ba1"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9c3d2": {
+      "importer": "texture",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@9c3d2",
+      "displayName": "",
+      "id": "9c3d2",
+      "name": "UnnamedTexture-9.texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "linear",
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "cae5f3b8-060a-42bb-89ed-20ae09039669@78f3f"
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6d355": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@6d355",
+      "displayName": "",
+      "id": "6d355",
+      "name": "M_meadow_cloud.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "b89b0": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@b89b0",
+      "displayName": "",
+      "id": "b89b0",
+      "name": "M_meadow_grass_wind.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "fe036": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@fe036",
+      "displayName": "",
+      "id": "fe036",
+      "name": "M_meadow_bank.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a99e7": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@a99e7",
+      "displayName": "",
+      "id": "a99e7",
+      "name": "M_meadow_sky.material",
+      "userData": {
+        "gltfIndex": 4
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "7392a": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@7392a",
+      "displayName": "",
+      "id": "7392a",
+      "name": "M_meadow_terrain.material",
+      "userData": {
+        "gltfIndex": 5
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6c361": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@6c361",
+      "displayName": "",
+      "id": "6c361",
+      "name": "Native distant pasture/woodland.material",
+      "userData": {
+        "gltfIndex": 6
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3f686": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@3f686",
+      "displayName": "",
+      "id": "3f686",
+      "name": "G5 flax canvas / sewn sail.material",
+      "userData": {
+        "gltfIndex": 7
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "74cb2": {
+      "importer": "gltf-material",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@74cb2",
+      "displayName": "",
+      "id": "74cb2",
+      "name": "G5 cliffside meadow beds / loam, mixed turf.material",
+      "userData": {
+        "gltfIndex": 8
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "54c43": {
+      "importer": "gltf-scene",
+      "uuid": "cae5f3b8-060a-42bb-89ed-20ae09039669@54c43",
+      "displayName": "",
+      "id": "54c43",
+      "name": "g4-native-land.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [
+      {
+        "name": "meadow_palette_256",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@d3bf8"
+      },
+      {
+        "name": "meadow_ground_v0_8_1024",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@3c858"
+      },
+      {
+        "name": "meadow_sky_4096x1024",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@9d104"
+      },
+      {
+        "name": "G4_OriginalGround_TemperateGrade",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@f5858"
+      },
+      {
+        "name": "G4_blade_normals",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@104b3"
+      },
+      {
+        "name": "G4_SurveyedHills_Fields",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@c99ce"
+      },
+      {
+        "name": "Original_summer_cloud_chroma",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@64ba1"
+      },
+      {
+        "name": "G5_surveyed_edaphic_bands",
+        "uri": "cae5f3b8-060a-42bb-89ed-20ae09039669@78f3f"
+      }
+    ],
+    "animationImportSettings": [
+      {
+        "name": "windmill_sails_loop",
+        "duration": 8,
+        "fps": 30,
+        "splits": [
+          {
+            "name": "windmill_sails_loop",
+            "from": 0,
+            "to": 8,
+            "wrapMode": 2,
+            "previousId": "58f70"
+          }
+        ]
+      }
+    ],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@da510",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@63740",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@78d40",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d6db2",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d9b01",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@ad4ef",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@395a5",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@08664",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@c6fa8",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@9b272",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@17a9d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@07212",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@92c2d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@04900",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@0cd13",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@c9b86",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d7e2c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@04fed",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@0444b",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@0cd04",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@85da7",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@2664c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b0541",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@07716",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@abb99",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b37e3",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@a1447",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@eadd1",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@1f06c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b856c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d0256",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d06a6",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@ad059",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@3fd23",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@59d83",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@ca043",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@68f51",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@bc423",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@9868e",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@38f89",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@16357",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@4aaa7",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@4994a",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@4616d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@1c458",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@4cb50",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@fc67c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@e3454",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@7dea3",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@c353d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@e0cbc",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@8e5a0",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@d3232",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@8167b",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@a5700",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@2809b",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@56476",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@6e859",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@e647e",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@2261d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@8c93d",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@61121",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@1ca7f",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@25cb4",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@2d4a1",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@e79a2",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b7c23",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@3d676",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@080b2",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@33dcd",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@3ce01",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b962a",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@4aa3c"
+      ],
+      "skeletons": [],
+      "textures": [
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@3effa",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@221a5",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@0089c",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@9b633",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@9b782",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@50743",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@99ea5",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@006bd",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@531b0",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@9c3d2"
+      ],
+      "materials": [
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@6d355",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@12755",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@b89b0",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@fe036",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@a99e7",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@7392a",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@6c361",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@3f686",
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@74cb2"
+      ],
+      "scenes": [
+        "cae5f3b8-060a-42bb-89ed-20ae09039669@54c43"
+      ]
+    }
+  }
+}

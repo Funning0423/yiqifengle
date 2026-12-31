@@ -4,7 +4,7 @@
  *   C1 walk    [0, walkS)                 T-03 walk lens (LakesideBalloon ride.camera, its own start blend from the T-02 pose)
  *   C1 board   [walkS, walkS+boardS)      door open → step in → ignition: min-jerk blend walk-end lens → liftoff lens (PLACEHOLDER beats)
  *   lift-off   [flightAt, flightAt+liftS) the 18 s of flight T-03 skipped under black, shown time-compressed (eased C1 warp)
- *   flight     [.., touchdownAt)          T-03's 12 s visible flight, BIT-IDENTICAL (lakesideDoorRideCamera on ride time t ≥ cutT)
+ *   flight     [.., touchdownAt)          T-03 basket path with a portrait survey between boarding and the door lens
  *   C2         touchdownAt →              ride time t = R.T + (τ − touchdownAt): door hold, LAKESIDE_TOUCHDOWN sign/board timing unchanged
  *  rideT(τ) gives GGbot the T-03 ride time to drive basket, her and the adapter's touchdown logic (no state change of its own). */
 import type {Pose,Vec} from '../world-r1/WorldFlowCore';
@@ -50,6 +50,31 @@ export function liftTrajAt(keys:ReadonlyArray<Readonly<{t:number;pos:Vec;yawDeg:
  const pos=[0,1,2].map(j=>0.5*(2*b.pos[j]+(-a.pos[j]+c.pos[j])*u+(2*a.pos[j]-5*b.pos[j]+4*c.pos[j]-d.pos[j])*u2+(-a.pos[j]+3*b.pos[j]-3*c.pos[j]+d.pos[j])*u3)) as Vec;
  return {pos,yawDeg:b.yawDeg+(c.yawDeg-b.yawDeg)*u};}
 const s5=(u:number)=>{const x=Math.max(0,Math.min(1,u));return x*x*x*(x*(x*6-15)+10);};
+// Let the camera show the actual craft and the lake during the middle
+// of the crossing. Continuous screen time controls the easing, not the
+// heavily accelerated path clock. The silhouettes of the passenger and
+// the door still own the close-ups at the two ends. The heading remains
+// on the original unobstructed side of the ropes.
+function lakePanorama(raw:Pose,cart:Vec,u:number):Pose{
+ const take=minJerk((u-.043)/.183)*(1-minJerk((u-.554)/.294));
+ if(!take)return raw;
+ const {sin,cos,atan2,hypot,sqrt}=Math;
+ const [x,y,z]=cart,dx=raw.position[0]-x,dz=raw.position[2]-z;
+ const h=hypot(dx,dz);
+ if(h<.1)return raw;
+ const fov=raw.fovVerticalDeg;
+ const focus:Vec=[x,y+5.02,z];
+ const vz=raw.position[1]-focus[1],r=hypot(h,vz);
+ const deficit=22.32-r;
+ // A little extra space at the lake's edge, with no discontinuity
+ // when the orbit itself is already wider.
+ const D=r+.5*(deficit+sqrt(deficit*deficit+4.75));
+ const pitch=atan2(vz,h);
+ const sweep=pitch*.68+.32*(.31+.23*minJerk((u-.212)/.507));
+ const l=D*cos(sweep)/h;
+ const view:Pose={position:[x+dx*l,focus[1]+D*sin(sweep),z+dz*l],target:focus,fovVerticalDeg:fov};
+ return blendPose(raw,view,take)
+}
 export function skyLakeContinuous(R:LakesideBalloonRide,door:Pose,k=SKY_LAKE_CONT):SkyLake{
  const K=k as any,walkS:number=K.walkS??R.walkS,boardS=k.doorS+k.stepInS+k.igniteS,traj=K.liftTraj as (null|ReadonlyArray<Readonly<{t:number;pos:Vec;yawDeg:number}>>);
  const liftS:number=traj?traj[traj.length-1].t-traj[0].t:k.liftS,windowS:number=K.flightS??(R.T-R.cutT);
@@ -75,15 +100,38 @@ export function skyLakeContinuous(R:LakesideBalloonRide,door:Pose,k=SKY_LAKE_CON
  const liftLens=(tau:number):Pose=>{const t=rideT(Math.max(flightAt,tau)),v=veh(t),q=basket(Math.max(flightAt,tau)),dd:Vec=[q[0]-v[0],q[1]-v[1],q[2]-v[2]],p=flightLens(t);
   return {position:[p.position[0]+dd[0],p.position[1]+dd[1],p.position[2]+dd[2]],target:[p.target[0]+dd[0],p.target[1]+dd[1],p.target[2]+dd[2]],fovVerticalDeg:p.fovVerticalDeg};};
  let bB=-1;const orbitBlend=(a:Pose,b:Pose,e:number):Pose=>{const c=a.target,P=Math.PI,sp=p=>[Math.atan2(p[0]-c[0],p[2]-c[2]),Math.hypot(p[0]-c[0],p[2]-c[2]),p[1]-c[1]],A=sp(a.position),B=sp(b.position),z=A[0]+((B[0]-A[0]+3*P)%(2*P)-P)*e,r=A[1]+(B[1]-A[1])*e;
-  return {...blendPose(a,b,e),position:[c[0]+Math.sin(z)*r,c[1]+A[2]+(B[2]-A[2])*e+.9*Math.sin(P*e),c[2]+Math.cos(z)*r] as any};};
+  const lens=blendPose(a,b,e);
+  // Pull the gaze toward the real doorway while moving on the arc.
+  // Leave room on the left for the basket and the opening leaf.
+  const gaze=(i:number)=>lens.target[i]+.62*(c[i]+(b.target[i]-c[i])*e-lens.target[i]);
+  const target:Vec=lead?[gaze(0),gaze(1),gaze(2)]:lens.target;
+  return {...lens,target,position:[c[0]+Math.sin(z)*r,c[1]+A[2]+(B[2]-A[2])*e+.9*Math.sin(P*e),c[2]+Math.cos(z)*r] as any};};
+ // Let the last stride lead the lens. Keep the original orbit, the side
+ // shot and its exit. Only the mooring-C setup supplies all three tracks.
+ const lead=traj&&K.walkCam&&K.boardClose?Math.min(.88,walkS*.25,boardS*.16):0;
  const cam=(tau:number,from:Pose|null):Pose=>{
-  if(tau<walkS)return K.walkCam?K.walkCam(tau):R.camera(walkClock(tau),from);
+  if(tau<walkS-lead)return K.walkCam?K.walkCam(tau):R.camera(walkClock(tau),from);
   if(tau<flightAt){if(!walkEnd||walkFrom!==from){walkFrom=from;walkEnd=K.walkCam?K.walkCam(walkS):R.camera(R.walkS-1e-6,from);}const out=traj?liftLens(flightAt)/* lens placed for the data mooring */:flightLens(R.liftT),u=(tau-walkS)/Math.max(1e-3,boardS);
    /* full2-cam E: close-up through the door beat (in 0–0.3, hold, out 0.75–1 onto the lift lens) when the caller gives one */
-   const close=K.boardClose?K.boardClose(tau):null;if(close){if(bB<0){const y=p=>Math.atan2(p.target[0]-p.position[0],p.target[2]-p.position[2]);bB=Math.min(.45,Math.max(.3,1.875*Math.abs(((y(K.boardClose!(walkS+.3*boardS))-y(walkEnd))*180/Math.PI+540)%360-180)/85/Math.max(1e-3,boardS)));}const BI=bB,BO=.75;return u<BI?orbitBlend(walkEnd,close,minJerk(u/BI)):u<BO?close:blendPose(close,out,minJerk((u-BO)/(1-BO)));}
+   // Ease only the camera's first 180 ms of following the step into
+   // the basket. The walking, door and flight timelines stay unchanged.
+   const step=tau-walkS-k.doorS,head=step/.18;
+   const tracking=lead&&head>0&&head<1?tau-step*(1-head)*(1-head):Math.max(walkS,tau);
+   const close=K.boardClose?K.boardClose(tracking):null;if(close){if(bB<0){const y=p=>Math.atan2(p.target[0]-p.position[0],p.target[2]-p.position[2]);bB=Math.min(.45,Math.max(.3,1.875*Math.abs(((y(K.boardClose!(walkS+.3*boardS))-y(walkEnd))*180/Math.PI+540)%360-180)/85/Math.max(1e-3,boardS)));}const BO=.75;
+    const advance=lead/Math.max(1e-3,boardS),end=bB-.64*advance;
+    if(u<end){
+     // Stay with her while still walking. Settle the last 300 ms of the
+     // follow before handing the pivot to the stationary door pose.
+     const pivot=tau<walkS&&K.walkCam?blendPose(K.walkCam(tau),walkEnd,minJerk(Math.max(0,1-(walkS-tau)/.3))):walkEnd;
+     return orbitBlend(pivot,close,minJerk(Math.max(0,(u+advance)/(end+advance))));
+    }
+    return u<BO?close:blendPose(close,out,minJerk((u-BO)/(1-BO)));
+   }
    return blendPose(walkEnd,out,minJerk(u));}
-  if(traj&&tau<liftEndAt)return liftLens(tau);
-  return traj&&tau<touchdownAt?shift(flightLens(rideT(tau)),dW(tau)):flightLens(rideT(tau));};
+  const raw=traj&&tau<liftEndAt?liftLens(tau):
+   traj&&tau<touchdownAt?shift(flightLens(rideT(tau)),dW(tau)):flightLens(rideT(tau));
+  return traj&&tau<touchdownAt?lakePanorama(raw,basket(tau),(tau-flightAt)/Math.max(.001,touchdownAt-flightAt)):raw;
+ };
  const phase=(tau:number)=>tau<walkS?'C1-walk':tau<flightAt?'C1-board':tau<liftEndAt?'liftoff':tau<touchdownAt?'flight':'C2';
  return {walkS,boardS,flightAt,liftEndAt,touchdownAt,rideT,basket,flightVisS:flightS,liftJoinM,cam,phase};
 }

@@ -5,6 +5,14 @@ import type { SeaPhase, ShoreGeometry, V3 } from './ShoreBreakCore';
 import * as PropsLayout from '../world-r2/IslandPropsLayout';
 import { ShoreFoam } from './ShoreFoam';
 import { islandSwash, islandFoamTint, islandBandParams } from './ShoreFoamCore';
+// The detailed cove has its own sea edge. Do not let the far, flat ocean
+// slice through the last row at high tide, including when two leases overlap.
+const shallows=new WeakMap<Node,Set<Node>>();
+export function coveWaterline(ocean:Node,owner:Node,open:boolean){
+  let s=shallows.get(ocean);
+  if(open){if(!s)shallows.set(ocean,s=new Set<Node>());s.add(owner);}
+  else if(s){s.delete(owner);if(!s.size)shallows.delete(ocean);}
+}
 /** Same env_sea_surface, lifted on AmbienceAudio.wavePlayhead (amb_waves_loop, 8.064 s, hits 2.369 / 6.300).
  * Daytime blue is the imported COLOR_0. Rebuilding the mesh (even with RGB expanded to RGBA) left a_color at 0
  * on device, and builtin-standard multiplied the sea to black while the positions still moved. The authored
@@ -159,7 +167,8 @@ export class ShoreBreak {
   /** Whole sheet, same height as the lip. Runs after RoomLightingRig so its 3 mm sine does not lead the swell. */
   private heaveSea(time: number, phase: SeaPhase): void {
     const n = this.seaNode; if (!n || !isValid(n.node, true)) return;
-    const h = seaSheetLift(time, phase);
+    const raw = seaSheetLift(time, phase);
+    const h = shallows.has(n.node) ? Math.min(.016,raw) : raw;
     n.node.setPosition(n.x, n.y + h, n.z);
     this.last.sea = h;
   }

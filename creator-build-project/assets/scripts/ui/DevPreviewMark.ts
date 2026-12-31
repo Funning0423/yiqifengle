@@ -12,10 +12,10 @@ export const DEV_PREVIEW_MARK = Object.freeze({ font: 10, line: 14, width: 140, 
  *  - WeChat: wx.getAccountInfoSync().miniProgram.envVersion 'develop' (devtools / 开发版) or 'trial' (体验版): shown;
  *    'release' (正式版), or anything unreadable: hidden. This is what tells the desktop/test package (built with
  *    tools/build-guard/wechat-release.json, debug false) apart from the store build, which DEBUG alone cannot.
- *  - No wx (web-mobile preview / harness): shown; web builds are internal only. */
+ *  - Non-debug local player omits the mark. Web test harnesses retain it. */
 export function devPreviewBuild(debug: boolean = DEBUG, host: any = (globalThis as any).wx): boolean {
   if (debug) return true;
-  if (!host) return true;
+  if (!host) return !(globalThis as any).__windAtlas;
   try { return wxQaEnv(host); } catch { return false; } /* env read once per wx (QaSkip) */
 }
 /** Centre of the line in canvas coords (origin centre, y up): right-aligned, inset from the safe-area bottom/right edges.

@@ -32,7 +32,24 @@ export function slicePath(path:readonly Vec[],fromM:number,toM:number):Vec[]{
  if(segLen(last,end)>1e-4)out.push(end);
  return out;
 }
-function edgesOf(region:RegionId):readonly RegionEdge[]{return REGION_NODES[region].edges;}
+// Authored bends through the path mesh, in meadow-local metres. The baked
+// navigation chords went across the cultivated land. Keep every save anchor
+// and recompute distance for the reverse walk, tap walks and follow camera too.
+const footpath:Readonly<Record<string,readonly Vec[]>>={
+ 'M1>M2':[[1.53,2.900,5.8],[.68,3.017,4.45],[-.15,3.137,2.8],[-.86,3.258,1],[-1.15,3.320,.1]],
+ 'M2>M3':[[-2.05,3.440,-2.2],[-2.67,3.500,-3.6],[-3.11,3.580,-5],[-3.24,3.721,-6.5],[-3.15,3.906,-8],[-3.08,4.012,-8.8]],
+ 'M3>M4':[[-2.46,4.288,-10.2],[-1.42,4.580,-11.2],[.04,4.986,-12.65],[1.42,5.345,-14.03],[2.48,5.631,-15.28]],
+};
+let meadowEdges:readonly RegionEdge[]|undefined;
+function edgesOf(region:RegionId):readonly RegionEdge[]{
+ if(region!=='meadow')return REGION_NODES[region].edges;
+ if(!meadowEdges)meadowEdges=REGION_NODES.meadow.edges.map(e=>{
+  const bend=footpath[e.a+'>'+e.b];if(!bend)return e;
+  const path=[e.path[0],...bend,e.path[e.path.length-1]];
+  return {...e,path,lengthM:pathLength(path)};
+ });
+ return meadowEdges;
+}
 function undirected(region:RegionId,a:string,b:string):{path:Vec[];lengthM:number}|null{
  const list=edgesOf(region);
  for(let i=0;i<list.length;i++){const e=list[i];

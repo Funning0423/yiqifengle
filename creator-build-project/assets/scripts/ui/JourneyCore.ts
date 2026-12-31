@@ -1,6 +1,7 @@
 /** Journey book / chapter page / ending seals logic (UI设计部 new-regions SPEC v1.1 e05a034e, approved). Pure: no 'cc'.
  *  Progress counts stages (not regions); the denominator is Σ stages of the regions that have level data, never fixed. */
-export type RegionKey = 'tide' | 'meadow' | 'sky' | 'lake' | 'coast' | 'snow' | 'rail' | 'cloud' | 'spring';
+export type RegionKey = 'tide' | 'meadow' | 'sky' | 'lake' | 'coast' | 'snow' | 'rail' | 'cloud' | 'spring' | 'fjord' | 'oasis' | 'harbor' | 'mossgarden';
+export type LaterRegionKey = 'fjord' | 'oasis' | 'harbor' | 'mossgarden';
 export type RowState = 'done' | 'progress' | 'open' | 'locked' | 'far';
 /** SPEC §13.2: `requires` = all must hold; 'main:N' = mainline N has ≥1 star, a region id = that region fully cleared.
  *  `label` = the ≤5-char condition shown on a known-locked cell. */
@@ -17,6 +18,14 @@ export const REGION_DEFS: ReadonlyArray<RegionDef> = [
   { id: 'rail', name: '秋日铁路', short: '秋日铁路', description: '', stages: 6, color: [0xC9, 0x77, 0x3A], provider: 'r5', unlock: { requires: ['coast'], label: '海岸通关后' } },
   { id: 'cloud', name: '黎明云海', short: '黎明云海', description: '', stages: 8, color: [0xE8, 0xA0, 0xA8], provider: 'r5', unlock: { requires: ['snow'], label: '雪山通关后' } },
   { id: 'spring', name: '温泉谷', short: '温泉谷', description: '', stages: 8, color: [0x6F, 0xB8, 0xA8], provider: 'r5', unlock: { requires: ['rail', 'cloud'], label: '铁路云海后' } },
+
+];
+/** Registered later-region metadata, NOT player admission. Existing journey book + ending layout is fixed to nine. */
+export const LATER_REGION_DEFS: ReadonlyArray<RegionDef & { id: LaterRegionKey }> = [
+  { id: 'fjord', name: '峡湾极光栈道', short: '峡湾栈道', description: '沿着木栈道，去峡湾上看极光。', stages: 8, color: [0x3A, 0xB8, 0xC4], provider: 'r5', unlock: { requires: ['spring'], label: '温泉谷后' } },
+  { id: 'oasis', name: '沙漠绿洲庭院', short: '绿洲庭院', description: '走进沙砖庭院，听椰枣下的风铃。', stages: 8, color: [0xD2, 0x86, 0x48], provider: 'r5', unlock: { requires: ['fjord'], label: '峡湾后' } },
+  { id: 'harbor', name: '白阶海港台地', short: '海港台地', description: '沿着白阶，去蓝顶海港听风铃。', stages: 8, color: [0x2E, 0x6F, 0xC4], provider: 'r5', unlock: { requires: ['oasis'], label: '绿洲后' } },
+  { id: 'mossgarden', name: '石灯苔庭', short: '石灯苔庭', description: '走进石灯苔庭，听红叶下的风铃。', stages: 8, color: [0xC4, 0x52, 0x38], provider: 'r5', unlock: { requires: ['harbor'], label: '海港后' } },
 ];
 /** Same journey record as the provider (progress-journal LAKE_GATE_RECORD / COAST_GATE_RECORD = 11): mainline 12 ≥1 star. */
 export const LAKE_GATE_RECORD = 11, COAST_GATE_RECORD = 11;
@@ -37,6 +46,7 @@ export function hasData(id: RegionKey, stages: ReadonlyArray<StageRef> | null | 
 }
 export function regionDone(id: RegionKey, inp: JourneyInput): number {
   const i = REGION_DEFS.findIndex(r => r.id === id), d = REGION_DEFS[i];
+  if (!d) return 0;
   if (d.provider === 'mainline') { let n = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (star(inp.records?.[k])) n++; return n; }
   return Math.max(0, Math.min(d.stages, Number(inp.regionDone?.[id]) || 0));
 }
@@ -51,7 +61,10 @@ export function regionUnlocked(id: RegionKey, inp: JourneyInput): boolean {
 }
 export interface RegionRow { id: RegionKey; done: number; total: number; state: RowState; hasData: boolean; isNew: boolean; tappable: boolean }
 export function regionRow(id: RegionKey, inp: JourneyInput): RegionRow {
-  const d = def(id)!, data = hasData(id, inp.stages) && !!d.unlock, done = regionDone(id, inp);
+  const d = def(id);
+  // A later stage descriptor or an old saved receipt is not proof its real scene is admitted.
+  if (!d) return { id, done: 0, total: LATER_REGION_DEFS.find(r => r.id === id)?.stages || 0, state: 'far', hasData: false, isNew: false, tappable: false };
+  const data = hasData(id, inp.stages) && !!d.unlock, done = regionDone(id, inp);
   let state: RowState;
   if (!data) state = 'far';                                     // §13.2: no stage data / no unlock → 远方, not tappable, not counted
   else if (!regionUnlocked(id, inp)) state = 'locked';          // P3 (UI设计部 r4): data but locked → faint seal + condition label, never 远方
@@ -86,4 +99,16 @@ export function noteClaimedRegions(list: unknown) { claimedNoted = Array.isArray
 export function endingSeals(geo: { sp: number; gap: number; rows?: 1 | 2 }, claimed: ReadonlyArray<string> = claimedNoted): Array<{ id: RegionKey; earned: boolean; x: number; dy: number }> {
   const pos = sealRows9(geo.sp, geo.gap, geo.rows ?? 2);
   return REGION_DEFS.map((d, i) => ({ id: d.id, earned: d.provider === 'mainline' || d.id === 'lake' ? true : claimed.includes(d.id), x: pos[i].x, dy: pos[i].dy }));
+}
+
+/** Opt-in geometry for a SEPARATE future ending page. Never expands the legacy nine-seal ending.
+ * The renderer must supply a verified scene-admission list after loading the new region art and
+ * validating layout/touch/rendering. A stored claim alone never makes that region visible. */
+export function laterEndingSeals(geo: { sp: number; gap: number; rows?: 1 | 2 }, admitted: ReadonlyArray<LaterRegionKey>, claimed: ReadonlyArray<string> = claimedNoted): Array<{ id: LaterRegionKey; earned: boolean; x: number; dy: number }> {
+  const visible = LATER_REGION_DEFS.filter(d => admitted.includes(d.id));
+  const single = (geo.rows ?? 2) === 1 || visible.length <= 1, first = single ? visible.length : Math.ceil(visible.length / 2);
+  return visible.map((d, i) => {
+    const row = i < first ? 0 : 1, n = row === 0 ? first : visible.length - first, k = row === 0 ? i : i - first, c = k - (n - 1) / 2;
+    return { id: d.id, earned: claimed.includes(d.id), x: c * geo.sp, dy: single ? 0 : row * geo.gap + c * c };
+  });
 }

@@ -1,0 +1,155 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: wake-vs:vert
+      frag: wake-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      properties:
+        mirrorMap: { value: grey }
+        swellMap: { value: grey }
+        tide: { value: [0, 0, 0, -2.27] }
+        disk: { value: [-19, 6.65, -60, 2.54] }
+        island: { value: [1.49, -14.73, 4.196, 3.884] }
+        echo: { value: [0, 0, 0, 0] }
+}%
+CCProgram cape-wind %{
+  uniform Sea {
+    vec4 tide;
+    vec4 disk;
+    vec4 island;
+    vec4 echo;
+  };
+  // Phase is the same in the vertex and fragment programs. The shallow
+  // arc around the ledge breaks in a different direction from the swell.
+  vec3 ripples(vec2 p, float t){
+    vec3 a=vec3(dot(p,vec2(.387,1.69))-.994*t,
+                dot(p,vec2(-.898,1.479))-.774*t,
+                dot(p,vec2(1.718,2.81))+.874*t);
+    vec3 k=vec3(.047,.023,.009);
+    vec3 d=k*cos(a);
+    return vec3(dot(k,sin(a)),dot(d,vec3(.387,-.898,1.718)),dot(d,vec3(1.69,1.479,2.81)));
+  }
+  float sat(float v){return clamp(v,0.,1.);}
+}%
+CCProgram wake-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  #include <cape-wind>
+  in vec3 a_position;
+  in vec4 a_color;
+  out vec4 world;
+  out vec4 projected;
+  out vec3 strand;
+  vec4 vert(){
+    vec4 p=cc_matWorld*vec4(a_position,1.);
+    float surf=1.-smoothstep(18.,42.,length(p.xz-island.xy));
+    // The headland carries its measured coves in the lattice: distance
+    // to wet stone, depth shading, and shelter under the bridge.
+    strand=a_color.rgb;
+    if(island.w<0.) surf=1.-smoothstep(16.,42.,length(p.xz-vec2(-9.,-12.)));
+    p.y+=ripples(p.xz,tide.x).x*surf;
+    float dt=tide.x-echo.z;
+    if(echo.w>.0&&dt>=.0&&dt<1.51){
+      float crest=length(p.xz-echo.xy)-2.101*dt;
+      p.y+=.042*echo.w*cos(7.3*crest)*exp(-abs(crest)*3.57)*(1.-smoothstep(.2,1.51,dt));
+    }
+    world=vec4(p.xyz,surf);
+    projected=cc_matViewProj*p;
+    return projected;
+  }
+}%
+CCProgram wake-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <cape-wind>
+  in vec4 world;
+  in vec4 projected;
+  in vec3 strand;
+  uniform sampler2D swellMap;
+  uniform sampler2D mirrorMap;
+  vec4 frag(){
+    vec2 p=world.xz;
+    float t=tide.x, night=tide.y;
+    vec3 eye=normalize(cc_cameraPos.xyz-world.xyz);
+    vec3 q=ripples(p,t);
+    float dist=length(cc_cameraPos.xyz-world.xyz);
+    vec3 ripple=texture(swellMap,vec2(.036,.084)*p+vec2(.003,-.012)*t).rgb-.5;
+    vec3 small=texture(swellMap,vec2(.077,.138)*p.yx-vec2(.011,.002)*t).rgb-.5;
+    float reach=1.-smoothstep(30.,74.,dist);
+    vec2 slope=q.yz*(.286+.601*world.w)+(.085*ripple.xy+.04*small.xy)*reach;
+    // Local wave at a real tap in the unoccupied bay.
+    vec2 v=p-echo.xy;
+    float r=length(v),dt=t-echo.z;
+    float radius=dt*2.101;
+    float tail=r-radius+.343;
+    float ring=echo.w*(exp(-abs(r-radius)*8.52)+.361*exp(-abs(tail)*9.47))*(1.-smoothstep(.2,1.412,dt));
+    slope+=.129*ring*sin(29.*(r-radius))*v/max(.001,r);
+    vec3 ray=reflect(-eye,normalize(vec3(-slope.x,1.,-slope.y)));
+    vec3 dir=normalize(disk.xyz-world.xyz);
+    float fresnel=.048+.867*pow(1.-sat(eye.y),3.32);
+    float glint=sat(dot(ray,dir));
+    // Attenuate the near bank and the back of the island in the direct
+    // light. Sample the same geometry that the player can orbit.
+    vec2 rock=(p-island.xy)/island.zw;
+    float phi=atan(rock.y,rock.x+.00001);
+    float lip=1.044*(1.+.036*cos(5.*phi)+.023*sin(9.*phi));
+    float reef=(length(rock)-lip)*3.947+.077*sin(p.x*2.36+p.y*.71);
+    float shallow=1.-smoothstep(.45,5.072,reef-.29*ripple.b);
+    float tideLine=reef-.271-.131*sin(t*1.63-phi*5.)-.247*ripple.b;
+    float edge=(1.-smoothstep(.008,.232,abs(tideLine)))+
+      (1.-smoothstep(.04,.38,abs(tideLine-.298-.077*sin(phi*17.-t))))*.327;
+    vec3 deep=mix(vec3(.047,.299,.417),vec3(.017,.103,.213),night);
+    vec3 aqua=mix(vec3(.157,.594,.583),vec3(.065,.321,.431),night);
+    vec3 water=mix(deep,aqua,sat(.044+.727*shallow+.034*q.x+.091*ripple.b));
+    vec3 mist=mix(vec3(.94,.736,.516),vec3(.189,.325,.486),night);
+    vec3 sky=mix(mist,mix(vec3(.31,.534,.719),vec3(.048,.098,.224),night),sat(1.198*ray.y));
+    if(island.w<0.)sky=mix(vec3(.68,.92,.91),vec3(.214,.588,.77),sat(1.19*ray.y));
+    vec2 uv=projected.xy/projected.w*.5+.5;
+    float alive=(1.-smoothstep(.51,.799,tide.z))*smoothstep(.001,.076,min(uv.y,1.-uv.y));
+    float windowLight=0.;
+    if(alive>.004){
+      vec2 w=vec2(uv.x,1.-uv.y)+slope*vec2(.436,.57)*(.528+eye.y*.51);
+      w=clamp(w,vec2(.012),vec2(.988));
+      vec2 stepUV=vec2(.0047,.0028);
+      vec3 real=.54*texture(mirrorMap,w).rgb+.23*(texture(mirrorMap,w+stepUV).rgb+texture(mirrorMap,w-stepUV).rgb);
+      sky=mix(sky,real,alive);
+      windowLight=smoothstep(.23,.58,real.r-real.b)*real.g*alive;
+    }
+    if(island.w<0.){
+      float day=tide.y;
+      float d=strand.r*12.-1.6;
+      float beach=1.-smoothstep(.096,7.71,d+.31*small.b);
+      float crest=d-.24-.104*sin(1.98*t+1.17*p.x+.686*p.y)-.261*ripple.b;
+      float back=crest-.468-.181*cos(2.71*t+.785*p.y);
+      float froth=1.-smoothstep(.06,.326,abs(crest));
+      froth+=.37*(1.-smoothstep(.041,.161,abs(back)));
+      float diff=clamp(.63+.542*ripple.b+.38*small.b,.12,1.);
+      vec3 low=mix(vec3(.079,.403,.52),vec3(.061,.488,.641),day);
+      vec3 high=mix(vec3(.296,.717,.671),vec3(.211,.844,.757),day);
+      vec3 coast=mix(low,high,sat(.084+.849*beach+.067*ripple.b+.126*strand.g));
+      coast*=.739+.261*strand.b;
+      float cover=alive*clamp(.162+.891*fresnel,0.,1.);
+      vec3 haze=mix(vec3(.907,.88,.772),vec3(.666,.916,.942),day);
+      vec3 tone=mix(coast,sky,cover);
+      float sun=pow(glint,51.)*.16+pow(glint,1158.)*.612+pow(glint,3168.)*.817;
+      float fleck=smoothstep(.12,.57,ripple.b+.8*small.b);
+      tone+=vec3(1.,.934,.731)*(sun*(.314+.972*fleck)+fleck*(.076+.194*fresnel))*strand.b*reach;
+      tone=mix(tone,vec3(.867,1.,.954),sat(froth*diff+.561*ring));
+      return vec4(mix(tone,haze,smoothstep(38.,86.,dist)*.768),1.);
+    }
+    vec3 c=mix(water,sky,(.079+.872*fresnel)*(.92-.31*shallow));
+    c+=vec3(.62,.304,.125)*windowLight*(.041+.437*night);
+    float side=length(((p-island.xy)-dir.xz*min(0.,dot(p-island.xy,dir.xz)))/island.zw);
+    float lit=mix(1.,smoothstep(.943,1.216,side),step(dot(p-island.xy,dir.xz),0.));
+    float widen=pow(glint,58.)*.124;
+    float path=pow(glint,976.)*.641+pow(glint,2807.)*.594+pow(glint,273.)*.219;
+    vec3 moon=mix(vec3(1.,.796,.454),vec3(.884,.955,1.),night);
+    float fleck=smoothstep(.12,.48,.67*ripple.b+small.b);
+    c+=moon*(path*(.648+.518*fleck)+widen)*lit*reach;
+    c=mix(c,vec3(.764,.94,.918),sat(edge*(.242+.396*ripple.r+.193*q.x)+.442*ring));
+    c=mix(c,mist,.396*smoothstep(42.,87.,dist));
+    return vec4(clamp(c,0.,1.),1.);
+  }
+}%

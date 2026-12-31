@@ -65,11 +65,11 @@ export class ResultChest3D {
   private t = 0; private playing = false; private disposed = false; private state = 'loading'; private error = '';
   private rest = new Quat(); private q = new Quat(); private inner: Node | null = null;
   private outline: Sprite[] = []; private root: Node;
-  constructor(host: Node, size: number) {
+  constructor(host: Node, size: number, openAir = false) {
     const n = new Node('ResultChest3D'); n.layer = Layers.Enum.UI_2D; host.addChild(n); this.root = n;
     n.addComponent(UITransform).setContentSize(size, size);
     const make = (name: string) => { const c = new Node(name); c.layer = Layers.Enum.UI_2D; n.addChild(c); c.addComponent(UITransform).setContentSize(size, size); const sp = c.addComponent(Sprite); sp.sizeMode = Sprite.SizeMode.CUSTOM; sp.trim = false; return sp; };
-    if (CHEST_OUTLINE.enabled) for (let k = 0; k < 8; k++) { const sp = make('ChestOutline-' + k); const c = CHEST_OUTLINE.color; sp.color = new Color(c[0], c[1], c[2], 255); this.outline.push(sp); }
+    if (!openAir && CHEST_OUTLINE.enabled) for (let k = 0; k < 8; k++) { const sp = make('ChestOutline-' + k); const c = CHEST_OUTLINE.color; sp.color = new Color(c[0], c[1], c[2], 255); this.outline.push(sp); }
     this.sprite = make('ChestImage');
   }
   /** Container node: BoardPanels positions and sizes it; the render and its outline copies follow (see sync()). */

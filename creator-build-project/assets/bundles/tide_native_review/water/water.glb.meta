@@ -1,0 +1,207 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158",
+  "files": [],
+  "subMetas": {
+    "99961": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@99961",
+      "displayName": "",
+      "id": "99961",
+      "name": "TideWaterLane_1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "d8153": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@d8153",
+      "displayName": "",
+      "id": "d8153",
+      "name": "TideWaterLane_0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "617f8": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@617f8",
+      "displayName": "",
+      "id": "617f8",
+      "name": "TideWaterLane_2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6e598": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@6e598",
+      "displayName": "",
+      "id": "6e598",
+      "name": "TideWaterLane_3.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "09c5e": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@09c5e",
+      "displayName": "",
+      "id": "09c5e",
+      "name": "TideWaterLane_4.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ecd71": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@ecd71",
+      "displayName": "",
+      "id": "ecd71",
+      "name": "TideWaterLane_5.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "824d0": {
+      "importer": "gltf-mesh",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@824d0",
+      "displayName": "",
+      "id": "824d0",
+      "name": "TideWaterLane_6.mesh",
+      "userData": {
+        "gltfIndex": 6,
+        "triangleCount": 736
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "41b31": {
+      "importer": "gltf-material",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@41b31",
+      "displayName": "",
+      "id": "41b31",
+      "name": "wet.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3ebe2": {
+      "importer": "gltf-scene",
+      "uuid": "592c3038-63cb-466f-a70b-9a773d0aa158@3ebe2",
+      "displayName": "",
+      "id": "3ebe2",
+      "name": "water.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "592c3038-63cb-466f-a70b-9a773d0aa158@d8153",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@99961",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@617f8",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@6e598",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@09c5e",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@ecd71",
+        "592c3038-63cb-466f-a70b-9a773d0aa158@824d0"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "592c3038-63cb-466f-a70b-9a773d0aa158@41b31"
+      ],
+      "scenes": [
+        "592c3038-63cb-466f-a70b-9a773d0aa158@3ebe2"
+      ]
+    }
+  }
+}

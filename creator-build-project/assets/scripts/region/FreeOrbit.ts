@@ -568,6 +568,9 @@ export class FreeOrbit {
     this.pitchVel = Math.max(-ORBIT_FEEL.maxPitchVel, Math.min(ORBIT_FEEL.maxPitchVel, p / frame));
     this.clampAll();
     if (this.limits.pitchFloor) this.floorAfterInput(pitch0);
+    // In the foyer a frame with no new touch sample is not a release. The room
+    // overlay owns its short door settle; never integrate coast between samples.
+    if (this.placeName === 'home') this.yawVel = this.pitchVel = 0;
     this.held = true;
     this.engagedFlag = true;
     this.seeded = true;

@@ -1,0 +1,27 @@
+<script>
+// The optional portrait trial starts in the cabin. It has no access to
+// the normal game's progress, equipped items or current puzzle. Install
+// its own Web Storage-compatible port before Creator initialises sys.
+if(new URLSearchParams(location.search).get('qfPortrait')==='apricot'){
+ const notes=new Map();
+ const pocket=Object.freeze({
+  get length(){return notes.size},
+  key(i){return Array.from(notes.keys())[i]??null},
+  getItem(k){return notes.get(String(k))??null},
+  setItem(k,v){notes.set(String(k),String(v))},
+  removeItem(k){notes.delete(String(k))},
+  clear(){notes.clear()}
+ });
+ Object.defineProperty(window,'localStorage',{value:pocket});
+ window.__windApricot=true;
+ window.__readHem=async function(digest){
+  const res=await fetch('seated-arc.bin?v='+digest,{cache:'no-store'});
+  if(!res.ok)throw Error('Cannot open fitting-room data');
+  const raw=await res.arrayBuffer();
+  if(raw.byteLength!==15*5707*3*2)throw Error('Fitting-room data length');
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+  if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==digest)throw Error('Fitting-room data version');
+  window.__windChairPanels=new Int16Array(raw);
+ };
+}
+</script>

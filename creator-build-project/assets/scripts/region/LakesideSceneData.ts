@@ -342,7 +342,11 @@ export const LAKESIDE_SKIPPED_GLB: readonly string[] = Object.freeze(['LK_board_
 /** Kit path (LAKESIDE_KIT / TRIAL default ON; opt-out ?qflakesidekit=0, Funning fusion sample): keep board_frame skipped (r5h3 dropped; water = carrier);
  *  unskip contact_shadow + ripple_ring as aux; KEEP LK_piece_* (cancel whole-prefix filter — gameplay/scene piece pipeline A).
  *  Default OFF keeps the 2D-tray skip list + piece filter. */
-const LAKESIDE_KIT_SKIPPED_GLB: readonly string[] = Object.freeze(['LK_board_frame.glb']);
+// The playable lake uses ripples and little brass chimes. Remove the old
+// guide rails in both the landing shot and the board lease, before batching.
+const LAKESIDE_KIT_SKIPPED_GLB: readonly string[] = Object.freeze([
+  'LK_board_frame.glb','LK_wb_line.glb','LK_rope_float.glb','LK_float_rope_soft.glb'
+]);
 /** Engine type 0..5 → lakeside scene piece GLB (pipeline A; not board_art / not coast). */
 export const LAKESIDE_PIECE_GLBS: readonly string[] = Object.freeze([
   'LK_piece_shell.glb', 'LK_piece_bell_pad.glb', 'LK_piece_paper_boat.glb',

@@ -2,6 +2,7 @@ import { DEBUG } from 'cc/env';
 /** Full world-snapshot console line: debug builds or explicit opt-in only. */
 export function worldFlowConsoleEnabled(debug:boolean,optIn:unknown):boolean{return !!debug||optIn===true;}
 import { createRegionJourney } from '../region/RegionJourneyAdapter';
+import { forgetPace, journeyDelta, paceFrame } from '../region/JourneyPace';
 import { islandBoardAim } from '../region/IslandStageLens';
 import { camTag, camLog, camLogFrame/*QF_PROBE_BEGIN*/, camProbeCharacter/*QF_PROBE_END*/ } from '../region/CamTraceLog';
 import type { JourneyRegion } from './RegionJourneyCore';
@@ -11,7 +12,10 @@ import { RoomLook } from './RoomLook';
 import { createIslandRail, IslandRail } from './IslandRail';
 import { RegionAmbientAnimation } from '../region/RegionAmbientAnimation';
 import { RoomLightingRig } from '../render/RoomLightingRig';
+import { CabinDecor } from '../world-r2/CabinDecor';
 import { DoorSpillHint } from '../render/DoorSpillHint';
+import {ShorePools} from '../render/ShorePools';
+import {ShoreGull} from '../render/ShoreGull';
 import { IslandAtmosphereFx } from '../render/IslandAtmosphereFx';
 import { ShoreBreak } from '../render/ShoreBreak';
 import { REGIONS } from '../region/RegionLoader';
@@ -43,6 +47,10 @@ const {ccclass,property}=_decorator;
  * only env_interior_shell, env_interior_props_merged and env_int_anim_window_breeze are hit; env_interior_glass is
  * transparent (not ray-hit) and kept because it sits above the doorway. Others (cat, lamp props, mobile, plants,
  * blind cards) were never hit and are disabled on the island as before. Native visual check still required. */
+// The rig reaches the inner side of the closed brass ring. For UI and
+// tapping use the centre of its circular opening, not the fingertip anchor.
+const grip=FIRSTSLICE.anchors.door_handle;
+const ringCentre:V3=[grip.position[0]-grip.properties.ring_radius_m,grip.position[1],grip.position[2]];
 const DOORWAY_INTERIOR=new Set(['env_interior_shell','env_interior_props_merged','env_int_anim_window_breeze','env_interior_glass']);
 type Job={elapsed:number;seconds:number;tick:(t:number)=>void;resolve:()=>void;reject:(e:Error)=>void;off:()=>void;holdFr?:number};
 function resolvePath(root:Node,path:string):Node {
@@ -159,19 +167,33 @@ function bindUnlitBackdrop(renderer:MeshRenderer):UnlitBackdropBinding {
    * material (MeshRenderer.setSharedMaterial path destroys THIS instance: passes=[]) and restores the shared material on release, so
    * instance.overridePipelineStates hit passes[0]===undefined. Re-acquire once the renderer is back on `shared`; skip while a foreign
    * material is on it (the transit owns the dome then). */
-  const live=():boolean=>{if(instance&&(instance as any).passes?.length)return true;const cur=renderer.getRenderMaterial(0);
-    if(cur!==shared&&!(cur&&(cur as any).parent===shared))return false;instance=renderer.getMaterialInstance(0);blended=false;return !!instance&&instance!==shared&&!!(instance as any).passes?.length;};
-  const followWrite=()=>{if(!live())return;const b=last?tint:[1,1,1],c=skyFollowColor(b,follow?follow.target:null,average,follow?follow.w:0);setBlend(fade<1);instance!.setProperty('mainColor',new Vec4(c[0],c[1],c[2],alpha*fade));};
+  let needsGrade=false;
+  const live=():boolean=>{
+    const cur=renderer.getRenderMaterial(0);
+    if(instance===cur && instance && isValid(instance,true) && instance.passes?.[0])return true;
+    needsGrade=true;
+    // The balloon temporarily owns this slot. Rebind only to the authored
+    // material. A fresh instance must be graded even if the time is unchanged.
+    if(renderer.getSharedMaterial(0)!==shared||!isValid(shared,true)||!shared.passes?.[0])return false;
+    if(cur!==shared&&cur&&isValid(cur,true)&&(cur as any).parent!==shared)return false;
+    instance=renderer.getMaterialInstance(0);blended=false;
+    return !!instance&&instance!==shared&&isValid(instance,true)&&!!instance.passes?.[0];
+  };
+  const followWrite=()=>{if(!live())return;const b=last?tint:[1,1,1],c=skyFollowColor(b,follow?follow.target:null,average,follow?follow.w:0);setBlend(fade<1);instance!.setProperty('mainColor',new Vec4(c[0],c[1],c[2],alpha*fade));needsGrade=false;};
   const release=()=>{if(released)return;released=true;if(isValid(renderer,true)&&isValid(renderer.node,true)&&isValid(shared,true))renderer.setSharedMaterial(shared,0,true);else if(instance&&isValid(instance,true))instance.destroy();};
   try {
     instance=renderer.getMaterialInstance(0);if(!instance||instance===shared)throw Error('Backdrop instance not isolated');
     return {release,
     setFollow:follows?(target,w,f=1)=>{if(released||!isValid(renderer,true)||!isValid(renderer.node,true))return false;const next=target&&target.length>=3&&Number.isFinite(w)&&w>0?{target:[target[0],target[1],target[2]],w:Math.min(1,w)}:null;
       const nf=next&&Number.isFinite(f)?Math.max(0,Math.min(1,f)):1;if(!next&&!follow&&fade===1)return true;follow=next;fade=nf;if(last===null)last=false;try{followWrite();return true;}catch(error){follow=null;fade=1;release();throw error;}}:undefined,
-    setNight:(value:boolean)=>{if(released||!isValid(renderer,true)||!isValid(renderer.node,true))return;if(follow){if(value!==last){last=value;try{followWrite();}catch(error){release();throw error;}}return;}if(value===last)return;try {
+    setNight:(value:boolean)=>{if(released||!isValid(renderer,true)||!isValid(renderer.node,true))return;
+      if(!live()){last=value;return;}
+      if(follow){if(value!==last||needsGrade){last=value;try{followWrite();}catch(error){release();throw error;}}return;}
+      if(value===last&&!needsGrade)return;
+      try {
       instance!.setProperty('mainColor',value?night:day);const v=read(instance);
       if(![v.x,v.y,v.z,v.w].every(Number.isFinite)||Math.abs(v.w-alpha)>1e-6||(value?Math.max(v.x,v.y,v.z)>=.5:Math.max(Math.abs(v.x-1),Math.abs(v.y-1),Math.abs(v.z-1))>1e-6))throw Error('Backdrop day/night uniform postcondition failed');
-      last=value;console.info(Number.isFinite(foamAlpha)?'[OI_SHORE_FOAM]':'[OI_WINDOW_SKY]',JSON.stringify({node:name,night:value,tintSRGB:value?tint:[1,1,1],uniformLinear:[v.x,v.y,v.z,v.w],scope:'Material uniform readback; native pixels still require visual check'}));
+      needsGrade=false;last=value;console.info(Number.isFinite(foamAlpha)?'[OI_SHORE_FOAM]':'[OI_WINDOW_SKY]',JSON.stringify({node:name,night:value,tintSRGB:value?tint:[1,1,1],uniformLinear:[v.x,v.y,v.z,v.w],scope:'Material uniform readback; native pixels still require visual check'}));
     }catch(error){release();throw error;}}};
   }catch(error){release();throw error;}
 }
@@ -181,7 +203,27 @@ export class WorldFlowComponent extends Component {
   @property(Prefab) firstsliceModel:Prefab|null=null;
   @property(Camera) worldCamera:Camera|null=null;
   private flow:WorldFlow|null=null;
+  private showingWayOut=false;
   private roomLook=new RoomLook(homePoseEntry());
+  private welcomeSeconds=0;
+  private welcomeOver=false;
+  // A fixed-origin two-shot. The camera never crosses the stair newel or
+  // advances through the table. An early drag owns the camera immediately.
+  private frameWelcome(dt:number){
+    if(this.welcomeOver||!this.worldCamera||!this.flow)return;
+    const state=this.flow.snapshot(),reg=(globalThis as any).__windCabin;
+    if(!reg||state.state!=='home'||state.hidden||state.needsResume||this.jobs.size>0)return;
+    if(this.homeOrbit.engaged()||reg.touched){
+      this.welcomeOver=true;reg.finished=true;return;
+    }
+    if(reg.ready)this.welcomeSeconds+=dt;
+    const t=this.welcomeSeconds,u=Math.max(0,Math.min(1,(t-.38)/1.69));
+    const k=u*u*u*(10+u*(-15+6*u)),end=homePoseEntry(),f=end.target;
+    reg.intro=t;reg.focus=1-k;
+    const pos=fromLookAt({position:end.position,target:[.436+(.0+f[0]-.436)*k,1.019+(f[1]-1.019)*k,-4.254+(f[2]+4.254)*k],fovVerticalDeg:30+(end.fovVerticalDeg-30)*k});
+    applyCameraPose(this.worldCamera,pos,'room.welcome');
+    if(u===1){this.welcomeOver=true;reg.finished=true;}
+  }
   private islandRail:IslandRail|null=null;
   private readonly homeOrbit=new FreeOrbit('home');
   private readonly islandOrbit=new FreeOrbit('island');
@@ -224,8 +266,13 @@ export class WorldFlowComponent extends Component {
   private jobs=new Set<Job>();
   private lighthouseTargets:MeshRenderer[]=[];private readonly lighthouseRay=new geometry.Ray();private readonly lighthouseRayOptions={mode:geometry.ERaycastMode.ANY,distance:500,doubleSided:true};private readonly cabinRayOptions={mode:geometry.ERaycastMode.CLOSEST,distance:500,doubleSided:true};
   private ownedModel:Node|null=null;
+  /** Borrow reference only. Caller may not retint, replace or destroy world objects. */
+  tideExteriorModel():Node|null{return this.ownedModel;}
+
   private disposed=false;
   /** b20 运镜bot island board lens: her adapter, so the island push-in end frames the node she stands on. */
+  private beachGull:ShoreGull|null=null;
+  private tidePools:ShorePools|null=null;
   private herAdapter:CharacterAdapter|null=null;
   private safetyFailure:string|null=null;
   private onStatus:((status:Snapshot)=>void)|undefined;
@@ -235,7 +282,7 @@ export class WorldFlowComponent extends Component {
   private dayNightMode:DayNightMode='day';
   /** null follows the clock. true/false is the player's switch and blocks the clock. */
   private nightOverride:boolean|null=null;
-  private exteriorVisible=false;private interiorVisible=false;private backdropVisible=false;private doorSpill:DoorSpillHint|null=null;private atmosphere:IslandAtmosphereFx|null=null;private shore:ShoreBreak|null=null;private room360:RoomShell360|null=null;
+  private exteriorVisible=false;private interiorVisible=false;private backdropVisible=false;private cabin:CabinDecor|null=null;private doorSpill:DoorSpillHint|null=null;private atmosphere:IslandAtmosphereFx|null=null;private shore:ShoreBreak|null=null;private room360:RoomShell360|null=null;
   private roomLighting:RoomLightingRig|null=null;private worldAmbient:RegionAmbientAnimation|null=null;
   private nightRenderers:MeshRenderer[]=[];
   private skyDomes:MeshRenderer[]=[];
@@ -304,8 +351,8 @@ export class WorldFlowComponent extends Component {
   /** UI receives this command facade, never scene/model/camera references. */
   commands() {
     const flow=()=>{if(!this.flow)throw Error('World not initialized');return this.flow;};
-    return Object.freeze({snapshot:()=>flow().snapshot(),leaveHome:()=>this.leaveRoom(),roomView:(aspect:number)=>this.roomView(aspect),lookRoom:(dx:number,dy:number)=>this.lookRoom(dx,dy),pullIsland:(dy:number,scale:number)=>this.pullIsland(dy,scale),orbitIsland:(dx:number,dy:number,scale:number)=>this.orbitIsland(dx,dy,scale),returnHome:()=>flow().returnHome(),hitLighthouse:(x:number,y:number)=>this.hitLighthouse(x,y),hitCabin:(x:number,y:number)=>this.hitCabin(x,y),
-      enterLevel:(id:string)=>flow().enterLevel(id),exitLevel:()=>flow().exitLevel(),exitLevelInPlace:(fadeS?:number)=>flow().exitLevelInPlace(fadeS),resume:()=>flow().resume(),
+    return Object.freeze({snapshot:()=>flow().snapshot(),leaveHome:()=>this.leaveRoom(),finishWalk:()=>flow().finishWalk(),roomView:(aspect:number)=>this.roomView(aspect),lookRoom:(dx:number,dy:number)=>this.lookRoom(dx,dy),pullIsland:(dy:number,scale:number)=>this.pullIsland(dy,scale),orbitIsland:(dx:number,dy:number,scale:number)=>this.orbitIsland(dx,dy,scale),returnHome:()=>flow().returnHome(),hitLighthouse:(x:number,y:number)=>this.hitLighthouse(x,y),hitCabin:(x:number,y:number)=>this.hitCabin(x,y),
+      enterLevel:(id:string)=>flow().enterLevel(id),exitLevel:()=>flow().exitLevel(),exitLevelInPlace:(fadeS?:number)=>flow().exitLevelInPlace(fadeS),resume:()=>flow().snapshot().hidden?{ok:false,reason:'resume-not-allowed'}:flow().resume(),
       enterSkycity:()=>flow().enterSkycity(),exitSkycity:()=>flow().exitSkycity(),
       prepareRegion:(target:JourneyRegion)=>flow().prepareRegion(target),travelRegion:(target:JourneyRegion)=>flow().travelRegion(target),adoptJourneyLive:(root:any,yaw?:number)=>flow().adoptJourneyLive(root,yaw),journeySnapshot:()=>flow().snapshot().journey,abandonLakesideJourney:()=>flow().abandonLakesideJourney(),
       preloadHiddenRegion:(target:JourneyRegion)=>this.preloadHiddenRegion(target),
@@ -333,8 +380,8 @@ export class WorldFlowComponent extends Component {
   private fillBoxes():OrbitBox[]{if(!PERIOD_HEAVY_REFRESH_ENABLED)return this.orbitBoxes;/* A/B: skip ~400ms MeshRenderer AABB walk */const now=Date.now();if(now-this.orbitBoxAt<400&&this.orbitBoxes.length)return this.orbitBoxes;this.orbitBoxAt=now;this.orbitBoxes.length=0;const root=this.ownedModel;if(!root)return this.orbitBoxes;const list=root.getComponentsInChildren(MeshRenderer);for(let i=0;i<list.length&&this.orbitBoxes.length<32;i++){const r=list[i];if(!r.enabled||!r.node.activeInHierarchy||orbitColliderName(r.node.name)||!r.model?.worldBounds)continue;const b=r.model.worldBounds,c=b.center,h=b.halfExtents,span=Math.max(h.x,h.y,h.z)*2;if(span<0.25||span>16)continue;this.orbitBoxes.push({min:[c.x-h.x,c.y-h.y,c.z-h.z],max:[c.x+h.x,c.y+h.y,c.z+h.z],name:r.node.name});}return this.orbitBoxes;}
   private writeOrbit(orbit:FreeOrbit,feet:V3,reason:string):boolean{if(!this.worldCamera)return false;const pose=orbit.solve(feet,this.fillBoxes(),feet[1]);return applyCameraPose(this.worldCamera,fromLookAt(pose),reason);}
   private noteCinematic(){this.homeOrbit.pause();this.islandOrbit.pause();this.cinematicSerial=this.frameSerial;}
-  private roomView(aspect:number){const s=this.flow?.snapshot();const enabled=!!s&&s.state==='home'&&!s.hidden&&!s.needsResume&&s.characterReady&&!this.disposed&&!this.safetyFailure&&!this.roomLookToken&&this.jobs.size===0;const handle=FIRSTSLICE.anchors.door_handle.position as V3;if(enabled&&this.homeOrbit.engaged()&&this.worldCamera){const pose=fromLookAt(this.homeOrbit.solve(this.homePivot(),this.fillBoxes(),this.homePivot()[1]));return {enabled,settling:!!this.roomLookToken,door:this.doorGlance(pose,aspect,handle),angles:{yaw:this.homeOrbit.yaw,pitch:this.homeOrbit.pitch}};}return {enabled,settling:!!this.roomLookToken,door:this.roomLook.door(handle,aspect),angles:this.roomLook.angles()};}
-  private lookRoom(dx:number,dy:number):boolean {if(!this.roomView(1).enabled||!this.worldCamera)return false;this.orbitHeldTick=true;if(!this.homeOrbit.seeded)this.homeOrbit.seed(this.readLivePose(),this.homePivot());if(!this.homeOrbit.drag(dx,dy))return false;return this.writeOrbit(this.homeOrbit,this.homePivot(),'room.orbit');}
+  private roomView(aspect:number){const s=this.flow?.snapshot();const enabled=!!s&&s.state==='home'&&!s.hidden&&!s.needsResume&&s.characterReady&&!this.disposed&&!this.safetyFailure&&!this.roomLookToken&&this.jobs.size===0;const handle=ringCentre;if(enabled&&this.homeOrbit.engaged()&&this.worldCamera){const pose=fromLookAt(this.homeOrbit.solve(this.homePivot(),this.fillBoxes(),this.homePivot()[1]));return {enabled,settling:!!this.roomLookToken,door:this.doorGlance(pose,aspect,handle),angles:{yaw:this.homeOrbit.yaw,pitch:this.homeOrbit.pitch}};}return {enabled,settling:!!this.roomLookToken,door:this.roomLook.door(handle,aspect),angles:this.roomLook.angles()};}
+  private lookRoom(dx:number,dy:number):boolean {if(!this.roomView(1).enabled||!this.worldCamera)return false;this.orbitHeldTick=true;const intro=(globalThis as any).__windCabin;if(intro&&!intro.finished){intro.finished=this.welcomeOver=true;intro.touched=true;applyCameraPose(this.worldCamera,fromLookAt(homePoseEntry()),"room.swipe");}if(!this.homeOrbit.seeded)this.homeOrbit.seed(this.readLivePose(),this.homePivot());if(!this.homeOrbit.drag(dx,dy))return false;return this.writeOrbit(this.homeOrbit,this.homePivot(),'room.orbit');}
   private orbitIsland(dx:number,dy:number,scale:number):boolean {if(!this.islandView()||!this.worldCamera)return false;this.orbitHeldTick=true;if(!this.islandOrbit.seeded)this.islandOrbit.seed(this.readLivePose(),this.islandPivot());let moved=false;if(Number.isFinite(scale)&&Math.abs(scale-1)>1e-4)moved=this.islandOrbit.pinch(scale)||moved;if(Number.isFinite(dx)&&Number.isFinite(dy)&&(dx!==0||dy!==0))moved=this.islandOrbit.drag(dx,dy)||moved;if(!moved&&!this.islandOrbit.engaged())return false;return this.writeOrbit(this.islandOrbit,this.islandPivot(),'island.orbit');}
   /** Settled island only: the exit arc is finished (state is island) and no camera job is writing. */
   private islandView(){const s=this.flow?.snapshot();return !!s&&s.state==='island'&&!s.hidden&&!s.needsResume&&s.characterReady&&!this.disposed&&!this.safetyFailure&&this.jobs.size===0;}
@@ -446,9 +493,14 @@ export class WorldFlowComponent extends Component {
       console.info('[OI_REAR_PALM_BIND]',JSON.stringify({node:palm?.node.name,skeletonHash:palm?.skeleton?.hash,joints:palm?.skeleton?.joints?.length,expectedSourceSkeletonHash:4226273243,scope:'Skeleton binding only; native window visibility still requires visual check'}));
       // Runtime lighting is installed after source-renderer classification, never into imported GLB data.
       this.roomLighting=new RoomLightingRig(director.getScene()!,model,director.getScene()?.getChildByName('FLOW_REFERENCE_PLACEHOLDER_NOT_B')??null);
+      this.cabin=new CabinDecor(model,this.worldCamera!);
       this.doorSpill=new DoorSpillHint(director.getScene()!); // T2+ room home camera option 1: door light-spill hint
+      const shallow=v22Day.find(r=>r.node.name==='env_beach_tide_pools_v22');
+      if(shallow)try{this.tidePools=new ShorePools(director.getScene()!,shallow)}catch(error){console.warn('shore-pools',error)}
+      this.beachGull=ShoreGull.bind(renderers.get('env_anim_seagull_01')?.[0]?.node);
       this.atmosphere=new IslandAtmosphereFx(director.getScene()!); // scene FX: chimney smoke + lighthouse beam + gulls
       this.room360=new RoomShell360(model); // 场景特效bot r5 S2-2: two-sided shell, real shutter for the blind window, solid rear plant
+      this.cabin.finishDoor(door);
       this.shore=new ShoreBreak(director.getScene()!,model); // same sea heaves on amb_waves_loop; beach lip only while the crest is on the sand; night is a colour multiply
       const camera=this.worldCamera!;
       // 0007 v1.2: adapter only. Pose (look-at authoring form) -> CameraPose -> applyCameraPose (the single camera writer).
@@ -479,7 +531,12 @@ export class WorldFlowComponent extends Component {
         setExteriorKey:(k:number)=>!!this.roomLighting?.setExteriorKey(k),
         blendExteriorKey:(from,to,seconds,t)=>this.run(seconds,t,p=>{this.roomLighting?.setExteriorKey(from+(to-from)*p);}),
         setDoor,setCamera,assertStaticWorld,
-        animateDoor:(from,to,seconds,t)=>this.run(seconds,t,p=>setDoor(from+(to-from)*p)),
+        // Let the hinge take up the push before it swings. The latch release and sound
+        // use the authored clock, so the return journey keeps its original shut curve.
+        animateDoor:(from,to,seconds,t)=>this.run(seconds,t,p=>{
+          const u=from===0&&to!==0?p*p*p*(10+p*(6*p-15)):p;
+          setDoor(from+(to-from)*u);
+        }),
         wait:(seconds,t)=>this.run(seconds,t,()=>{}),
         // v3.3 set-off fade: the shared black screen cover (registered by WorldIntegrationBoot); absent = no fade.
         get fadeCover(){return hasScreenCover()?(a:number,s:number)=>screenCover(a,s):undefined;},
@@ -502,9 +559,9 @@ export class WorldFlowComponent extends Component {
           const tick=(v:number)=>{this.noteCinematic();const e=track.tick(v);if(onSample&&e>=0)onSample(e);};
           if(!progress)return this.run(seconds,t,tick);const follow=createProgressFollower(seconds,options?.followTauSeconds??0.25);return this.run(seconds,t,p=>tick(follow(p,progress())));},
         cancelTransient:()=>{this.cancelRoomLook();this.cancelJobs();},
-        dispose:()=>{if(!alive)return;alive=false;this.cancelJobs();this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.doorSpill?.dispose();this.doorSpill=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;if(this.worldAmbient===ambient)this.worldAmbient=null;model.destroy();if(this.ownedModel===model)this.ownedModel=null;},
+        dispose:()=>{if(!alive)return;alive=false;this.cancelJobs();this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.cabin?.dispose();this.cabin=null;this.doorSpill?.dispose();this.doorSpill=null;this.tidePools?.dispose();this.tidePools=null;this.beachGull?.dispose();this.beachGull=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;if(this.worldAmbient===ambient)this.worldAmbient=null;model.destroy();if(this.ownedModel===model)this.ownedModel=null;},
       };
-    } catch(e) {this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.doorSpill?.dispose();this.doorSpill=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;this.worldAmbient=null;model.destroy();this.ownedModel=null;throw e;}
+    } catch(e) {this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.cabin?.dispose();this.cabin=null;this.doorSpill?.dispose();this.doorSpill=null;this.tidePools?.dispose();this.tidePools=null;this.beachGull?.dispose();this.beachGull=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;this.worldAmbient=null;model.destroy();this.ownedModel=null;throw e;}
   }
   /** holdUntilRendered (enter-level push-in): the start sample is p=0 and the clock only starts on the first update of a LATER
    *  render frame, so a stall between start and the first draw (Mac dedf8853: ~0.6 s, fr 817) never advances the shot. */
@@ -542,20 +599,22 @@ export class WorldFlowComponent extends Component {
     if(Number.isFinite(dt)&&dt>0){this.clock.rawSeconds+=dt;this.clock.maxDt=Math.max(this.clock.maxDt,dt);}
     try {identity(this.node);if(this.ownedModel){identity(this.ownedModel);identity(resolvePath(this.ownedModel,'scene_root'));}}
     catch(e){this.safetyFailure=String(e);this.flow.fault(this.safetyFailure);throw e;}
-    const snap=this.flow.snapshot();
-    if(snap.hidden&&snap.state!=='disposed'){this.hiddenTicks++;if(this.hiddenTicks>=2){this.hiddenTicks=0;this.revealReturn();}}
+    const snap=this.flow.snapshot();paceFrame(this,snap);
+    this.showingWayOut=snap.state==='home'&&snap.characterReady&&!snap.hidden&&!snap.needsResume;
+    if(snap.hidden&&snap.state!=='disposed'&&!(globalThis as any).document?.hidden){this.hiddenTicks++;if(this.hiddenTicks>=2){this.hiddenTicks=0;this.revealReturn();}}
     else this.hiddenTicks=0;
     if(!Number.isFinite(dt)||dt<=0||this.flow.snapshot().needsResume)return;
     // Deliberately cap one update to avoid a background/long-frame teleport.
-    const frameDt=Math.min(dt,.1);
+    const frameDt=Math.min(dt,.1),motionDt=journeyDelta(frameDt);
     this.clock.appliedSeconds+=frameDt;
     if(this.nightOverride===null){this.dayNightClock+=frameDt;if(this.dayNightClock>=60){this.dayNightClock=0;const next:DayNightMode=localNight(new Date())?'night':'day';if(next!==this.dayNightMode)this.setDayNight(next,false);}}
-    try {this.flow.advance(frameDt);}catch(e){this.safetyFailure=String(e);this.flow.fault(this.safetyFailure);throw e;}
+    try {this.flow.advance(motionDt);}catch(e){forgetPace(this);this.safetyFailure=String(e);this.flow.fault(this.safetyFailure);throw e;}
     for(const j of Array.from(this.jobs)) {
-      if(!this.jobs.has(j))continue;if(j.holdFr!==undefined){if(director.getTotalFrames()===j.holdFr)continue/* no frame drawn since p=0 */;j.holdFr=undefined;}j.elapsed+=frameDt;
+      if(!this.jobs.has(j))continue;if(j.holdFr!==undefined){if(director.getTotalFrames()===j.holdFr)continue/* no frame drawn since p=0 */;j.holdFr=undefined;}j.elapsed+=motionDt;
       try {j.tick(Math.min(1,j.elapsed/j.seconds));if(j.elapsed>=j.seconds){this.jobs.delete(j);j.off();j.resolve();}}
       catch(e){this.jobs.delete(j);j.off();j.reject(e instanceof Error?e:Error(String(e)));}
     }
+    this.frameWelcome(frameDt);
     this.settleOrbit(frameDt,finger);
     this.applyDialogYield(frameDt);
     if(PERIOD_HEAVY_REFRESH_ENABLED&&Date.now()-this.lastDiagnosticAt>=5000)this.reportRuntime('tick');/* A/B: skip 5s snapshot tick */
@@ -595,8 +654,8 @@ export class WorldFlowComponent extends Component {
    * levels/skycity/hidden, where the world stays loaded with layers NONE and w reads 0. A paused return (needsResume)
    * puts home/island layers back, so the room or island stays visible until resume(). */
   isWorldVisible():boolean {return this.hasRoomLight()&&(this.interiorVisible||this.exteriorVisible);}
-  lateUpdate(dt:number):void {if(camLog.on)camLogFrame(this.worldCamera);if(!this.disposed&&!this.safetyFailure){this.roomLighting?.advance(dt);this.doorSpill?.advance(dt);this.shore?.advance(dt);this.atmosphere?.advance(dt,this.worldCamera?.node??null,this.getWindStrength(),this.shore?.surfaceWorldY());}}
-  private onHide():void {this.cancelRoomLook();this.worldAmbient?.setHostPaused(true);this.roomLighting?.setPaused(true);this.clock.hideEvents++;this.hiddenTicks=0;this.flow?.hide();this.reportRuntime('hide');}
+  lateUpdate(dt:number):void {if(camLog.on)camLogFrame(this.worldCamera);if(!this.disposed&&!this.safetyFailure){this.roomLighting?.advance(dt,this.worldCamera?.node??null,this.exteriorVisible);this.doorSpill?.advance(dt,this.showingWayOut);this.shore?.advance(dt);this.tidePools?.advance(dt,(this.herAdapter as any)?.node,this.exteriorVisible);this.beachGull?.advance(dt,(this.herAdapter as any)?.node,this.exteriorVisible);this.atmosphere?.advance(dt,this.worldCamera?.node??null,this.getWindStrength(),this.shore?.surfaceWorldY());}}
+  private onHide():void {if(this.returnTimer!=null){clearTimeout(this.returnTimer);this.returnTimer=null;}this.cancelRoomLook();this.worldAmbient?.setHostPaused(true);this.roomLighting?.setPaused(true);this.clock.hideEvents++;this.hiddenTicks=0;this.flow?.hide();this.reportRuntime('hide');}
   private onShow():void {this.revealReturn();this.scheduleReturn();}
   /** wx.onShow and EVENT_SHOW both land here. The place comes back paused; resume() stays explicit.
    *  A paused director is resumed so the return can paint. An error fault is left blank. */
@@ -609,6 +668,10 @@ export class WorldFlowComponent extends Component {
     this.clock.showEvents++;
     if(this.nightOverride===null)this.setDayNight(localNight(new Date())?'night':'day',false);
     this.flow.show();this.syncHostPause();
+    // wx.onShow and the two-tick recovery can restore a level without a
+    // matching Cocos SHOW event. A visible, paused scene still owns its
+    // pause panel. Its independent background latch must now be released.
+    if(!this.flow.snapshot().hidden)game.emit('qfl-foreground');
     this.reportRuntime('show');
   }
   /** r4.1: onHide paused the island ambient clips and the room-light rig. A paused return re-applies them through
@@ -646,7 +709,7 @@ export class WorldFlowComponent extends Component {
    *  weight); target null restores the island day/night look. Only the two existing instances' mainColor moves (no DC). Returns how
    *  many backdrops follow. */
   private skyFollow(target:readonly number[]|null,w:number,fade=1):number{let n=0;const f=target?fade:1;Array.from(this.unlitBackdrops.entries()).forEach(([r,b])=>{if(b.setFollow&&isValid(r,true)){try{if(b.setFollow(target,w,f))n++;}catch(error){console.warn('[QF_SKY] sky follow skipped',String(error));}}});
-    /* r4-prep (C): the island-only gulls fade with the dome/clouds (lakeside has no gulls); target null → back to 1 */try{this.atmosphere?.setIslandFade(f);}catch{}return n;}
+    /* r4-prep (C): the island-only gulls fade with the dome/clouds (lakeside has no gulls); target null → back to 1 */try{this.atmosphere?.setIslandFade(f);this.roomLighting?.setIslandFade(f);}catch{}return n;}
   /** Does not read or write WorldFlow state. Night meshes stay off until mode is night and the exterior layer is on. */
   private applyDayNight():void {
     const view=resolveDayNight(this.dayNightMode,this.exteriorVisible);this.appliedBlend=view.skyNightBlend;
@@ -659,6 +722,7 @@ export class WorldFlowComponent extends Component {
     for(const dome of this.skyDomes)if(dome.isValid&&!this.unlitBackdrops.has(dome)){if(holdSky){dome.enabled=!holdSky.night;if(dome.node)dome.node.active=!holdSky.night;}else writeNightBlend(dome.getMaterialInstance(0),view.skyNightBlend);}
     Array.from(this.unlitBackdrops.entries()).forEach(([r,b])=>{if(isValid(r,true))b.setNight(this.dayNightMode==='night');});
     this.roomLighting?.setView(this.interiorVisible,this.backdropVisible,this.dayNightMode==='night');
+    this.cabin?.setView(this.interiorVisible,this.dayNightMode==='night',this.backdropVisible,this.exteriorVisible);
     this.doorSpill?.setView(this.interiorVisible,this.exteriorVisible,this.dayNightMode==='night');
     this.atmosphere?.setView(this.exteriorVisible,this.dayNightMode==='night');
     this.shore?.setView(this.exteriorVisible,this.backdropVisible,this.dayNightMode==='night');
@@ -667,14 +731,15 @@ export class WorldFlowComponent extends Component {
   private dayNightSnapshot(){const view=resolveDayNight(this.dayNightMode,this.exteriorVisible);return {mode:this.dayNightMode,override:this.nightOverride,exteriorVisible:this.exteriorVisible,nightRenderersEnabled:view.nightRenderersEnabled,nightSkyBackdropsEnabled:this.dayNightMode==='night'&&this.backdropVisible,nightRendererCount:this.nightRenderers.length,skyNightBlend:this.appliedBlend,lightScale:view.lightScale};}
   private setDayNight(mode:DayNightMode,lock:boolean){if(mode!=='day'&&mode!=='night')return this.dayNightSnapshot();this.dayNightMode=mode;if(lock)this.nightOverride=mode==='night';this.applyDayNight();return this.dayNightSnapshot();}
   private toggleDayNight(){return this.setDayNight(this.dayNightMode==='night'?'day':'night',true);}
-  onDisable():void {this.cancelRoomLook();this.worldAmbient?.setHostPaused(true);this.roomLighting?.setPaused(true);this.flow?.hide();}
-  onEnable():void {if(this.flow){this.flow.show();this.syncHostPause();}} // remains paused (explicit resume) unless a frozen exit / walk home resumed
+  onDisable():void {forgetPace(this);this.cancelRoomLook();this.worldAmbient?.setHostPaused(true);this.roomLighting?.setPaused(true);this.flow?.hide();}
+  onEnable():void {if(this.flow){if(this.flow.snapshot().hidden&&!(globalThis as any).document?.hidden)this.revealReturn();this.syncHostPause();}} // remains paused (explicit resume) unless a frozen exit / walk home resumed
   onDestroy():void {
+    forgetPace(this);
     if(this.returnTimer!=null){clearTimeout(this.returnTimer);this.returnTimer=null;}
     this.unbindWxLifecycle();
     this.flowEventsOff?.();this.flowEventsOff=null;this.doorShutOff?.();this.doorShutOff=null;this.settledListeners.clear();this.craneListeners.clear();this.doorShutListeners.clear();this.windOff?.();this.windOff=null;this.windStrength=0;this.windListeners.clear();
     if(this.disposed)return;this.disposed=true;this.lighthouseTargets=[];this.cancelRoomLook();game.off(Game.EVENT_HIDE,this.onHide,this);game.off(Game.EVENT_SHOW,this.onShow,this);
-    this.flow?.dispose();this.cancelJobs();this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.doorSpill?.dispose();this.doorSpill=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;this.worldAmbient=null;this.ownedModel?.destroy();this.ownedModel=null;
+    this.flow?.dispose();this.cancelJobs();this.releaseRearGlass?.();this.releaseRearGlass=null;this.releaseUnlitBackdrops();this.releaseIslandAlpha();this.cabin?.dispose();this.cabin=null;this.doorSpill?.dispose();this.doorSpill=null;this.tidePools?.dispose();this.tidePools=null;this.beachGull?.dispose();this.beachGull=null;this.atmosphere?.dispose();this.atmosphere=null;this.room360?.dispose();this.room360=null;this.shore?.dispose();this.shore=null;this.roomLighting?.dispose();this.roomLighting=null;this.worldAmbient=null;this.ownedModel?.destroy();this.ownedModel=null;
     // The light belongs to the scene; a retry must capture the authored day baseline.
     if(this.mainLight?.isValid){this.mainLight.illuminance=this.lightHome;if(this.lightHomeColor)this.mainLight.color=this.lightHomeColor;}
     this.mainLight=null;this.lightHomeColor=null;

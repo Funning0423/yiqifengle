@@ -24,7 +24,7 @@ export class RegionAmbientAnimation extends Component {
 
   private disposed=false;private hidden=false;private hostPaused=false;private inactive=false;
   private pausedStates:AnimationState[]=[];
-  onLoad(){game.on(Game.EVENT_HIDE,this.onHide,this);game.on(Game.EVENT_SHOW,this.onShow,this);}
+  onLoad(){game.on(Game.EVENT_HIDE,this.onHide,this);game.on(Game.EVENT_SHOW,this.onShow,this);game.on('qfl-foreground',this.onShow,this);}
   private onHide(){this.hidden=true;this.syncPause();}
   private onShow(){this.hidden=false;this.syncPause();}
   onDisable(){this.inactive=true;this.syncPause();}
@@ -104,7 +104,7 @@ export class RegionAmbientAnimation extends Component {
   diagnostics(){return this.playing.map(s=>({name:s.name,time:s.time,playing:s.isPlaying,baked:!!this.anim?.useBakedAnimation}));}
   onDestroy(){
     if(this.disposed)return;this.disposed=true;
-    game.off(Game.EVENT_HIDE,this.onHide,this);game.off(Game.EVENT_SHOW,this.onShow,this);
+    game.off(Game.EVENT_HIDE,this.onHide,this);game.off(Game.EVENT_SHOW,this.onShow,this);game.off('qfl-foreground',this.onShow,this);
     // SkeletalAnimation may already have been destructed by Cocos child/component destruction order.
     if(this.anim&&isValid(this.anim,true)&&isValid(this.anim.node,true)){
       for(const clip of this.anim.clips)if(clip)this.anim.getState(clip.name)?.stop();

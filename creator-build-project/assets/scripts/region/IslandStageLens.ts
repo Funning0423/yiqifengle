@@ -88,3 +88,39 @@ export function islandWalkRail(from:Pose,walk:readonly Vec[],key:string):StageLe
   return {position:p,target:[p[0]+d[0]*10,p[1]+d[1]*10,p[2]+d[2]*10] as Vec,fovVerticalDeg:f0};};
  return {seconds:walkS,preS:0,at,end:at(walkS)};
 }
+
+/** Private tide close-ups can be narrower than the shared world lens.
+ * Preserve scale at the water plane by sliding along the optical axis.
+ * No change to the authored board camera or its picking projection. */
+export function islandFramedClose(p:Pose,minFov:number):Pose{
+ const f=p.fovVerticalDeg??45;
+ if(f>=minFov)return p;
+ const d=unit(sub(p.target,p.position)),range=d[1]<-.12?Math.max(0,p.position[1]/-d[1]):0;
+ const advance=range*(1-Math.tan(f*Math.PI/360)/Math.tan(minFov*Math.PI/360));
+ const q=p.position.map((c,i)=>c+d[i]*advance) as Vec;
+ return {position:q,target:q.map((v,i)=>v+10*d[i]) as Vec,fovVerticalDeg:minFov};
+}
+
+/** The three tide tableaux share a near top-down board in a small inlet.
+ * On "next" open the next shot on the traveller. Each shot has its own
+ * uninterrupted tracking axis: along the path, offshore, back up the hill.
+ * Angles are in the island frame, not borrowed from the avatar's yaw.
+ * Following the tangent through the hairpin would spin the lens by 210°. */
+export function islandCoveLens(walk:readonly Vec[],key:string):StageLens|null{
+ const k=key==='I1>I2'?0:key==='I2>I3'?1:key==='I3>I4'?2:-1;
+ if(k<0||walk.length<2)return null;
+ const c=cum(walk),seconds=c[c.length-1]/ISLAND_STAGE_LENS.walkMps;
+ if(!(seconds>0))return null;
+ const rad=Math.PI/180;
+ const at=(t:number):Pose=>{
+  const s=mj(t/seconds),h=herAt(walk,c,t);
+  const a=(k===0?-117+5*s:k===1?22-11*s:-17-1.1*s)*rad;
+  const v=(k===0?26-5*s:k===1?25-6*s:24+13*s)*rad;
+  const d=k===0?7.4-.91*s:k===1?6.5-.62*s:6.21+1.14*s;
+  const x=h[0],y=h[1]-.072,z=h[2];
+  const r=d*Math.cos(v);
+  return {position:[x+r*Math.sin(a),y+d*Math.sin(v),z+r*Math.cos(a)],target:[x,y,z],fovVerticalDeg:k===0?48:k===1?46:45};
+ };
+ return {seconds,preS:0,at,end:at(seconds)};
+}
+

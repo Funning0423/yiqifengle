@@ -51,7 +51,8 @@ export function balloonLightYawOffset(t:number):number{
  * NIGHT_BLEND_S (camera is still inside the cloud window), 1 afterwards.
  */
 export const NIGHT_BLEND_S=1.2;
-export const NIGHT_CITY_ILLUM=0.22;
+// The world already applies the 0.35 moonlight scale. Do not dim it again in flight.
+export const NIGHT_CITY_ILLUM=1;
 export function nightCityBlend(t:number):number{
  const u=Math.max(0,Math.min(1,(t-CITY_ON_T)/NIGHT_BLEND_S));
  return u*u*(3-2*u);

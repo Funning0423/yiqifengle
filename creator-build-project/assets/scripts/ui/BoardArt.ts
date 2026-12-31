@@ -64,7 +64,22 @@ export function toolDisplaySize(kind: string, slot: number): { width: number; he
   return { width: slot, height: slot * dim.height / dim.width };
 }
 export const HERO_KEYS: Record<string, string> = { bomb: 'r2/hero_starlight', windBell: 'r2/hero_windbell', tideBottle: 'r2/hero_tidebottle' };
+const introHeroes = new Set(Object.values(HERO_KEYS));
 type Waiter = () => void;
+/** Owned runtime wrappers only. Never force-release an ImageAsset, bundle or shared GPU object. */
+function wrapImage(key: string, image: ImageAsset): { frame: SpriteFrame; release(): void } {
+  const texture = new Texture2D(); let frame: SpriteFrame | null = null;
+  try {
+    texture.image = image; texture.setFilters(Texture2D.Filter.LINEAR, Texture2D.Filter.LINEAR);
+    texture.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE);
+    // This image can be released on a region transition. It already has a GPU texture.
+    // A second dynamic-atlas upload on the next stage would read its freed CPU data.
+    frame = new SpriteFrame(); frame.texture = texture; frame.packable = false;
+    const ins = SLICES[key];
+    if (ins) { frame.insetLeft = ins[0]; frame.insetTop = ins[1]; frame.insetRight = ins[2]; frame.insetBottom = ins[3]; }
+    return { frame, release() { frame!.destroy(); texture.destroy(); } };
+  } catch (e) { frame?.destroy(); texture.destroy(); throw e; }
+}
 export class BoardArt {
   private static instance: BoardArt | null = null;
   static shared(): BoardArt { return BoardArt.instance || (BoardArt.instance = new BoardArt()); }
@@ -140,34 +155,55 @@ export class BoardArt {
     void this.loadBundle().then(bundle => {
       if (!current()) return;
       if (!bundle) { finish(false, 'missing bundle'); return; }
-      try { bundle.loadDir(dir, ImageAsset, (error, list: ImageAsset[]) => {
-        if (!current()) return;
-        if (error || !list) { finish(false, error || 'missing directory'); return; }
-        const staged = new Map<string, SpriteFrame>(), textures: Texture2D[] = [], frames: SpriteFrame[] = [];
-        try {
-          const infos = bundle.getDirWithPath(dir, ImageAsset);
-          for (const info of infos) {
-            const image = bundle.get(info.path, ImageAsset) as ImageAsset | null; if (!image) continue;
-            const texture = new Texture2D(); textures.push(texture); texture.image = image;
-            texture.setFilters(Texture2D.Filter.LINEAR, Texture2D.Filter.LINEAR);
-            texture.setWrapMode(Texture2D.WrapMode.CLAMP_TO_EDGE, Texture2D.WrapMode.CLAMP_TO_EDGE);
-            const frame = new SpriteFrame(); frames.push(frame); frame.texture = texture;
-            const ins = SLICES[info.path]; if (ins) { frame.insetLeft = ins[0]; frame.insetTop = ins[1]; frame.insetRight = ins[2]; frame.insetBottom = ins[3]; }
-            staged.set(info.path, frame);
-          }
-          if (dir === 'board' && !PIECE_KEYS.every(key => staged.has(key))) throw Error('required piece frame missing');
-          if (!current()) throw Error('superseded directory');
-          for (const [key, frame] of staged) this.frames.set(key, frame);
-          finish(true); this.flush();
-        } catch (error) {
-          // Failed/partial textures were never published to any Sprite.
-          for (const frame of frames) frame.destroy();
-          for (const texture of textures) texture.destroy();
-          finish(false, error);
-        }
-      }); } catch (error) { finish(false, error); }
+      try {
+        // getDirWithPath enumerates the bundle's import catalog without loading a single image.
+        const paths = dir === 'r2' ? bundle.getDirWithPath(dir, ImageAsset).map(info => info.path)
+          .filter(key => !introHeroes.has(key)) : null;
+        const loaded = (error: Error | null, list: ImageAsset[]) => {
+          if (!current()) return;
+          if (error || !list) { finish(false, error || 'missing directory'); return; }
+          const staged = new Map<string, ReturnType<typeof wrapImage>>();
+          try {
+            for (const key of paths || bundle.getDirWithPath(dir, ImageAsset).map(info => info.path)) {
+              const image = bundle.get(key, ImageAsset);
+              if (!image) { if (paths) throw Error('missing image: ' + key); continue; }
+              staged.set(key, wrapImage(key, image));
+            }
+            if (dir === 'board' && !PIECE_KEYS.every(key => staged.has(key))) throw Error('required piece frame missing');
+            if (!current()) throw Error('superseded directory');
+            for (const [key, value] of staged) this.frames.set(key, value.frame);
+            finish(true); this.flush();
+          } catch (e) { for (const value of staged.values()) value.release(); finish(false, e); }
+        };
+        if (paths && !paths.length) { finish(false, 'empty art directory'); return; }
+        if (paths) bundle.load(paths, ImageAsset, loaded);
+        else bundle.loadDir(dir, ImageAsset, loaded);
+      } catch (error) { finish(false, error); }
     }, error => finish(false, error));
     return promise;
+  }
+  /** A first-get panel is the sole owner. If it closes before arrival it cannot upload or bind a late texture. */
+  introHero(kind: string, present: (frame: SpriteFrame) => void, live: () => boolean): () => void {
+    const key = HERO_KEYS[kind]; let closed = false, settled = false, drop: (() => void) | null = null;
+    const release = () => {
+      closed = true; present = () => {}; live = () => false; // a hung engine callback must not keep the dead panel via these closures
+      const fn = drop; drop = null; fn?.();
+    };
+    if (introHeroes.has(key)) void this.loadBundle().then(b => {
+      if (closed || !live() || !b) return;
+      b.load(key, ImageAsset, (err, image) => {
+        if (settled) return; settled = true;
+        if (err || !image) return;
+        // Balance our own image ref even on late delivery, respecting other consumers.
+        image.addRef();
+        if (closed || !live()) { image.decRef(); return; }
+        try {
+          const owned = wrapImage(key, image); drop = () => { try { owned.release(); } finally { image.decRef(); } };
+          present(owned.frame);
+        } catch (e) { if (drop) release(); else image.decRef(); console.warn('[BOARD_ART] tool art', String(e)); }
+      });
+    }).catch(e => console.warn('[BOARD_ART] tool art', String(e)));
+    return release;
   }
   loaded(dir: ArtDir): boolean { return this.done.has(dir) && this.complete(dir); }
   frame(key: string): SpriteFrame | null { return this.frames.get(key) || null; }

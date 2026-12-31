@@ -40,12 +40,11 @@
   },
   "splash-setting": {
     "displayRatio": 1,
-    "totalTime": 500,
+    "totalTime": 0,
     "watermarkLocation": "default",
     "autoFit": true,
     "logo": {
-      "type": "custom",
-      "image": "/Users/shineanl/Documents/Codex/2026-10-15/task-21/creator-web-20261015/source-build05/creator-build-project/build-resources/game-title-temporary.png"
+      "type": "none"
     },
     "background": {
       "type": "color",

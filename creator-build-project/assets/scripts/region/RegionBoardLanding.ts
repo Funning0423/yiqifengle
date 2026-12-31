@@ -1,15 +1,15 @@
 import type {Pose,Vec} from '../world-r1/WorldFlowCore';
 import type {AuthoredPose} from '../world-r1/CameraPose';
 import type {JourneyBoardEnd} from '../world-r1/RegionJourneyCore';
+import {farmPose,summerGrid} from './SummerField';
 import {meadowScenePose} from './MeadowSceneData';
 import {skycityVisitPose} from './SkycityVisitPose';
 import {MEADOW_STAND_LOCAL} from './RegionJourneyLayout';
-import {boardLayout,boardSafeInsets,toolSlots,type SafeArea} from '../ui/BoardLayout';
-import {REGION_NODES} from './RegionNodes';
+import {boardLayout,toolSlots,type SafeArea} from '../ui/BoardLayout';
 import {REGION_CAMERA} from '../world-r1/RegionCameraData';
 import {TRANSITION_CAM,beginTransitionSpec} from './TransitionCamera';
 import {camTag} from './CamTraceLog';
-import {meadowBoardNode,meadowReopenAtM0,resetMeadowBoardStage} from './MeadowStageLens';
+import {resetMeadowBoardStage} from './MeadowStageLens';
 /** 运镜bot: LANDING → BOARD for 04→05 (meadow) and 08→09 (skycity), same approach as 风铃湖畔 (LakesideLandingHook). Pure
  *  (no engine imports): RegionJourneyAdapter gives the map between the journey copy of the region model and the board copy,
  *  WorldNativeComposition injects the camera and the frame clock.
@@ -40,19 +40,14 @@ export const REGION_BOARD_LANDING={
 /** Map between the board copy (board rig coordinates, the board host and rig are identity) and the journey copy (world). */
 export type RegionModelMap=Readonly<{toJourney(p:Vec):Vec;toBoard(p:Vec):Vec}>;
 export type RegionBoardSource=Readonly<{region:BoardLandingRegion;map:RegionModelMap;
+ /** The landing and playing cameras see one plot and the same gust phase. */
+ callBalloon?:()=>void;fieldTurn?:(u:number)=>void;millClock?:{frame:number;elapsed:number};
  /** skycity only: anchor_spawn_girl / anchor_starcourt_center of the JOURNEY copy (world). */
  anchors?:Readonly<{spawn:Vec;court:Vec}>}>;
 /** Board UI size in logical pt (the board layout's width/height = window inner size). */
 export type BoardSize=Readonly<{width:number;height:number}>;
-/** 运镜bot r5 (meadow-girlsize, decision: option A "落点机位拉近"). The meadow board camera keeps meadowScenePose's view
- *  direction and FOV, and slides along that ray to her M1 stand (the sail arrival end) until her box fills the UI-free room
- *  left of the tool row (≥ gapPt from every girlStandUi rect, fill of the zone), centred in it. Lens sits behind / on her right.
- *  390×844: her height 6.1% → 11.9%, UI gap 10.5 → 14.3 pt; 360×780 9.9%; 768×1024 22.2% (docs/r5/meadow-girlsize/RESULT.md).
- *  One camera for every meadow board (05–08), as before; M2–M4 stay in frame (larger than with meadowScenePose).
- *  Scope: the SAIL arrival only. RegionJourneyAdapter calls setMeadowBoardFraming('A') when island→meadow goes by sail and
- *  'authored' when it falls back to the bridge + r4 stand line (that stop is picked in meadowScenePose, so it keeps that camera).
- *  Sticky for the session (boards 06–08 reuse the same lease camera, as today); default 'authored' (no journey yet: today's camera).
- *  No zone fits (very short screens): meadowScenePose(aspect), i.e. the old camera. refHeightPt: size for aspect-only callers. */
+/** Historical r5 close-up solver, kept for the composition tools that compare
+ * crops. Gameplay, the sail, and the dock now use the original map lens below. */
 /** narrow: boards under belowWidthPt wide (360×780, 375×667, 320×568) have a thinner room left of the tools, where her box is
  *  width-bound; there the room runs to edgePt from the screen edge (not UI) and she fills `fill` of it. ≥ 390 pt wide: unchanged. */
 export const MEADOW_BOARD_FRAMING={node:'M1',gapPt:13,fill:0.92,zone:'left',refHeightPt:844,narrow:{belowWidthPt:390,edgePt:6,fill:0.985,minEdgePt:8,tightBelowPt:370,tightFill:1}} as const;
@@ -89,11 +84,10 @@ export type MeadowBoardFraming='A'|'authored';
 let meadowFraming:MeadowBoardFraming='authored';
 export function setMeadowBoardFraming(kind:MeadowBoardFraming):void{meadowFraming=kind==='A'?'A':'authored';resetMeadowBoardStage();/* b20: a new sail arrival lands on M1 (stage 05) */}
 export function meadowBoardFraming():MeadowBoardFraming{return meadowFraming;}
-/** The meadow board camera (board-rig coordinates) for a board of width × height pt: option A on her M1 stand (sail arrival). */
+/** Keep the authored v0.8 CAM_map_portrait through arrival, navigation, and board handover.
+ * The former 'A' flag is still accepted by old journeys but never translates this landscape. */
 export function meadowBoardCamera(width:number,height:number):AuthoredPose{
- const base=meadowScenePose(width/height);if((meadowFraming!=='A'&&!meadowReopenAtM0()/* r3: reopen-at-05 frames M0 */)||!(width>0&&height>0))return base;
- const nodes=REGION_NODES.meadow.nodes;let foot:Vec|null=null;for(let i=0;i<nodes.length;i++)if(nodes[i].key===meadowBoardNode()/* b20 meadow-board-lens: each board 05–08 frames its own node (MeadowStageLens) */)foot=nodes[i].at;
- if(!foot)return base;return meadowFramedPose(base,foot,width,height,boardSafeInsets(width,height))||base;
+ return meadowScenePose(Math.min(1,width/height));
 }
 /** The board background camera exactly as the lease writes it (board rig coordinates). */
 export function regionBoardCamera(src:RegionBoardSource,aspect:number,size?:BoardSize):AuthoredPose{
@@ -136,12 +130,15 @@ export async function regionLandingToBoard(context:Readonly<{region:BoardLanding
  const d=context.deps;if(!d)return {ok:false,result:'no-deps'};let stage='plan';
  const done=(ok:boolean,result:string,e:Record<string,unknown>={}):RegionLandingResult=>{try{d.log?.({event:'landing-board',region:context.region,stageId:context.stageId,result,hold:ok,...e});}catch{}return {ok,result};};
  try{
-  const from=d.readCamera();if(!from)return done(false,'no-camera');const v=d.viewport(),to=d.boardPose(v);if(!to)return done(false,'no-board-pose');
+  const from=d.readCamera();if(!from)return done(false,'no-camera');const v=d.viewport();
+  const field=context.region==='meadow'&&/^mainline-0[5-8]$/.test(context.stageId)&&summerGrid(v.width,v.height)?regionBoardSource('meadow'):null;
+  const to=field?{position:field.map.toJourney(farmPose.position),target:field.map.toJourney(farmPose.target),fovVerticalDeg:farmPose.fovVerticalDeg}:d.boardPose(v);if(!to)return done(false,'no-board-pose');
+  if(field)field.fieldTurn?.(0);
   const gap=poseGap(from,to),X=REGION_BOARD_LANDING.exact,M=REGION_BOARD_LANDING.match;
-  if(gap.positionM<=X.positionM&&gap.viewDeg<=X.viewDeg&&Math.abs(gap.fovDeg)<=X.fovDeg){stage='write';if(gap.positionM<1e-3)await d.nextFrame()/* onewriter: regionBoardHandoff wrote it this frame */;return (camTag('regionLandingToBoard'),d.setCamera)(to)?done(true,'on-board-pose',{gap}):done(false,'camera-rejected',{gap});}
-  if(!(gap.positionM<=M.positionM&&gap.viewDeg<=M.viewDeg&&Math.abs(gap.fovDeg)<=M.fovDeg))return done(false,'not-at-landing',{gap});
-  stage='blend';const R=REGION_BOARD_LANDING,seconds=Math.min(R.residualS[1],Math.max(R.residualS[0],gap.positionM/R.residualMps)),at=poseBlend(from,to,seconds);let t=0,frames=0;
-  for(;;){if(!(camTag('regionLandingToBoard'),d.setCamera)(at(t)))return done(false,'camera-rejected',{gap,frames});if(t>=seconds)break;const dt=await d.nextFrame();frames++;t+=Number.isFinite(dt)&&dt>0?Math.min(.1,dt):0;}
+  if(gap.positionM<=X.positionM&&gap.viewDeg<=X.viewDeg&&Math.abs(gap.fovDeg)<=X.fovDeg){stage='write';if(field)field.fieldTurn?.(1);if(gap.positionM<1e-3)await d.nextFrame()/* onewriter: regionBoardHandoff wrote it this frame */;return (camTag('regionLandingToBoard'),d.setCamera)(to)?done(true,'on-board-pose',{gap}):done(false,'camera-rejected',{gap});}
+  if(!field&&!(gap.positionM<=M.positionM&&gap.viewDeg<=M.viewDeg&&Math.abs(gap.fovDeg)<=M.fovDeg))return done(false,'not-at-landing',{gap});
+  stage='blend';const R=REGION_BOARD_LANDING,seconds=field?1.24:Math.min(R.residualS[1],Math.max(R.residualS[0],gap.positionM/R.residualMps)),at=poseBlend(from,to,seconds);let t=0,frames=0;
+  for(;;){if(field)field.fieldTurn?.(Math.min(1,t/seconds));if(!(camTag('regionLandingToBoard'),d.setCamera)(at(t)))return done(false,'camera-rejected',{gap,frames});if(t>=seconds)break;const dt=await d.nextFrame();frames++;t+=Number.isFinite(dt)&&dt>0?Math.min(.1,dt):0;}
   return done(true,'blended',{gap,seconds,frames,frame:{width:v.width,height:v.height}});
  }catch(error){return done(false,'error',{stage,error:String((error as any)?.message||error)});}
 }

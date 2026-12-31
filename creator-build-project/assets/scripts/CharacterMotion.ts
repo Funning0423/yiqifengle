@@ -153,11 +153,14 @@ export function curveSettleTime(c:ReadonlyArray<readonly [number,number]>):numbe
 /** Slope (units/s) of the curve over its key segment containing t (one-sided at the ends). */
 export function curveSlope(c:ReadonlyArray<readonly [number,number]>,t:number):number {const n=c.length;if(n<2)return 0;let i=1;while(i<n-1&&c[i][0]<t-1e-9)i++;
   if(t>=c[n-1][0]-1e-9)i=n-1;const a=c[i-1],b=c[i];return b[0]>a[0]?(b[1]-a[1])/(b[0]-a[0]):0;}
-function curvePoints(v:any):Array<[number,number]>|null {if(!Array.isArray(v)||!v.length)return null;const out:Array<[number,number]>=[];
-  for(let i=0;i<v.length;i++){const p=v[i];if(!Array.isArray(p)||num(p[0])===undefined||num(p[1])===undefined)return null;out.push([p[0],Math.max(0,Math.min(1,p[1]))]);}
+// anim_meta.morph.note: the paired APRON/DRESS seat bases are signed PCA
+// coefficients, including values greater than one. Other morphs remain normalized.
+const SEAT_BASIS=/^seat_bake_(?:sit|stand)_[0-3]$/;
+function curvePoints(v:any,signed=false):Array<[number,number]>|null {if(!Array.isArray(v)||!v.length)return null;const out:Array<[number,number]>=[];
+  for(let i=0;i<v.length;i++){const p=v[i];if(!Array.isArray(p)||num(p[0])===undefined||num(p[1])===undefined)return null;out.push([p[0],signed?p[1]:Math.max(0,Math.min(1,p[1]))]);}
   out.sort((a,b)=>a[0]-b[0]);return out;}
 function parseMorph(m:any):{mesh?:string;curves:MorphCurves}|undefined {if(!m||typeof m!=='object')return undefined;const src=m.curves||{};const curves:MorphCurves={};let n=0;
-  for(const k in src){if(!Object.prototype.hasOwnProperty.call(src,k))continue;const pts=curvePoints(src[k]);if(pts){curves[k]=pts;n++;}}
+  for(const k in src){if(!Object.prototype.hasOwnProperty.call(src,k))continue;const pts=curvePoints(src[k],SEAT_BASIS.test(k));if(pts){curves[k]=pts;n++;}}
   return n||typeof m.mesh==='string'?{mesh:typeof m.mesh==='string'?m.mesh:undefined,curves}:undefined;}
 /** Last key time over all curves (s); 0 when none. */
 export function morphCurveEnd(m:{curves:MorphCurves}|undefined):number {let e=0;if(!m)return 0;for(const k in m.curves){if(!Object.prototype.hasOwnProperty.call(m.curves,k))continue;const c=m.curves[k];if(c.length&&c[c.length-1][0]>e)e=c[c.length-1][0];}return e;}
@@ -500,7 +503,7 @@ export function morphWeights(cfg:MotionConfig,plan:Plan,windDrive:number,out?:{[
     if(b){const fo=o?o.weight:0;w=curveAt(cfg,b.clip,t,b.time)*(1-fo);if(o)w+=curveAt(cfg,o.clip,t,o.time)*fo;}
     const ls=plan.morph||[];for(let i=0;i<ls.length;i++)w+=ls[i].weight*curveAt(cfg,ls[i].clip,t,ls[i].time);
     if(t==='flutter'&&cfg.windToMorphFlutter){const ww=piecewise(cfg.windToMorphFlutter,windDrive);if(ww>w)w=ww;}
-    res[t]=w>0?(w<1?w:1):0;}
+    res[t]=SEAT_BASIS.test(t)?(Number.isFinite(w)?w:0):(w>0?(w<1?w:1):0);}
   return res;}
 /** Structural subset of Cocos MeshRenderer / SkinnedMeshRenderer (3.8.8: setWeight(weight, subMeshIndex, shapeIndex)). */
 export type MorphRendererLike={node?:{name?:string}|null;mesh?:any;enableMorph?:boolean;setWeight(weight:number,subMeshIndex:number,shapeIndex:number):void;
@@ -570,15 +573,15 @@ export class MorphDriver {
   private syncGpuGate(needOn:boolean):void {const r=this.renderer as any;if(!r||this.status!=='ok')return;
     try{const res=applyRendererMorphGate(r,needOn);this.gatePath=res.path;this.gateHasInstance=res.hasInstance;
       if(res.flipped){this.gpuGateOn=!!needOn;this.gateFlips++;}}catch{/* best-effort */}}
-  /** True when any bound tip still has last weight > MORPH_EPS (seat→walk may still be decaying). */
-  private anyLiveLast():boolean {for(const t in this.last){if(!Object.prototype.hasOwnProperty.call(this.last,t))continue;const v=this.last[t];if(v!==undefined&&v>MORPH_EPS)return true;}return false;}
+  /** True when any bound tip still has absolute last weight > MORPH_EPS (seat→walk may still be decaying). */
+  private anyLiveLast():boolean {for(const t in this.last){if(!Object.prototype.hasOwnProperty.call(this.last,t))continue;const v=this.last[t];if(v!==undefined&&Math.abs(v)>MORPH_EPS)return true;}return false;}
   /** Writes weights (target name -> 0..1) to every bound sub-mesh. Returns the number of setWeight calls made.
    *  角色动画bot STANDUP-PERF #4：仅在 |Δw|>MORPH_EPS（或触及精确 0/1）时 setWeight；起身段无整表清零重写、不重置 last。
    *  maxCalls（可选）：起身首几帧软限流，未写完的 target 留待下帧（不清 last）。
    *  FPS：all-zero mesh → tear down morph instance（真卸 GPU COUNT）；起身窗非零 → 再打开。 */
-  apply(w:{[target:string]:number},maxCalls?:number):number {const r=this.renderer;if(!r||this.status!=='ok')return 0;
+  apply(w:{[target:string]:number},maxCalls?:number,heldSeat=false):number {const r=this.renderer;if(!r||this.status!=='ok')return 0;
     let incomingLive=false;
-    for(const t in this.targets){if(!Object.prototype.hasOwnProperty.call(this.targets,t))continue;const v=w[t]!==undefined?w[t]:0;if(v>MORPH_EPS){incomingLive=true;break;}}
+    for(const t in this.targets){if(!Object.prototype.hasOwnProperty.call(this.targets,t))continue;const v=w[t]!==undefined?w[t]:0;if(Math.abs(v)>MORPH_EPS){incomingLive=true;break;}}
     const decaying=this.anyLiveLast();
     // Steady all-zero after first establish: keep GPU unloaded, skip tip walk.
     if(!incomingLive&&!decaying&&this.tipsEstablished){this.syncGpuGate(false);return 0;}
@@ -586,7 +589,11 @@ export class MorphDriver {
     if(incomingLive||decaying)this.syncGpuGate(true);
     let n=0;const cap=maxCalls!==undefined&&maxCalls>=0?maxCalls|0:-1;
     for(const t in this.targets){if(!Object.prototype.hasOwnProperty.call(this.targets,t))continue;const v=w[t]!==undefined?w[t]:0;this.weights[t]=v;const prev=this.last[t];
-      if(prev!==undefined&&!(Math.abs(v-prev)>MORPH_EPS)&&!((v===0||v===1)&&v!==prev))continue;
+      // The last sit_down sample can land < 1e-3 from the hold key.
+      // Settle the four signed cloth channels exactly once, independently
+      // of frame cadence. Keep wind, walking and moving poses budgeted.
+      const settle=heldSeat&&SEAT_BASIS.test(t);
+      if(prev!==undefined&&Math.abs(v-prev)<=(settle?1e-7:MORPH_EPS)&&!((v===0||v===1)&&v!==prev))continue;
       if(cap>=0&&n+this.subMeshes.length>cap)break; // leave whole target for next frame (no partial sub-mesh write)
       try{for(let k=0;k<this.subMeshes.length;k++){r.setWeight(v,this.subMeshes[k],this.targets[t]);n++;}this.last[t]=v;}catch(e){this.status='error';this.reason=String(e);this.renderer=null;this.calls+=n;return n;}}
     this.calls+=n;this.tipsEstablished=true;
@@ -599,7 +606,7 @@ export class MorphDriver {
     if(!this.anyLiveLast()&&this.gpuGateOn===false){this.tipsEstablished=true;return 0;}
     let n=0;
     for(const t in this.targets){if(!Object.prototype.hasOwnProperty.call(this.targets,t))continue;const prev=this.last[t];this.weights[t]=0;
-      if(prev===undefined||!(prev>MORPH_EPS)){if(prev===undefined)this.last[t]=0;continue;}
+      if(prev===undefined||prev===0){if(prev===undefined)this.last[t]=0;continue;}
       try{for(let k=0;k<this.subMeshes.length;k++){r.setWeight(0,this.subMeshes[k],this.targets[t]);n++;}this.last[t]=0;}catch(e){this.status='error';this.reason=String(e);this.renderer=null;this.calls+=n;return n;}}
     this.calls+=n;this.tipsEstablished=true;this.syncGpuGate(false);return n;}
     diagnostics(){const r=this.renderer as any;let hasInst:boolean|null=this.gateHasInstance;try{if(r)hasInst=r._morphInstance!=null;}catch{/* keep */}
@@ -617,6 +624,59 @@ export function supportPose(joints:ReadonlyArray<Joint>):any {
  const fk=(n:any):any=>{if(!n||nodes[n.name]!==n)return {p:[0,0,0],q:[0,0,0,1],s:[1,1,1]};const w=fk(n.parent),p=n.position,q=n.rotation,ss=n.scale,v=rot(w.q,[p.x*w.s[0],p.y*w.s[1],p.z*w.s[2]]);return {p:w.p.map((x:number,i:number)=>x+v[i]),q:mul(w.q,[q.x,q.y,q.z,q.w]),s:[w.s[0]*ss.x,w.s[1]*ss.y,w.s[2]*ss.z]};};
  const h=nodes.hips.position;return {hip:[h.x,h.y,h.z],knees:{'foot.L':fk(nodes['shin.L']).p,'foot.R':fk(nodes['shin.R']).p},thighs:{'foot.L':fk(nodes['thigh.L']).p,'foot.R':fk(nodes['thigh.R']).p},feet:{'foot.L':fk(nodes['foot.L']),'foot.R':fk(nodes['foot.R'])}};
 }
+// Seconds are driven by the clip clock, including speed changes and pause.
+// Each [phase at 60 Hz, sole pitch in degrees, derivative] uses a cubic Hermite
+// segment. These are control knots, not frames advanced by the renderer.
+const STEP_ROLL_L=[
+ [23,-45.2,4.6],[29,-18.2,3.52],[36,-2.3,1.95],[42,10.7,.48],
+ [43,10.96,0],[46,7.19,-2.18],[49,1.12,-1.40],[50,0,0],
+];
+const STEP_ROLL_R=[
+ [42,0,0],[46,-13.7,-4.05],[51,-29.9,-2.16],[59,-43.7,0],
+ [63,-39.4,2.34],[70,-22.6,2.23],[76,-8.4,2.65],
+ [81,3.21,1.06],[82,3.75,0],[85,0,0],
+];
+// The right swing has a double hitch just before the first flat frame.
+// In addition to roll, guide the free ankle along the individual in-place
+// clip's +Z arc and floor height (mm). Never applied to stance or turns.
+const STEP_Z_L=[[25,-39,17.6],[30,46,17.4],[36,153,18.2],[39,205.5,15.2],[41,226,4.1],[42,227,-4.06]];
+const STEP_Z_R=[[67,-69,22],[72,51,25.1],[77,179,25.5],[81,272,16.3],[83.24,293.7,1.3],[84,292,-6.8],[85,280,-11.67]];
+const STEP_Y_R=[[44,105,12.6],[49,167,8.65],[53,184,.67],[56,184.1,-.47],
+ [62,181,-.39],[66,170,-3.9],[70,151,-5.6],[74,128,-5.83],[78,106,-5.56],[80,96.9,-1.37],[82,97.5,-1.01],[83,94.65,-4.48],[85,85,-4.13]];
+const STEP_Y_L=[[23,188,-4.1],[27,166,-5.5],[30,148,-6.3],[32,136,-5.6],[36,113,-5],[39,104,-2.31],[42,97,-4.5]];
+function strideCubic(keys:number[][],phase:number){
+ if(phase<keys[0][0]||phase>keys[keys.length-1][0])return null;
+ for(let i=1;i<keys.length;i++){
+  const a=keys[i-1],b=keys[i];if(phase>b[0])continue;
+  const span=b[0]-a[0],u=(phase-a[0])/span,v=1-u;
+  return (v*v*((1+2*u)*a[1]+u*span*a[2])+u*u*((1+2*v)*b[1]-v*span*b[2]));
+ }
+ return null;
+}
+// The source handoffs land directly on loop samples 44 and 0. The non-looping
+// steps have their own strike positions. Do not restart the cruise envelope.
+const ENTER_L=[
+ [2,2.2,2.4],[7,5.7,0],[10,4.4,-1.16],[17,-19.6,0],[22,-14,2.54],
+ [28,1.87,2.23],[35,12.3,0],[39,9.3,-2.03],[42,3.1,-2.33],[44,0,0]
+];
+const ENTER_R=[
+ [38,0,0],[44,1.58,0],[46,1.22,-.51],[51,-20,-3.24],[56,-27.6,-2.1],
+ [65,-41.7,0],[72,-27,2.87],[79,-12.1,2.72],[86,6.29,0],[90,0,0]
+];
+const STOP_L=[
+ [5,-12.6,-3.82],[11,-20.91,-.35],[21,-31.9,0],[30,-27.7,.54],
+ [38,-19.8,1.39],[44,-9.8,2.39],[51,9.72,0],[54,6.02,-2.33],[58,0,0]
+];
+const STOP_R=[
+ [0,-4.82,-4.23],[5,-23.9,-1.57],[11,-24.1,.4],[21,-32.1,0],[30,-27.6,.46],
+ [38,-19.4,1.58],[45,-7.6,2.24],[51,9.33,0],[54,6.1,-2.4],[58,0,0]
+];
+const SETTLE_ROLL=[
+ [57,1.83,-1.33],[58,-1.24,-2.78],[63,-18,-1.01],[68,-21.3,0],[73,-14.4,2.4],
+ [80,5.12,0],[84,3.53,-1.25],[86,0,0]
+];
+const ENTER_Z_R=[[79,112,18],[83,176,16],[86,231,20.2],[88,272,17],[89.47,293,2.15],[90,291.72,-8]];
+const ENTER_Y_R=[[81,148,-14],[85,118,-6],[88,99,-5.6],[90,90,-4]];
 export class SoleContactSolver {
  private turnPlan:any=null;private settle:any=null;private settleLandings:string[]=[];
  takeSettleLandings(){const a=this.settleLandings;this.settleLandings=[];return a;}
@@ -670,7 +730,7 @@ export class SoleContactSolver {
  constructor(private geometry:any){}
  hasContacts(){return Object.keys(this.anchors).some(b=>this.anchors[b].some(a=>a!==null));}
  reset(){this.turnPlan=null;this.anchors={};this.previous={};this.settle=null;this.settleLandings=[];}
- apply(joints:ReadonlyArray<Joint>,root:readonly number[],yaw:number,enabled:boolean,dt=0,posePlan?:Plan){
+ apply(joints:ReadonlyArray<Joint>,root:readonly number[],yaw:number,enabled:boolean,dt=0,posePlan?:Plan,floorAt?:(x:number,z:number)=>number){
   if(!enabled||!this.geometry){this.reset();return;}
   const nodes:any={};for(let i=0;i<joints.length;i++)nodes[joints[i].name]=joints[i].node;
   const mul=(a:number[],b:number[])=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -681,7 +741,16 @@ export class SoleContactSolver {
   const between=(v:number[],w:number[])=>{const a=unit(v),b=unit(w),d=dot(a,b);if(d<-.999999){const ax=unit(cross(a,Math.abs(a[0])<.9?[1,0,0]:[0,1,0]));return [ax[0],ax[1],ax[2],0];}const q=cross(a,b).concat(1+d);const l=Math.hypot(q[0],q[1],q[2],q[3]);return l<1e-10?[0,0,0,1]:q.map(x=>x/l);};
   const tp=this.turnPlan,baseClip=posePlan?.base?.clip||'',outClip=posePlan?.out?.clip||'',retarget=!!tp&&(baseClip===tp.clip||baseClip==='idle_breathing_loop'&&outClip===tp.clip),turnTime=baseClip===tp?.clip?posePlan!.base!.time:1.5;if(tp&&!retarget)this.turnPlan=null;
   const ss=this.settle;const smooth=(x:number)=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
-  if(ss){ss.t+=Math.max(0,dt);const u=smooth((ss.t-ss.d1)/Math.max(.12,ss.d2));const h=ss.a.hip.map((x:number,i:number)=>x+(ss.b.hip[i]-x)*u);if(ss.bridgeFromYaw!==undefined){const release=smooth((ss.t-.65)/.10),base=nodes.hips.position;for(let i=0;i<3;i++)h[i]+=( [base.x,base.y,base.z][i]-h[i])*release;}if(ss.bridgeFromYaw!==undefined&&ss.t>.45&&ss.t<.75)h[1]-=.0044*Math.sin(Math.PI*(ss.t-.45)/.30)**2;nodes.hips.setPosition(h[0],h[1],h[2]);}
+  if(ss){ss.t+=Math.max(0,dt);const u=smooth((ss.t-ss.d1)/Math.max(.12,ss.d2));const h=ss.a.hip.map((x:number,i:number)=>x+(ss.b.hip[i]-x)*u);if(ss.bridgeFromYaw!==undefined){const release=smooth((ss.t-.65)/.10),base=nodes.hips.position;for(let i=0;i<3;i++)h[i]+=( [base.x,base.y,base.z][i]-h[i])*release;}if(ss.bridgeFromYaw!==undefined&&ss.t>.45&&ss.t<.75)h[1]-=.0044*Math.sin(Math.PI*(ss.t-.45)/.30)**2;
+   // Both motions run while the second boot settles on the sky tread.
+   // Hand the pelvis to the sampled reach before dropping the last
+   // support constraint. The ankle targets and contact events stay live.
+   if(baseClip===CLIP_ROLES.doorReach&&ss.bridgeFromYaw===undefined){
+    const blend=smooth(((posePlan?.base?.time??0)-.318)/.145),p=nodes.hips.position;
+    h[0]+=(p.x-h[0])*blend;h[1]+=(p.y-h[1])*blend;h[2]+=(p.z-h[2])*blend;
+   }
+   nodes.hips.setPosition(h[0],h[1],h[2]);
+  }
   const memo:any={};const fk=(nd:any):any=>{if(!nd||!nodes[nd.name]||nodes[nd.name]!==nd)return {p:[0,0,0],q:[0,0,0,1],s:[1,1,1]};if(memo[nd.name])return memo[nd.name];const w=fk(nd.parent),p=nd.position,r=nd.rotation,s=nd.scale;return memo[nd.name]={p:add(w.p,rot(w.q,[p.x*w.s[0],p.y*w.s[1],p.z*w.s[2]])),q:mul(w.q,[r.x,r.y,r.z,r.w]),s:[w.s[0]*s.x,w.s[1]*s.y,w.s[2]*s.z]};};
   const yq=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
   const solvedLateral:{[bone:string]:number}={};
@@ -697,6 +766,26 @@ export class SoleContactSolver {
    let shift=[0,0,0];if(residual.length){for(const axis of [0,2]){let lo=Infinity,hi=-Infinity;for(let k=0;k<residual.length;k++){lo=Math.min(lo,residual[k][axis]);hi=Math.max(hi,residual[k][axis]);}shift[axis]=(lo+hi)/2;}}
    else if(!active.some((x:boolean)=>x)&&this.previous[b])shift=this.previous[b].map(x=>x*Math.pow(.8,dt*60));
    for(let k=0;k<points.length;k++)if(active[k]&&!anchors[k])anchors[k]=add(world[k],shift);
+   // The preceding curved stride can leave the heel and toe with opposite
+   // anchor errors. Retire that old twist while the whole foot is down,
+   // before the set of supporting vertices shrinks to just the toe.
+   // This preserves the current solved position. Later steps still use the
+   // original contact and clearance tests, with no persistent state.
+   if(!side&&phase>=0&&phase<.027&&!ss&&!retarget&&!stepTarget&&!posePlan?.out&&residual.length>=120){
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(const p of residual){
+     minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);
+     minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);
+    }
+    // More than 58 mm of diagonal spread across this 195-point last.
+    // Milder turns and short edge contacts retain their original anchors.
+    if(Math.hypot(maxX-minX,maxZ-minZ)>.058){
+     for(let k=0;k<points.length;k++)if(active[k]&&anchors[k]){
+      const a=anchors[k]!;
+      a[0]=world[k][0]+shift[0];a[2]=world[k][2]+shift[2];
+     }
+    }
+   }
    // Ground correction only lifts penetrating geometry; it never pulls a swing foot down.
    shift[1]=Math.max(0,root[1]-Math.min(...world.map((p:number[])=>p[1])));
    if(retarget){const leg=tp.legs[b],seg=leg.segments.find((x:any)=>turnTime>=x.a&&turnTime<=x.z),hp=add(fw.p,rot(fw.q,tp.heel[b].map((x:number,i:number)=>x*fw.s[i]))),actual=add(root.slice() as number[],rot(yq,hp));let goal=leg.initial;
@@ -729,9 +818,24 @@ export class SoleContactSolver {
     const clearance=freeP[1]+Math.min(...scaled.map((p:number[])=>rot(fw.q,p)[1]));
     const calf=sub(freeP,sw.p),lean=Math.atan2(Math.hypot(calf[0],calf[2]),Math.abs(calf[1]));
     const forwardLocal=relax.forward[b];
-    if(forwardLocal&&(stepTarget||!active.some((x:boolean)=>x))&&clearance>.008&&(stepTarget||lean>.10)){
+    if(forwardLocal&&(stepTarget||!active.some((x:boolean)=>x))&&clearance>.008&&(stepTarget||lean>.10||(baseClip==='walk_loop'&&!ss))){
      const forward=unit(rot(fw.q,forwardLocal)),pitch=Math.asin(Math.max(-1,Math.min(1,forward[1])));
-     const weight=smooth((clearance-.008)/.028)*(stepTarget?1:smooth((lean-.10)/.30)),goal=-relax.toe_down_deg*Math.PI/180;
+     // The walk loop has two different strike times (22 and 43 samples at 30 Hz).
+     // Relax the toes through mid-swing, then let the heel lead before contact.
+     // This envelope is stateless: render rate, time warp and pauses cannot introduce lag.
+     const oldWeight=smooth((clearance-.008)/.028)*(stepTarget?1:smooth((lean-.10)/.30));
+     // At the dial the trailing foot is still off the ground when the
+     // walking loop yields to the settle. Enter toe relaxation continuously.
+     let weight=stepTarget&&ss?.a?.onSunCourt?oldWeight*smooth(stepTarget.u/.33):oldWeight;
+     if(baseClip==='walk_loop'&&!ss&&!stepTarget){
+      const strike=b==='foot.L' ? .733333 : 1.433333;
+      const remaining=(strike-phase+1.433333)%1.433333;
+      const release=smooth((remaining-.275)/.18);
+      const lift=smooth((.766-remaining)/.18);
+      const airborne=smooth((clearance-.012)/.014);
+      weight+=airborne*(lift*release-oldWeight)*(1-(posePlan?.out?.weight||0));
+     }
+     const goal=-relax.toe_down_deg*Math.PI/180;
      const angle=Math.max(0,pitch-goal)*weight,right=unit(cross([0,1,0],forward));
      const correction=[right[0]*Math.sin(angle/2),right[1]*Math.sin(angle/2),right[2]*Math.sin(angle/2),Math.cos(angle/2)];
      const oldQ=fw.q;fw.q=mul(correction,fw.q);relaxed=angle>1e-8;
@@ -741,11 +845,134 @@ export class SoleContactSolver {
     }
    }
    this.previous[b]=shift;this.maxCorrectionMm=Math.max(this.maxCorrectionMm,norm(shift)*1000);const delta=rot(inv(yq),shift);
+   // Move the rigid boot through the swing and roll it about the rear contact
+   // at left heel strike. Keep the authored anchors and their decay intact.
+   if(relax&&!ss&&!retarget&&!stepTarget&&relax.forward[b]&&posePlan?.base&&
+      (phase>=0||baseClip==='walk_start'||baseClip==='walk_stop_bodyL'||baseClip==='walk_stop_bodyR')){
+    const frame=60*(phase>=0?phase:posePlan.base.time),blend=1-(posePlan.out?.weight||0);
+    const loop=phase>=0;
+    let goal:number|null=null,ramp=1,land=0,toe=false;
+    const start=baseClip==='walk_start',lift=start?frame-92:frame;
+    if(loop){
+     toe=!side&&frame>1&&frame<7;
+     goal=toe?0:strideCubic(side?STEP_ROLL_R:STEP_ROLL_L,frame);
+     if(!side&&!toe){ramp=smooth((frame-23)/3);land=smooth((frame-33)/9);}
+     if(side){ramp*=smooth((85-frame)/.73);land=1-smooth((frame-42.5)/1.5);}
+    }else if(start&&!side&&lift>1&&lift<7){
+     toe=true;goal=0;
+    }else if(start){
+     goal=strideCubic(side?ENTER_R:ENTER_L,frame);
+     ramp=side?smooth((frame-38)/2):smooth((frame-2)/3)*smooth((44-frame)/2);
+     land=side?1-smooth((frame-46)/4)+smooth((frame-83)/6):1-smooth((frame-10)/5)+smooth((frame-25)/10);
+    }else if((baseClip==='walk_stop_bodyR')===!!side){
+     goal=strideCubic(side?STOP_R:STOP_L,frame);
+     ramp=(side?1:smooth((frame-5)/3))*smooth((58-frame)/2);
+     land=smooth((frame-44)/7);
+    }else if(!side&&frame<=6){
+     goal=strideCubic(STEP_ROLL_L,44+frame);land=1;
+    }else{
+     goal=strideCubic(SETTLE_ROLL,frame);
+     land=1-smooth((frame-58)/4)+smooth((frame-74)/4);
+     ramp=smooth(frame-57)*smooth((86-frame)/2);
+    }
+    if(goal!==null){
+     const front=unit(rot(fw.q,relax.forward[b])),pitch=Math.asin(Math.max(-1,Math.min(1,front[1])));
+     const w=blend*ramp;
+     const rise=toe?2.23*smooth((lift-1)/3)*smooth((7-lift)/3):0;
+     const angle=w*(toe?rise*Math.PI/180:pitch-goal*Math.PI/180),axis=unit(cross([0,1,0],front));
+     if(w>0){
+      const old=fw.q,q=mul(axis.map(x=>x*Math.sin(angle/2)).concat(Math.cos(angle/2)),old);
+      const low=(r:number[])=>{
+       const X=2*(r[0]*r[1]+r[3]*r[2])*fw.s[0],Y=(1-2*(r[0]*r[0]+r[2]*r[2]))*fw.s[1],Z=2*(r[1]*r[2]-r[3]*r[0])*fw.s[2];
+       let h=Infinity;for(let i=0;i<points.length;i++){const p=points[i];h=Math.min(h,X*p[0]+Y*p[1]+Z*p[2]);}return h;
+      };
+      const lowest=low(q),oldY=delta[1];delta[1]+=low(old)-lowest;
+      if(toe||land>0){
+       // The last descending step rolls over the inside of the rounded heel.
+       const inward=!loop&&!start&&frame>42&&frame<58?1-smooth((frame-52)/2.5):0;
+       const heel=(toe?[0,.148182,.016856]:[(side?-1:1)*.013011*inward,-.005659+.00005*inward,.093777-.001702*inward]).map((x,i)=>x*fw.s[i]);
+       const shift=sub(rot(old,heel),rot(q,heel)),pivot=toe?1:land;
+       delta[0]+=pivot*shift[0];delta[2]+=pivot*shift[2];
+      }
+      if(loop&&!toe&&!active.some((x:boolean)=>x)){
+       const free=fw.p[1]+delta[1]+lowest;
+       const vy=strideCubic(side?STEP_Y_R:STEP_Y_L,frame);
+       const vz=strideCubic(side?STEP_Z_R:STEP_Z_L,frame);
+       const guide=side?smooth((frame-44)/4)*smooth((84.45-frame)/1.46):smooth((frame-23)/4)*smooth((42-frame)/3);
+       // Keep the near-ground minimum and at least 12 mm of clearance elsewhere.
+       if(vy!==null)delta[1]+=blend*guide*Math.max(Math.min(0,.012-free),vy*.001-fw.p[1]-delta[1]);
+       const drift=side?smooth((frame-67)/4)*smooth((84.42-frame)/.74):smooth((frame-25)/3)*smooth((42-frame)/1.5);
+       if(vz!==null)delta[2]+=blend*drift*(vz*.001-fw.p[2]-delta[2]);
+      }
+      // A flexed knee must stay behind the apron and the moving skirt.
+      if(!loop&&!start&&frame>(side?9:5)&&frame<50&&!active.some((x:boolean)=>x)){
+       const free=fw.p[1]+delta[1]+lowest;
+       const h=blend*(side?smooth((frame-9)/7):smooth((frame-5)/4))*smooth((50-frame)/4);
+       delta[1]+=h*Math.max(Math.min(0,.012-free),oldY-delta[1]-(side?.022:.029)*smooth((frame-26)/7));
+      }
+      if(baseClip==='walk_stop_bodyL'&&side&&frame>60&&frame<76&&!active.some((x:boolean)=>x)){
+       const free=fw.p[1]+delta[1]+lowest;
+       const room=smooth((frame-60)/5)*smooth((76-frame)/5);
+       delta[1]+=blend*room*Math.max(Math.min(0,.012-free),oldY-delta[1]-.011);
+      }
+      if(start&&!active.some((x:boolean)=>x)){
+       const free=fw.p[1]+delta[1]+lowest;
+       const room=side?smooth((frame-64)/7)*smooth((86-frame)/5):smooth((frame-11)/4)*smooth((30-frame)/5);
+       delta[1]+=blend*room*Math.max(Math.min(0,.012-free),oldY-delta[1]-(side?.027:.021));
+      }
+      if(start&&side&&!active.some((x:boolean)=>x)&&frame>79&&frame<=90){
+       const free=fw.p[1]+delta[1]+lowest;
+       const vy=strideCubic(ENTER_Y_R,frame),vz=strideCubic(ENTER_Z_R,frame);
+       const a=blend*smooth((frame-79)/3)*smooth((90-frame)/.78);
+       if(vy!==null)delta[1]+=a*Math.max(Math.min(0,.012-free),vy*.001-fw.p[1]-delta[1]);
+       if(vz!==null)delta[2]+=a*(vz*.001-fw.p[2]-delta[2]);
+      }
+      fw.q=q;relaxed=true;
+     }
+    }
+   }
    // Isolated corridor trial. Only middle swing; zero value/velocity/acceleration at support boundaries.
    // This does not raise the ankle, change the foot orientation, or accumulate an anchor offset.
    if(!ss&&posePlan){const bump=(clip:string,time:number)=>{if(clip!=='walk_loop')return 0;const phase=((time%1.433333)+1.433333)%1.433333,center=b==='foot.L'?.45:1.16,u=(phase-center)/.20;return Math.abs(u)<1?Math.cos(Math.PI*u/2)**4:0;},out=posePlan.out,w=out?out.weight:0,base=posePlan.base,v=(base?bump(base.clip,base.time)*(1-w):0)+(out?bump(out.clip,out.time)*w:0);const other=b==='foot.L'?'foot.R':'foot.L',otherShift=solvedLateral[other]||0,inward=b==='foot.L'?Math.min(0,otherShift):Math.max(0,otherShift);delta[0]+=((b==='foot.L'?-1:1)*(b==='foot.L'?0.006:0.0095)+inward)*v;
+    // Ease the passing boot around the planted one before the toe meets
+    // the opposite cuff. Only change free swing. Keep the original heel,
+    // foot orientation and support solver intact. No persistent state.
+    if(!side&&phase>.137&&phase<.715&&!retarget&&!stepTarget&&!active.some(Boolean)){
+     let free=Infinity;
+     for(const p of world)free=Math.min(free,p[1]-root[1]);
+     const spread=(centre:number,width:number)=>{
+      const u=(phase-centre)/width;
+      return Math.abs(u)<1?Math.cos(Math.PI*.5*u)**4:0;
+     };
+     const turn=Math.min(.125,-inward);
+     const lead=(.006+turn)*(spread(.44,.27)-spread(.45,.20));
+     const gap=.012*spread(.48,.235);
+     // Delay forward travel slightly under the skirt so the bending knee
+     // stays behind the hem while clearing the opposite boot.
+     const release=(1-w)*smooth((free-.012)/.012);
+     delta[0]-=(lead+gap)*release;
+     delta[2]-=(.0175+.065*turn)*spread(.35,.213)*release;
+    }
     if(v>0)if((globalThis as any).__characterMotionEvidence===true) ((globalThis as any).__corridorDynamic ||= []).push({bone:b,phase,otherShiftM:otherShift,inwardFollowM:inward*v});
     if(v>0)if((globalThis as any).__characterMotionEvidence===true) ((globalThis as any).__corridorEvidence ||= []).push({bone:b,offsetM:(b==='foot.L'?-1:1)*(b==='foot.L'?0.006:0.0095)*v});}
+   // Apply the actual floor after the authored roll and the horizontal
+   // foot locks. IK below preserves foot orientation and both bone lengths.
+   // Do not feed the rise back into anchors or the next frame's swing.
+   if(floorAt&&!retarget&&Math.abs(root[1])<.001){
+    const origin=rot(yq,add(fw.p,delta)),q=mul(yq,fw.q);
+    const X=root[0]+origin[0],Y=root[1]+origin[1],Z=root[2]+origin[2];
+    const a=q[0],c=q[1],e=q[2],w=q[3],xs=fw.s[0],ys=fw.s[1],zs=fw.s[2];
+    let rise=0;
+    for(let i=0;i<points.length;i++){
+     const point=points[i],x=point[0]*xs,y=point[1]*ys,z=point[2]*zs;
+     const u=2*(c*z-e*y),v=2*(e*x-a*z),r=2*(a*y-c*x);
+     const dy=Y+y+w*v+e*u-a*r;
+     if(dy>.04)continue;
+     const h=floorAt(X+x+w*u+c*r-e*v,Z+z+w*r+a*v-c*u);
+     if(h>0&&h-dy>rise)rise=h-dy;
+    }
+    if(rise>0)delta[1]+=rise;
+   }
    if(norm(delta)<1e-9&&!stepTarget&&!relaxed)continue;
    
    // Isolated first-return fixture: actual preplanned forefoot support edge, no MTP joint.
@@ -804,6 +1031,34 @@ export class SoleContactSolver {
    perp=unit(perp);
    const knee=add(tw.p,add(axis.map(v=>v*x),perp.map(v=>v*h))),upper=mul(between(sub(sw.p,tw.p),sub(knee,tw.p)),tw.q),sr=shin.rotation,base=mul(upper,[sr.x,sr.y,sr.z,sr.w]),ft=foot.position,lower=mul(between(rot(base,[ft.x,ft.y,ft.z]),sub(target,knee)),base);
    const tq=mul(inv(fk(thigh.parent).q),upper),sq=mul(inv(upper),lower),fq=mul(inv(lower),fw.q);thigh.setRotation(tq[0],tq[1],tq[2],tq[3]);shin.setRotation(sq[0],sq[1],sq[2],sq[3]);foot.setRotation(fq[0],fq[1],fq[2],fq[3]);
+  }
+  // After planting a foot, its calf can travel behind the animated skirt.
+  // Fit the back panel to the solved legs in actor space. Follow the calf as
+  // the knee unlocks, then let the cloth settle before the next swing.
+  const back=nodes['skirt.back'],hem=nodes['skirt.back.low'];
+  if(!ss&&phase>=0&&back&&hem?.parent===back&&back.parent===nodes.hips){
+   const panel=fk(back),p=panel.p;
+   const tilt=(q:number[])=>{const a=rot(q,[0,1,0]);return Math.atan2(-a[2],-a[1]);};
+   const top=tilt(panel.q),fold=tilt(fk(hem).q)-top;
+   const angle=(y:number,z:number,r:number)=>Math.atan2(p[2]-z+r,p[1]-y)-top;
+   let pressure=0;
+   for(const side of ['L','R']){
+    const u=side==='L'?(phase+.70)%1.433333:phase;
+    const envelope=smooth((u-.115)/.219)*smooth((.982-u)/.253);
+    if(!envelope||!nodes['shin.'+side]||!nodes['foot.'+side])continue;
+    // The solver's memo holds the input rotations. Re-read only this chain.
+    memo['thigh.'+side]=memo['shin.'+side]=memo['foot.'+side]=undefined;
+    const k=fk(nodes['shin.'+side]).p,a=fk(nodes['foot.'+side]).p;
+    const calf=angle(.47*k[1]+.53*a[1],.47*k[2]+.53*a[2],.052)-.27*fold;
+    const gap=Math.max(angle(k[1],k[2],.044),calf);
+    pressure=Math.max(pressure,envelope*smooth((gap+.081)/.069));
+   }
+   // Bound the lift to 0.05 rad. Never move the hips, skirt anchors or feet.
+   const half=.025*pressure*(1-(posePlan?.out?.weight??0));
+   if(half>0){
+    const q=mul(inv(fk(back.parent).q),mul([Math.sin(half),0,0,Math.cos(half)],panel.q));
+    back.setRotation(q[0],q[1],q[2],q[3]);
+   }
   }
   if(ss){if(ss.t>=ss.d1&&ss.landed<1){this.settleLandings.push(ss.first);ss.landed=1;}if(ss.t>=ss.d1+ss.d2&&ss.landed<2){this.settleLandings.push(ss.first==='foot.L'?'foot.R':'foot.L');ss.landed=2;}if((globalThis as any).__characterMotionEvidence===true) ((globalThis as any).__settleEvidence ||= []).push({time:ss.t,first:ss.first,d1:ss.d1,d2:ss.d2,total:ss.total});if(ss.t>=ss.total){this.settle=null;this.anchors={};this.previous={};}}
  }

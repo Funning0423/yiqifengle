@@ -1,0 +1,129 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec",
+  "files": [],
+  "subMetas": {
+    "75aaf": {
+      "importer": "gltf-mesh",
+      "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@75aaf",
+      "displayName": "",
+      "id": "75aaf",
+      "name": "TideOuterShore.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 54585
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4001f": {
+      "importer": "gltf-mesh",
+      "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@4001f",
+      "displayName": "",
+      "id": "4001f",
+      "name": "TideContactSwash.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 1836
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5f31f": {
+      "importer": "gltf-material",
+      "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@5f31f",
+      "displayName": "",
+      "id": "5f31f",
+      "name": "sand.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "7a702": {
+      "importer": "gltf-material",
+      "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@7a702",
+      "displayName": "",
+      "id": "7a702",
+      "name": "foam.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ec0c1": {
+      "importer": "gltf-scene",
+      "uuid": "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@ec0c1",
+      "displayName": "",
+      "id": "ec0c1",
+      "name": "shore.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@75aaf",
+        "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@4001f"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@5f31f",
+        "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@7a702"
+      ],
+      "scenes": [
+        "996b67c0-e37b-4b6e-b9e9-fffbca46d5ec@ec0c1"
+      ]
+    }
+  }
+}

@@ -1,13 +1,36 @@
 /** L18 「刻名的桥」 (r04-lake-06) → ending (TR9) and 回小岛 (pure; no cc imports). The last lakeside challenge's registered win shows 「继续」 on the
  *  result page; it runs a WindWipe (vehicle: 3D 风铃) under which the EndingScreen (v2 lake view) is built. 回小岛 runs another
  *  WindWipe under which the board exits normally (saves already written at result.saved) and she is stood on the island. */
-export const LAKE_STAGE_COUNT=4;
-/** Result-page gate: a registered (saved) regional-r05 win of the last lake stage with all four lake records. */
-export function endingAvailable(world:{state?:string;needsResume?:boolean}|null|undefined,b:any):boolean{
-  if(!world||world.state!=='level'||world.needsResume||!b)return false;
-  if(b.provider!=='regional-r05'||b.state!=='result.saved'||!b.result?.completionRecorded||b.nextStageId)return false;
-  if(b.active?.region!=='lake')return false;
-  const ids=Object.keys(b.progress?.records||{}).filter(id=>/-lake-/.test(id));return ids.length>=LAKE_STAGE_COUNT;
+import {LAKESIDE_STAGE_IDS,LAKESIDE_BRIDGE_ID} from '../region/RegionNodeProgress';
+export const LAKE_STAGE_COUNT=LAKESIDE_STAGE_IDS.length;
+
+/** Only the current, durably won bridge attempt can close this chapter.
+ * Receipt validation belongs to the regional provider, including legacy
+ * revisions. Ignore unrelated keys instead of counting region substrings. */
+function wonBridge(b:any):boolean{
+ return !!b&&!b.hidden&&!b.readOnly&&!b.error&&b.provider==='regional-r05'&&
+   b.state==='result.saved'&&b.result?.outcome==='won'&&b.result.saved===true&&
+   b.result.completionRecorded===true&&!b.nextStageId&&b.active?.region==='lake'&&
+   b.active.stageId===LAKESIDE_BRIDGE_ID&&b.active.status==='won';
+}
+function recorded(r:any,id:string):boolean{
+ const win=r&&Object.prototype.hasOwnProperty.call(r,id)?r[id]:null;
+ return !!win&&Number.isSafeInteger(win.clears)&&win.clears>0&&
+    Number.isInteger(win.bestStars)&&win.bestStars>=1&&win.bestStars<=3;
+}
+export function endingAvailable(world:{state?:string;hidden?:boolean;needsResume?:boolean}|null|undefined,b:any):boolean{
+ return !!world&&world.state==='level'&&!world.hidden&&!world.needsResume&&wonBridge(b)&&
+    b.regionComplete===true&&LAKESIDE_STAGE_IDS.every(id=>recorded(b.progress?.records,id));
+}
+/** Older journals can contain a bridge win with gaps. Let the normal
+ * selection and admission checks open the first playable missing entry. */
+export function registeredNext(b:any):string|null{
+ if(b?.nextStageId)return b.nextStageId;
+ if(!wonBridge(b)||b.regionComplete!==false||!Array.isArray(b.stages))return null;
+ const records=b.progress?.records;
+ if(!recorded(records,LAKESIDE_BRIDGE_ID))return null;
+ const gap=LAKESIDE_STAGE_IDS.find(id=>!recorded(records,id));
+ return gap&&b.stages.some((s:any)=>s.id===gap&&s.region==='lake'&&s.unlocked===true&&!s.record)?gap:null;
 }
 /** Ending v2 art (UI设计部 ui/post-island-ui 94b821fd SPEC §3): layered Blender renders of the real lakeside scene
  *  (lakeside_r5h3.blend, camera on the south shore looking north, 20 mm), day and night lit separately. Source frames are
@@ -72,18 +95,35 @@ export function endingLayoutChecks(w:number,h:number,safeBottom:number=0){
     sealsFit:(L.seals.rows===1?8:4)*L.seals.sp+L.seals.d<=w-40+1e-6};
 }
 export interface EndingHost{
-  wipe(o:{kind:string;content:{vehicle:'chime'|null;sign:string|null}|null;work:()=>Promise<{ok:boolean;reason?:string}>;ready:()=>boolean}):Promise<{ok:boolean;reason?:string}>;
+  wipe(o:{kind:string;content:{vehicle:'chime'|null;sign:string|null}|null;work:()=>Promise<{ok:boolean;reason?:string}>;ready:()=>boolean}):Promise<{ok:boolean;reason?:string;readyAtReveal?:boolean}>;
   showEnding():void;hideEnding():void;endingShown():boolean;
   exitLevel():{ok:boolean;reason?:string};toIsland():{ok:boolean;reason?:string};state():string;islandMusic():void;
+  visible?():boolean;
   markComplete?():void;
 }
 export async function playEnding(h:EndingHost){
-  return h.wipe({kind:'ending',content:{vehicle:'chime',sign:null},ready:()=>h.endingShown(),
-    work:async()=>{h.showEnding();try{h.markComplete?.();}catch{}return {ok:true};}});
+  const ready=()=>h.endingShown()&&h.visible?.()!==false;
+  const r=await h.wipe({kind:'ending',content:{vehicle:'chime',sign:null},ready,
+    work:async()=>{
+      if(h.visible?.()===false)return {ok:false,reason:'cancelled'};
+      h.showEnding();return {ok:true};
+    }});
+  if(!r.ok)return r;
+  if(r.readyAtReveal===false||!ready())return {ok:false,reason:'ending-not-ready'};
+  try{h.markComplete?.();}catch{}
+  return r;
 }
 export async function endingToIsland(h:EndingHost){
-  return h.wipe({kind:'ending-home',content:null,ready:()=>h.state()==='island',work:async()=>{
-    h.hideEnding();const ex=h.exitLevel();if(!ex.ok&&h.state()==='level')return ex;
-    if(h.state()!=='island'){const r=h.toIsland();if(!r.ok)return r;}
-    return h.state()==='island'?{ok:true}:{ok:false,reason:'ending-home-wrong-state:'+h.state()};}});
+  const ready=()=>h.state()==='island'&&h.visible?.()!==false;
+  const r=await h.wipe({kind:'ending-home',content:null,ready,work:async()=>{
+    if(h.visible?.()===false)return {ok:false,reason:'cancelled'};
+    const ex=h.exitLevel();if(!ex.ok)return ex;
+    if(h.state()!=='island'){const back=h.toIsland();if(!back.ok)return back;}
+    if(!ready())return {ok:false,reason:'ending-home-wrong-state:'+h.state()};
+    // Keep the retry button alive through a rejected exit or return.
+    h.hideEnding();return {ok:true};
+  }});
+  if(r.ok&&(r.readyAtReveal===false||!ready()))return {ok:false,reason:'ending-home-not-ready'};
+  return r;
 }
+

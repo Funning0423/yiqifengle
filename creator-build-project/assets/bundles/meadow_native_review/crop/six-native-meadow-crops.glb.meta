@@ -1,0 +1,239 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4",
+  "files": [],
+  "subMetas": {
+    "24632": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@24632",
+      "displayName": "",
+      "id": "24632",
+      "name": "Sugar pea • open pod.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 1932
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "50765": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@50765",
+      "displayName": "",
+      "id": "50765",
+      "name": "Carrot • forked crown.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 1748
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "95834": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@95834",
+      "displayName": "",
+      "id": "95834",
+      "name": "Damson • bloom.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 1936
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1d1b9": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@1d1b9",
+      "displayName": "",
+      "id": "1d1b9",
+      "name": "Poppy • silk cup.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 3372
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "9b5cc": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@9b5cc",
+      "displayName": "",
+      "id": "9b5cc",
+      "name": "Spring turnip • ivory.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 836
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e420b": {
+      "importer": "gltf-mesh",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@e420b",
+      "displayName": "",
+      "id": "e420b",
+      "name": "Oats • tied panicle.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 5386
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5979f": {
+      "importer": "gltf-material",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@5979f",
+      "displayName": "",
+      "id": "5979f",
+      "name": "matte.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5e4bf": {
+      "importer": "gltf-material",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@5e4bf",
+      "displayName": "",
+      "id": "5e4bf",
+      "name": "leaf.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "dc44b": {
+      "importer": "gltf-material",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@dc44b",
+      "displayName": "",
+      "id": "dc44b",
+      "name": "skin.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ac77c": {
+      "importer": "gltf-material",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@ac77c",
+      "displayName": "",
+      "id": "ac77c",
+      "name": "bloom.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "c216e": {
+      "importer": "gltf-scene",
+      "uuid": "c92cc436-59d8-4727-a4a7-78ed79b15ce4@c216e",
+      "displayName": "",
+      "id": "c216e",
+      "name": "six-native-meadow-crops.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@1d1b9",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@24632",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@95834",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@9b5cc",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@e420b",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@50765"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@5979f",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@5e4bf",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@dc44b",
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@ac77c"
+      ],
+      "scenes": [
+        "c92cc436-59d8-4727-a4a7-78ed79b15ce4@c216e"
+      ]
+    }
+  }
+}

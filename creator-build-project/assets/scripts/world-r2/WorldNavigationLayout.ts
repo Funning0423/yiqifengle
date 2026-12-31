@@ -1,9 +1,10 @@
+import {filmInset} from '../ui/FilmInset';
 /** Restored primary/secondary hierarchy: one journey action on the island.
  * Chapter selection belongs inside the journey journal, not a button grid. */
 export const ISLAND_NAV_IDS=['mainline'] as const;
 export function worldNavigationLayout(width:number,height:number){
   if(![width,height].every(Number.isFinite)||width<=0||height<=0)throw Error('Invalid navigation frame');
-  const portrait=width<height,bottom=portrait?50:33;
+  const portrait=width<height,bottom=portrait?50+filmInset():33;
   const landscapeRow=!portrait&&width>=568;
   const primaryWidth=landscapeRow?Math.min(250,width-344):Math.min(250,width-64);
   return {portrait,supported:width>=320&&height>=320,
@@ -17,7 +18,7 @@ export function worldNavigationLayout(width:number,height:number){
  * at ~84-88% of the screen height). Island slots above are deliberately unchanged. */
 export const REGION_NAV_GAP=12;
 export function regionNavigationRow(width:number,height:number){
-  const portrait=width<height,h=48,safe=portrait?(height>=780?42:16):16;
+  const portrait=width<height,h=48,safe=portrait?(height>=780?42:16)+filmInset():16;
   const w=Math.min(170,(width-48-REGION_NAV_GAP)/2),y=-height/2+safe+h/2,dx=(w+REGION_NAV_GAP)/2;
   return {mainline:{x:-dx,y,width:w,height:h},home:{x:dx,y,width:w,height:h}};
 }
@@ -38,3 +39,4 @@ export function mainlineLockForState(lockUntil:number,state:string,now:number):n
  *  文字底板、VisibleLabel）原来仍按 250 宽建，超出屏幕。按根节点实际尺寸重排：底板 = 根尺寸，文字框 = 根宽 −12（≥0）、高 ≤25。纯函数。 */
 export function signChildLayout(width:number,height:number){const w=Math.max(0,width),h=Math.max(0,height);
  return {surface:{width:w,height:h},label:{width:Math.max(0,w-12),height:Math.min(25,h)}};}
+

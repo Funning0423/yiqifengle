@@ -84,8 +84,8 @@ export function toolSlots(l: BoardLayout, n: number): number[] {
 }
 /** Board tool bar: at most 3, priority 星光 > 风语铃 > 潮汐瓶 > regional, only tools in stock at the start of the run. */
 export const TOOL_PRIORITY: readonly string[] = ['bomb', 'windBell', 'tideBottle', 'tideNet', 'sunSeed', 'starShears', 'tideAnchor', 'prismShift'];
-export function pickToolBar(tools: ReadonlyArray<{ kind: string; count: number }>): string[] {
-  const ranked = tools.filter(t => t.kind !== 'pearl' && t.count > 0).map(t => t.kind);
+export function pickToolBar(tools: ReadonlyArray<{ kind: string; count: number }>,used?:ReadonlySet<string>): string[] {
+  const ranked = tools.filter(t => t.kind !== 'pearl' && (t.count > 0 || used?.has(t.kind))).map(t => t.kind);
   ranked.sort((a, b) => rank(a) - rank(b));
   return ranked.slice(0, 3);
 }

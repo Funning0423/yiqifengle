@@ -1,0 +1,587 @@
+// Copyright (c) 2017-2022 Xiamen Yaji Software Co., Ltd.
+
+CCEffect %{
+  techniques:
+  - name: opaque
+    passes:
+    - vert: standard-vs
+      frag: standard-fs
+      properties: &props
+        skyMoss: { value: black }
+        skyRoots: { value: black }
+        skyPulseMask: { value: black }
+        tilingOffset:                     { value: [1.0, 1.0, 0.0, 0.0] }
+        mainColor:                        { value: [1.0, 1.0, 1.0, 1.0], target: albedo, linear: true, editor: { displayName: Albedo, type: color } }
+        albedoScale:                      { value: [1.0, 1.0, 1.0], target: albedoScaleAndCutoff.xyz }
+        alphaThreshold:                   { value: 0.5, target: albedoScaleAndCutoff.w, editor: { parent: USE_ALPHA_TEST, slide: true, range: [0, 1.0], step: 0.001 } }
+        occlusion:                        { value: 0.0, target: pbrParams.x, editor: { slide: true, range: [0, 1.0], step: 0.001 } }
+        roughness:                        { value: 0.5, target: pbrParams.y, editor: { slide: true, range: [0, 1.0], step: 0.001 } }
+        metallic:                         { value: 0.0, target: pbrParams.z, editor: { slide: true, range: [0, 1.0], step: 0.001 } }
+        specularIntensity:                { value: 0.5, target: pbrParams.w, editor: { slide: true, range: [0.0, 1.0], step: 0.001 } }
+        emissive:                         { value: [0.0, 0.0, 0.0, 1.0], linear: true, editor: { type: color } }
+        emissiveScale:                    { value: [1.0, 1.0, 1.0], target: emissiveScaleParam.xyz }
+        normalStrength:                   { value: 1.0, target: emissiveScaleParam.w, editor: { parent: USE_NORMAL_MAP, slide: true, range: [0, 5.0], step: 0.001 } }
+        anisotropyIntensity:              { value: 1.0, target: anisotropyParam.x, editor: { parent: IS_ANISOTROPY, slide : true, range : [0.0, 1.0] , step : 0.0001 } }
+        anisotropyRotation:               { value: 0.0, target: anisotropyParam.y, editor: { parent: IS_ANISOTROPY, slide : true, range : [0, 1.0] , step : 0.0001 } }
+        anisotropyMapResolutionHeight:    { value: 0.0, target: anisotropyParam.w, editor: { parent: FIX_ANISOTROPIC_ROTATION_MAP } }
+        addOnShadowBias:                  { value: 0.0, target: anisotropyParam.z }
+        mainTexture:                      { value: grey, target: albedoMap, editor: { displayName: AlbedoMap } }
+        normalMap:                        { value: normal }
+        pbrMap:                           { value: grey }
+        occlusionMap:                     { value: white }
+        emissiveMap:                      { value: grey }
+        anisotropyMap:                    { value: black, editor : { parent: IS_ANISOTROPY } }
+        anisotropyMapNearestFilter:       { value: black, editor : { parent: FIX_ANISOTROPIC_ROTATION_MAP } }
+    - &forward-add
+      vert: standard-vs
+      frag: standard-fs
+      phase: forward-add
+      propertyIndex: 0
+      embeddedMacros: { CC_FORWARD_ADD: true }
+      depthStencilState:
+        depthFunc: equal
+        depthTest: true
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: one
+          blendDst: one
+          blendSrcAlpha: zero
+          blendDstAlpha: one
+    - &shadow-caster
+      vert: shadow-caster-vs
+      frag: shadow-caster-fs
+      phase: shadow-caster
+      propertyIndex: 0
+      rasterizerState:
+        cullMode: front
+      properties:
+        tilingOffset:   { value: [1.0, 1.0, 0.0, 0.0] }
+        mainColor:      { value: [1.0, 1.0, 1.0, 1.0], target: albedo, editor: { displayName: Albedo, type: color } }
+        albedoScale:    { value: [1.0, 1.0, 1.0], target: albedoScaleAndCutoff.xyz }
+        alphaThreshold: { value: 0.5, target: albedoScaleAndCutoff.w, editor: { parent: USE_ALPHA_TEST } }
+        mainTexture:    { value: grey, target: albedoMap, editor: { displayName: AlbedoMap } }
+    - &reflect-map
+      vert: standard-vs
+      frag: reflect-map-fs
+      phase: reflect-map
+      propertyIndex: 0
+    - &planar-shadow
+      vert: planar-shadow-vs
+      frag: planar-shadow-fs
+      phase: planar-shadow
+      propertyIndex: 0
+      depthStencilState:
+        depthTest: true
+        depthWrite: false
+        stencilTestFront: true
+        stencilFuncFront: not_equal
+        stencilPassOpFront: replace
+        stencilRef: 0x80 # only use the leftmost bit
+        stencilReadMask: 0x80
+        stencilWriteMask: 0x80
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+    - &deferred
+      vert: standard-vs
+      frag: standard-fs
+      pass: gbuffer
+      phase: gbuffer
+      embeddedMacros: { CC_PIPELINE_TYPE: 1 }
+      propertyIndex: 0
+  - name: transparent
+    passes:
+    - vert: standard-vs
+      frag: standard-fs
+      embeddedMacros: { CC_FORCE_FORWARD_SHADING: true }
+      depthStencilState: &d1
+        depthTest: true
+        depthWrite: false
+      blendState: &b1
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      properties: *props
+    - *forward-add
+    - *shadow-caster
+    - *planar-shadow
+    - &deferred-forward
+      vert: standard-vs
+      frag: standard-fs
+      phase: deferred-forward
+      embeddedMacros: { CC_PIPELINE_TYPE: 0 }
+      propertyIndex: 0
+      depthStencilState: *d1
+      blendState: *b1
+}%
+
+CCProgram shared-ubos %{
+  uniform Constants {
+    vec4 tilingOffset;
+    vec4 albedo;
+    vec4 albedoScaleAndCutoff;
+    vec4 pbrParams;
+    vec4 emissive;
+    vec4 emissiveScaleParam;
+    vec4 anisotropyParam;
+  };
+}%
+
+CCProgram macro-remapping %{
+  #define CC_SURFACES_TRANSFER_LOCAL_POS 1
+  // ui displayed macros
+  #pragma define-meta HAS_SECOND_UV
+  #pragma define-meta USE_TWOSIDE
+  #pragma define-meta IS_ANISOTROPY
+  #pragma define-meta USE_VERTEX_COLOR
+  #pragma define-meta FIX_ANISOTROPIC_ROTATION_MAP
+
+  #define CC_SURFACES_USE_SECOND_UV HAS_SECOND_UV
+  #define CC_SURFACES_USE_TWO_SIDED USE_TWOSIDE
+  #define CC_SURFACES_LIGHTING_ANISOTROPIC IS_ANISOTROPY
+  #define CC_SURFACES_USE_VERTEX_COLOR USE_VERTEX_COLOR
+
+  // depend on UI macros
+#if IS_ANISOTROPY || USE_NORMAL_MAP
+  #define CC_SURFACES_USE_TANGENT_SPACE 1
+#endif
+
+  // functionality for each effect
+  #define CC_SURFACES_LIGHTING_ANISOTROPIC_ENVCONVOLUTION_COUNT 31
+}%
+
+CCProgram surface-vertex %{
+  #define CC_SURFACES_VERTEX_MODIFY_SHADOW_BIAS
+  vec2 SurfacesVertexModifyShadowBias(in SurfacesStandardVertexIntermediate In, vec2 originShadowBias)
+  {
+    return originShadowBias + vec2(anisotropyParam.z, 0.0);
+  }
+
+  /*#define CC_SURFACES_VERTEX_MODIFY_WORLD_POS
+  vec3 SurfacesVertexModifyWorldPos(in SurfacesStandardVertexIntermediate In)
+  {
+    vec3 worldPos = In.worldPos;
+    worldPos.x += sin(cc_time.x * worldPos.z);
+    worldPos.y += cos(cc_time.x * worldPos.z);
+    return worldPos;
+  }
+
+  #define CC_SURFACES_VERTEX_MODIFY_WORLD_NORMAL
+  vec3 SurfacesVertexModifyWorldNormal(in SurfacesStandardVertexIntermediate In)
+  {
+    vec3 worldNormal = In.worldNormal.xyz;
+    worldNormal.x += sin(cc_time.x * 3.0);
+    worldNormal.y += cos(cc_time.x * 3.0);
+  #if CC_SURFACES_USE_TWO_SIDED
+      worldNormal.xyz *= In.worldNormal.w;
+  #endif
+    return normalize(worldNormal);
+  }
+
+  // see <surfaces/default-functions/common-vs> for more overrided functions
+  #define CC_SURFACES_VERTEX_MODIFY_SHARED_DATA
+  void SurfacesVertexModifySharedData(inout SurfacesStandardVertexIntermediate In)
+  {
+  }
+*/
+
+  #define CC_SURFACES_VERTEX_MODIFY_UV
+  void SurfacesVertexModifyUV(inout SurfacesStandardVertexIntermediate In)
+  {
+    In.texCoord = In.texCoord * tilingOffset.xy + tilingOffset.zw;
+  #if CC_SURFACES_USE_SECOND_UV
+    In.texCoord1 = In.texCoord1 * tilingOffset.xy + tilingOffset.zw;
+  #endif
+  }
+}%
+
+CCProgram surface-fragment %{
+  uniform sampler2D skyPulseMask;
+  uniform sampler2D skyMoss;
+  uniform sampler2D skyRoots;
+  #if USE_ALBEDO_MAP
+    uniform sampler2D albedoMap;
+    #pragma define-meta ALBEDO_UV options([v_uv, v_uv1])
+  #endif
+  #if USE_NORMAL_MAP
+    uniform sampler2D normalMap;
+    #pragma define-meta NORMAL_UV options([v_uv, v_uv1])
+  #endif
+  #pragma define-meta DEFAULT_UV options([v_uv, v_uv1])
+  #if USE_PBR_MAP
+    uniform sampler2D pbrMap;
+  #endif
+  #if USE_OCCLUSION_MAP
+    uniform sampler2D occlusionMap;
+  #endif
+  #if USE_EMISSIVE_MAP
+    uniform sampler2D emissiveMap;
+    #pragma define-meta EMISSIVE_UV options([v_uv, v_uv1])
+  #endif
+  #if IS_ANISOTROPY && USE_ANISOTROPY_MAP
+    uniform sampler2D anisotropyMap;
+    uniform sampler2D anisotropyMapNearestFilter;
+  #endif
+
+  #pragma define OCCLUSION_CHANNEL          r
+  #pragma define ROUGHNESS_CHANNEL          g
+  #pragma define METALLIC_CHANNEL           b
+  #pragma define SPECULAR_INTENSITY_CHANNEL a
+
+  #if USE_ALPHA_TEST
+    #pragma define-meta ALPHA_TEST_CHANNEL options([a, r])
+  #endif
+
+
+
+  // Flush stone intarsia, anchored in court-local metres on its upward walking surface.
+  // No screen coordinates: board/marks follow the same original animated deck and lighting.
+  // A relay owns one physical lip. Even-numbered source slots work on low Z and odd on
+  // high Z. Slots 0/1 key from the left; slots 2/3 key from the right. The only seat pairs
+  // that can meet in the three authored courts are (0,3) and (1,2): always opposite lips.
+  // This orientation depends on the relay identity, never on motion, viewer or neighbours.
+  float skySegmentD(vec2 p,vec2 a,vec2 b){
+    vec2 v=b-a;return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.0,1.0));
+  }
+  // Continuous rounded elbow in court stone; top/side legs share actual tangent endpoints.
+  float skyElbowD(vec2 q){
+    vec2 o=vec2(.197), v=q-o;
+    float elbow=length(q-(o+normalize(min(v,vec2(-.000001)))*.155));
+    float hor=skySegmentD(q,vec2(.197,.042),vec2(.44,.042));
+    float ver=skySegmentD(q,vec2(.042,.197),vec2(.042,.322));
+    return min(elbow,min(hor,ver));
+  }
+  vec3 skyEnamel(float typ){
+    return typ<.5?vec3(.70,.06,.075):typ<1.5?vec3(.04,.51,.12):typ<2.5?vec3(.075,.20,.74):typ<3.5?vec3(.70,.18,.43):typ<4.5?vec3(.55,.26,.045):vec3(.31,.67,.82);
+  }
+  vec4 skyCourtInlay(vec3 p) {
+    vec2 k=(p.xz-vec2(-5.125,27.675))/.55;
+    if(p.y<.077||p.y>.103||FSInput_worldNormal.y<=.65||any(lessThan(k,vec2(0.0)))||any(greaterThanEqual(k,vec2(7.0))))return vec4(0.0);
+    vec4 info=floor(texture(skyPulseMask,(floor(k)+.5)/vec2(8.0,16.0))*255.0+.5);
+    vec2 uv=fract(k), edge=min(uv,1.0-uv);vec3 dye=vec3(0.0);float mixAmt=0.0;
+    // Opposed botanical insets paired along each edge; reuse the project's actual source images, no
+    // stretched icon atlas. They do not compete for the four corner lock sockets.
+    float corner=uv.y>=.5?(uv.x<.5?0.0:1.0):(uv.x<.5?3.0:2.0);
+    vec2 m=(edge-vec2(.005,.357))/.126;
+    if(mod(info.b,2.0)>.5&&(info.b<2.5||mod(corner,2.0)<.5)&&all(greaterThanEqual(m,vec2(0.0)))&&all(lessThanEqual(m,vec2(1.0)))){
+      vec4 tex=texture(skyMoss,m);dye=SRGBToLinear(tex.rgb);mixAmt=tex.a*.89;}
+    vec2 rUv=m;
+    if(info.b>1.5&&(info.b<2.5||mod(corner,2.0)>.5)&&all(greaterThanEqual(rUv,vec2(0.0)))&&all(lessThanEqual(rUv,vec2(1.0)))){
+      vec4 tex=texture(skyRoots,rUv);dye=SRGBToLinear(tex.rgb);mixAmt=tex.a*.92;}
+    if(info.a<.5||edge.y>.356)return vec4(dye,mixAmt);
+    float cell=floor(k.x)+7.0*floor(k.y), bits=mod(info.a,16.0),partner=floor(info.a/16.0);
+    float bank=uv.y>=.5?1.0:0.0; // high Z, same orientation as the botanical corner rule above
+    vec2 q=vec2(edge.x,edge.y);
+    float d=skyElbowD(q);
+    // Active destination: ONE continuous hollow bronze horseshoe with a central receiving
+    // socket. No repeated lock gems. It sits on the opposite cell in the SAME keyed bank.
+    // It cannot occupy the same bank as a target on any immutable stage, including prism shifts.
+    if(partner>.5 && mod(partner-1.0,2.0)==bank){
+      vec4 pr=floor(255.0*texture(skyPulseMask,vec2((partner-.5)/8.0,8.5/16.0))+.5);
+      if(pr.g==cell+1.0 && pr.a==2.0){
+        vec3 tint=skyEnamel(mod(pr.b,8.0)-1.0);
+        // Center bridge bends inwards as a receiving mouth; there is no detached glyph.
+        float recv=min(d,skySegmentD(q,vec2(.440,.042),vec2(.5,.120)));
+        float body=1.0-smoothstep(.024,.030,recv);
+        if(body>0.0){
+          vec3 brass=mix(vec3(.80,.63,.32),tint,.16);
+          float groove=1.0-smoothstep(.008,.013,recv);
+          // Match the active target's handed end key on the same native metal, not a second socket.
+          float handed=uv.x<.5?0.0:1.0;
+          float key=handed==step(2.5,partner) && q.x>.307 && q.x<.329+.016*(partner-1.0) ? 1.0 : 0.0;
+          dye=mix(brass,vec3(.105,.088,.074),groove)*(1.0-.36*key);
+          mixAmt=.95*body;
+        }
+      }
+    }
+    // Only original R5 ordinal selects its bank. Each physical seat has at most one target
+    // per bank across EVERY combination of its possible index/partner exchanges.
+    float first=mod(floor(bits/exp2(bank)),2.0),second=mod(floor(bits/exp2(bank+2.0)),2.0);
+    if(first+second<.5)return vec4(dye,mixAmt);
+    float j=first>.5?bank:bank+2.0;
+    vec4 row=floor(255.0*texture(skyPulseMask,vec2((j+.5)/8.0,8.5/16.0))+.5);
+    if(row.r!=cell+1.0)return vec4(dye,mixAmt);
+    float hits=1.0+mod(floor(row.b/16.0),2.0),progress=floor(row.b/32.0);
+    // A two-hit lock forms one continuous rigid bronze housing along the edge, with
+    // two far-separated enamel wings rather than twin gems repeated on multiple corners.
+    // A one-hit relay has just one wing and no second wing or connecting tongue.
+    float side=uv.x<.5?0.0:1.0,slot=abs(side-step(1.5,j));
+    if(hits>1.5){
+      float neck=skySegmentD(vec2(uv.x,edge.y),vec2(.44,.042),vec2(.56,.042));
+      float mount=1.0-smoothstep(.012,.018,neck);
+      if(mount>0.0){dye=mix(vec3(.23,.15,.072),vec3(.72,.53,.23),1.0-smoothstep(.002,.008,neck));mixAmt=.95*mount;}
+    }
+    if(slot<hits && d<.029){
+      float phase=floor(255.0*texture(skyPulseMask,vec2(4.5/8.0,8.5/16.0)).r+.5)-1.0;
+      float typ=mod(row.b,8.0)-1.0,pol=mod(floor(row.b/8.0),2.0);
+      vec3 tint=skyEnamel(typ),core=slot<progress?mix(vec3(.90,.76,.43),tint,.21):tint;
+      if(row.a==1.0)core=mix(core,vec3(.21,.21,.18),.36);
+      if(row.a==3.0)core=mix(core,vec3(.40,.34,.24),.49);
+      if(row.a==2.0&&phase==pol)core=mix(core,vec3(.96,.89,.66),.20);
+      // Visible through any exposed stretch: a scored center seam for the opposite
+      // polarity, continuous enamel for the other. Ordinal also physically keys its
+      // starting wing and low/high lip. Add a distinct engraving at the inner end.
+      float endKey=q.x>.312&&q.x<.318+.020*j&&q.y<.095?1.0:0.0;
+      float seam=(1.0-smoothstep(.003,.009,d))*pol;
+      vec3 enamel=core*(1.0-.47*seam)*(1.0-.26*endKey);
+      float rim=smoothstep(.014,.024,d);
+      vec3 wing=mix(enamel,mix(vec3(.25,.18,.105),vec3(.82,.66,.38),1.0-smoothstep(.021,.027,d)),rim);
+      float a=.97*(1.0-smoothstep(.024,.029,d)), outA=a+mixAmt*(1.0-a);
+      dye=(wing*a+dye*mixAmt*(1.0-a))/max(.00001,outA);mixAmt=outA;
+    }
+    return vec4(dye,mixAmt);
+  }
+
+  #define CC_SURFACES_FRAGMENT_MODIFY_BASECOLOR_AND_TRANSPARENCY
+  vec4 SurfacesFragmentModifyBaseColorAndTransparency()
+  {
+    vec4 baseColor = albedo;
+
+    #if USE_VERTEX_COLOR
+      baseColor.rgb *= SRGBToLinear(FSInput_vertexColor.rgb); // use linear
+      baseColor.a *= FSInput_vertexColor.a;
+    #endif
+
+    #if USE_ALBEDO_MAP
+      vec4 texColor = texture(albedoMap, ALBEDO_UV);
+      texColor.rgb = SRGBToLinear(texColor.rgb);
+      baseColor *= texColor;
+    #endif
+
+    #if USE_ALPHA_TEST
+      if (baseColor.ALPHA_TEST_CHANNEL < albedoScaleAndCutoff.w) discard;
+    #endif
+
+    vec4 inlay=skyCourtInlay(FSInput_localPos.xyz);
+    baseColor.rgb=mix(baseColor.rgb,inlay.rgb,inlay.a);
+    baseColor.rgb *= albedoScaleAndCutoff.xyz;
+    return baseColor;
+  }
+
+  #define CC_SURFACES_FRAGMENT_ALPHA_CLIP_ONLY
+  void SurfacesFragmentAlphaClipOnly()
+  {
+    #if USE_ALPHA_TEST
+      float alpha = albedo.ALPHA_TEST_CHANNEL;
+      #if USE_VERTEX_COLOR
+        alpha *= FSInput_vertexColor.a;
+      #endif
+      #if USE_ALBEDO_MAP
+        alpha = texture(albedoMap, ALBEDO_UV).ALPHA_TEST_CHANNEL;
+      #endif
+
+      if (alpha < albedoScaleAndCutoff.w) discard;
+    #endif
+  }
+
+  #define CC_SURFACES_FRAGMENT_MODIFY_WORLD_NORMAL
+  vec3 SurfacesFragmentModifyWorldNormal()
+  {
+    vec3 normal = FSInput_worldNormal;
+    #if USE_NORMAL_MAP
+      vec3 nmmp = texture(normalMap, NORMAL_UV).xyz - vec3(0.5);
+      normal = CalculateNormalFromTangentSpace(nmmp, emissiveScaleParam.w, normalize(normal.xyz), normalize(FSInput_worldTangent), FSInput_mirrorNormal);
+    #endif
+
+    return normalize(normal);
+  }
+
+  #define CC_SURFACES_FRAGMENT_MODIFY_ANISOTROPY_PARAMS
+  vec4 SurfacesFragmentModifyAnisotropyParams(out float isRotation)
+  {
+    float anisotropyRotation = anisotropyParam.y * PI;
+    float anisotropyShape = anisotropyParam.x;
+    #if IS_ANISOTROPY && USE_ANISOTROPY_MAP
+      // Rotation angle should disable trilinear filtering
+      vec4 tex = texture(anisotropyMap, DEFAULT_UV);
+      anisotropyRotation = fract(anisotropyRotation * 0.5 + tex.y) * PI2;
+      // less value is better for SP exported shape
+      anisotropyShape *= tex.x;
+    #endif
+
+    // fix rotation map seam line of black and white
+    #if FIX_ANISOTROPIC_ROTATION_MAP
+      #if IS_ANISOTROPY && USE_ANISOTROPY_MAP
+        vec4 reference = texture(anisotropyMapNearestFilter, DEFAULT_UV);
+        vec2 oneTap = vec2(0.0, 1.0 / anisotropyParam.w);
+        float threshold = 0.2;
+        // scan more taps for stable result
+        vec4 sample1 = texture(anisotropyMapNearestFilter, DEFAULT_UV + oneTap);
+        vec4 sample2 = texture(anisotropyMapNearestFilter, DEFAULT_UV - oneTap);
+        if (abs(sample1.y - reference.y) > threshold || abs(sample2.y - reference.y) > threshold) {
+            tex.y = reference.y;
+        }
+        anisotropyRotation = fract(anisotropyParam.y * PI * 0.5 + tex.y) * PI2;
+      #endif
+    #endif
+
+    isRotation = 1.0;
+    return vec4(anisotropyShape, anisotropyRotation, 0.0, 0.0);
+  }
+
+  #define CC_SURFACES_FRAGMENT_MODIFY_EMISSIVE
+  vec3 SurfacesFragmentModifyEmissive()
+  {
+    vec3 emissive = emissive.rgb;
+    #if USE_EMISSIVE_MAP
+      emissive = SRGBToLinear(texture(emissiveMap, EMISSIVE_UV).rgb);
+    #endif
+    vec3 p = FSInput_localPos.xyz;
+    vec2 k = (p.xz - vec2(-5.125,27.675)) / 0.55;
+    float pulse = 0.0;
+    if (p.y >= .077 && p.y <= .103 && FSInput_worldNormal.y > .65 && all(greaterThanEqual(k,vec2(0.0))) && all(lessThan(k,vec2(7.0)))) {
+      vec2 rg=texture(skyPulseMask,(floor(k)+vec2(0.5))/vec2(8.0,16.0)).rg;
+      float dist=length(fract(k)-vec2(0.5));
+      pulse=rg.y*(1.0-smoothstep(0.02,0.105,abs(dist-rg.x*0.60)));
+    }
+    return emissive * emissiveScaleParam.xyz + vec3(1.05,0.56,0.16)*pulse;
+  }
+
+  #define CC_SURFACES_FRAGMENT_MODIFY_PBRPARAMS
+  vec4 SurfacesFragmentModifyPBRParams()
+  {
+    vec4 pbr = pbrParams;
+    pbr.x = 1.0;
+    #if USE_PBR_MAP
+      vec4 res = texture(pbrMap, DEFAULT_UV);
+      pbr.x = mix(1.0, res.OCCLUSION_CHANNEL, pbrParams.x);
+      pbr.y *= res.ROUGHNESS_CHANNEL;
+      pbr.z *= res.METALLIC_CHANNEL;
+      pbr.w *= res.SPECULAR_INTENSITY_CHANNEL;
+    #endif
+    #if USE_OCCLUSION_MAP
+      pbr.x = mix(1.0, texture(occlusionMap, DEFAULT_UV).OCCLUSION_CHANNEL, pbrParams.x);
+    #endif
+
+    return pbr;
+  }
+
+  /*
+  // definition of SurfacesMaterialData structure with corresponding shading-model
+  #include <surfaces/data-structures/standard>
+
+  //see <surfaces/default-functions/XXXX> for more overrided functions, XXXX is shading-model name
+  #define CC_SURFACES_FRAGMENT_MODIFY_SHARED_DATA
+  void SurfacesFragmentModifySharedData(inout SurfacesMaterialData surfaceData)
+  {
+  }
+
+  // see <lighting-models/default-functions/XXXX> for more overrided functions, XXXX is lighting-model name
+  #include <lighting-models/includes/common>
+  #define CC_SURFACES_LIGHTING_MODIFY_FINAL_RESULT
+  void SurfacesLightingModifyFinalResult(inout LightingResult result, in LightingIntermediateData lightingData, in SurfacesMaterialData surfaceData, in LightingMiscData miscData)
+  {
+  }*/
+}%
+
+CCProgram standard-vs %{
+  precision highp float;
+
+  // 1. surface internal macros, for technique usage or remapping some user (material) macros to surface internal macros
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/common-macros>
+
+  // 2. common include with corresponding shader stage, include before surface functions
+  #include <surfaces/includes/common-vs>
+
+  // 3. user surface functions that can use user (effect) parameters (ubo Constants)
+  //    see surfaces/default-functions/xxx.chunk
+  #include <shared-ubos>
+  #include <surface-vertex>
+
+  // 4. surface include with corresponding shader stage and shading-model (optional)
+  #include <surfaces/includes/standard-vs>
+
+  // 5. shader entry with corresponding shader stage and technique usage/type
+  #include <shading-entries/main-functions/render-to-scene/vs>
+}%
+
+
+CCProgram shadow-caster-vs %{
+  precision highp float;
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/render-to-shadowmap>
+  #include <surfaces/includes/common-vs>
+  #include <shared-ubos>
+  #include <surface-vertex>
+  #include <shading-entries/main-functions/render-to-shadowmap/vs>
+}%
+
+CCProgram planar-shadow-vs %{
+  precision highp float;
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/render-planar-shadow>
+  #include <surfaces/includes/common-vs>
+  #include <shared-ubos>
+  #include <surface-vertex>
+  #include <shading-entries/main-functions/render-planar-shadow/vs>
+}%
+
+
+CCProgram standard-fs %{
+  // shading-model : standard
+  // lighting-model : standard (isotropy / anisotropy pbr)
+  // shader stage : fs
+  // technique usage/type : render-to-scene
+
+  precision highp float;
+  // 1. surface internal macros, for technique usage or remapping some user (material) macros to surface internal macros
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/common-macros>
+
+  // 2. common include with corresponding shader stage, include before surface functions
+  #include <surfaces/includes/common-fs>
+
+  // 3. user surface functions that can use user (effect) parameters (ubo Constants)
+  //    see surfaces/default-functions/xxx.chunk
+  #include <shared-ubos>
+  #include <surface-fragment>
+
+  // 4. lighting-model (optional)
+  #include <lighting-models/includes/standard>
+
+  // 5. surface include with corresponding shader stage and shading-model (optional)
+  #include <surfaces/includes/standard-fs>
+
+  // 6. shader entry with corresponding shader stage and technique usage/type
+  #include <shading-entries/main-functions/render-to-scene/fs>
+}%
+
+CCProgram shadow-caster-fs %{
+  precision highp float;
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/render-to-shadowmap>
+  #include <surfaces/includes/common-fs>
+  #include <shared-ubos>
+  #include <surface-fragment>
+  #include <shading-entries/main-functions/render-to-shadowmap/fs>
+}%
+
+CCProgram planar-shadow-fs %{
+  precision highp float;
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/render-planar-shadow>
+  #include <surfaces/includes/common-fs>
+  #include <shared-ubos>
+  #include <surface-fragment>
+  #include <shading-entries/main-functions/render-planar-shadow/fs>
+}%
+
+CCProgram reflect-map-fs %{
+  precision highp float;
+  #include <macro-remapping>
+  #include <surfaces/effect-macros/common-macros>
+  #include <surfaces/includes/common-fs>
+  #include <shared-ubos>
+  #include <surface-fragment>
+  #include <lighting-models/includes/standard>
+  #include <surfaces/includes/standard-fs>
+  #include <shading-entries/main-functions/render-to-reflectmap/fs>
+}%

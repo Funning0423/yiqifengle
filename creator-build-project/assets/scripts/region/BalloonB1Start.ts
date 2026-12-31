@@ -45,9 +45,19 @@ export function b1DoorPath(start:Vec,outside:Vec,doorOut:Vec):Vec[]{
  if(nearXZ(start,M6_LOCAL))return [start,M6_DOOR_VIA,outside,doorOut];
  if(nearXZ(start,M6_OLD_LOCAL))return [start,M6_LOCAL,M6_DOOR_VIA,outside,doorOut];
  return dropSharpTurns([start,outside,doorOut]);}
+/** Keep the node graph immutable. The high grid under M4 → gate is the
+ * navigation clearance, not the visible path. Heights are the triangles of
+ * meadow_path at the existing x/z, plus 3 mm. Keep M4 itself for continuity. */
+function gatePath(path:readonly Vec[]):Vec[]{
+ const p=cutAtHandoff(path),n=p.length;
+ if(n<2||d2(p[n-1],B1_HANDOFF)>.01||d2(p[n-2],[3,0,-20.4])>.01)return p;
+ p[n-1]=[2.6,6.318,-20.8];p[n-2]=[3,6.295,-20.4];
+ if(n>2&&d2(p[n-3],[3,0,-16.4])<.01)p.splice(n-2,0,[3,5.875,-16.9],[3,6.116,-18.8]);
+ return p;
+}
 /** Post-L8 departure (M4→M6 / M5→M6, meadow→skycity): stop at the gate; B1 continues from there. */
 export function meadowDepartureCut(region:string,toKey:string,nextRegion:string|undefined,path:readonly Vec[]):Vec[]{
- return region==='meadow'&&toKey===B1_START_NODE&&nextRegion==='skycity'?cutAtHandoff(path):path.slice();}
+ return region==='meadow'&&toKey===B1_START_NODE&&nextRegion==='skycity'?gatePath(path):path.slice();}
 /** 运镜bot full7-cam: the pre-walk follow lens (was inline in BalloonTransit preDraw). Her heading flips at every node corner, and a
  *  first-order pose ease of followPose made the lens yaw accel spike (p99 ≈1000 °/s² at the corners). Now the lens heading is a
  *  critically damped follower of hers (ω PREWALK_LENS.omega, rate ≤ yawDegS, accel ≤ accDegS2). Start: min-jerk from the live lens over

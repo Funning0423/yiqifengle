@@ -93,7 +93,9 @@ export interface WindWipeHost{
   cover(alpha:number,seconds:number):Promise<void>|void;
   content?(c:WipeContent|null):void;
   audioOut?(seconds:number):Promise<void>|void;
-  audioIn?(seconds:number):void;
+  /** Work may decline at full cover (e.g. a background event). Fade back
+   * to the source mix unless both the move and the ready check passed. */
+  audioIn?(seconds:number,settled:boolean):void;
   log?(event:string,data?:any):void;
 }
 export interface WindWipeRun{
@@ -132,7 +134,7 @@ export async function runWindWipe(h:WindWipeHost,o:WindWipeRun={}):Promise<WindW
     await h.frame();
   }
   const tReveal=h.now();log('in',{ready,held:tReveal-tFull,slowLoad,ok,reason});
-  try{h.audioIn?.(inS);}catch{}
+  try{h.audioIn?.(inS,ok&&ready);}catch{}
   try{h.content?.(null);}catch{}
   await Promise.resolve(h.cover(0,ok?inS:.2)).catch(()=>{});
   log('clear',{total:h.now()-t0});emitWipeRevealed(ev);

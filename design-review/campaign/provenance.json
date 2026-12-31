@@ -1,0 +1,29 @@
+{
+  "references": {
+    "scene/coast08-09": "c9aa9eb",
+    "region/mossgarden-wireup": "a6d5c5a",
+    "localRegions": "262d214"
+  },
+  "files": {
+    "r4-cloud-compat/runtime/engine.js": "a50eb5958e516be7a31f7775e94ab04956b6456f",
+    "regional-r05/runtime/regional-session.js": "18e9b8bedd18aa4c071c222d2352d95355a4d521",
+    "regional-r05/runtime/rule-guide.js": "2246b9ef02ee182664a31ae59606b82e89182abd",
+    "coast/regional-r05/runtime/index.js": "8e4ea2b57be3e2f3e4520cd49ae0e7c209f9a2a1",
+    "regional-r05/runtime/snowpass-levels-data.js": "7930aa6c6931d1c15d23c566ce2240642cd941c9",
+    "tools/snowpass/witnesses.json": "abe06394df1f6ee971cb458ad89167c8c4e1bfc6",
+    "regional-r05/runtime/rail-levels-data.js": "fec604beb70743ba0d36c2d22b742b7db4d2cffa",
+    "tools/rail/witnesses.json": "6c185f36456fb4de4a9c151ceb887782c7c8d93c",
+    "regional-r05/runtime/cloud-levels-data.js": "c836be85fe39115cfe0ddbc5dd3a99b05cf00806",
+    "tools/cloudsea/witnesses.json": "88c90ee64640d7602c406ecab379aba9367ca322",
+    "regional-r05/runtime/spring-levels-data.js": "a3fb5fba481edd1a4927e2d0c4ece2f2cc6678dd",
+    "tools/hotspring/witnesses.json": "e34c533b5fa5bec2a217eac9557c759e6d5eb411",
+    "regional-r05/runtime/fjord-levels-data.js": "bea7731bd3e174071db62d186b12782b84bc853d",
+    "tools/fjord/witnesses.json": "1d1e9424bfb7d314bab4676d6e55110120d4147f",
+    "regional-r05/runtime/oasis-levels-data.js": "7ca4ef168d53f675e01fdbcb4f313dd621b1286b",
+    "tools/oasis/witnesses.json": "b9fa99848897acef9a23f1b99450ff06ea98ae0d",
+    "regional-r05/runtime/harbor-levels-data.js": "9302d6b14bc7144110ffca66ee21148fe830b331",
+    "tools/harbor/witnesses.json": "5100ba7b7d8163e53ebadc03e93d6e7079037154",
+    "regional-r05/runtime/mossgarden-levels-data.js": "252cd0fa94b0706e07066b507f662cfc456a90b5",
+    "tools/mossgarden/witnesses.json": "896b07d8d85b3630338d86de20f33e265dcb4e24"
+  }
+}
