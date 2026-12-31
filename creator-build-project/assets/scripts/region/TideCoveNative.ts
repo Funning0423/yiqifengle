@@ -1,3 +1,5 @@
+import {NativeFeed} from './NativeFeed';
+import {reducedMotion} from '../ui/UiPrefs';
 import {GatherPieces} from './GatherPieces';
 import {dressStock,tokenPoses} from './StageKeepsakes';
 import {portraitSeats} from './CovePortrait';
@@ -75,9 +77,10 @@ export function mountCove(stage:string,rig:Node,land:Node,cam:Camera,crops:Prefa
  const actors=Array.from({length:49},(_,i)=>{const n=new Node('TidePiece-'+i);hold.addChild(n);n.layer=layer;const r=n.addComponent(MeshRenderer);
   const tags=Array.from({length:2},(_,j)=>{const t=new Node('MechanismSprig-'+j);t.layer=layer;n.addChild(t);const rr=t.addComponent(MeshRenderer);rr.mesh=types[4].mesh;rr.sharedMaterials=types[4].sharedMaterials.slice();t.active=false;return t;});
   n.active=false;return {n,r,tags,id:-1,cell:-1,type:-1,special:''};});
+ const feed=introBeach?new NativeFeed(reducedMotion,track===tideCamera[1]?12.052:12.264):undefined;
  const pulse=introBeach?(()=>{
   const n=new Node('CoveDew');n.layer=layer;hold.addChild(n);
-  const p=new CovePulse(n,coveCentres,tidePoses,actors,false);disposers.push(()=>p.dispose());return p;
+  const p=new CovePulse(n,coveCentres,tidePoses,actors,false,feed);disposers.push(()=>p.dispose());return p;
  })():null;
  const sink={
   seat(i:number,id:number,t:number,cell:number,p:number[],s:string|null){if(pulse)pulse.dirty=true;const a=actors[i],r=a.r;const ownerChanged=a.cell!==cell,first=!a.n.active;a.id=id;a.cell=cell;
@@ -94,7 +97,7 @@ export function mountCove(stage:string,rig:Node,land:Node,cam:Camera,crops:Prefa
   wave(i:number,amp:number){surf.wave(i,amp);const r=waterLanes[i];r.node.active=waveActive[i]=amp>0;if(!r.node.active)return;const original=sea!.getSharedMaterial(0);if(!original)throw Error('live tide surface material missing');if(r.getSharedMaterial(0)!==original)r.setSharedMaterial(original,0);r.setWeights([amp],0);},
   shell(i:number,progress:number,layers:number,done:boolean){if(!Number.isInteger(i)||i<0||i>=49)return;let n=shells.get(i);if(!n){n=new Node('TideLayerShell_'+i);hold.addChild(n);n.layer=layer;const r=n.addComponent(MeshRenderer);r.mesh=types[5].mesh;r.sharedMaterials=types[5].sharedMaterials.slice();owner.set(n,i);shells.set(i,n);}const p=coveCentres[i];n.setPosition(p[0]+.085,p[1]+.004,p[2]-.075);n.setRotationFromEuler(-progress*22,32,0);n.setScale(.067,.05+.009*Math.max(0,layers-progress),.067);n.active=!done;}
  };
- motion=new TideCoveMotion(sink,tidePoses);
+ motion=new TideCoveMotion(sink,tidePoses,feed);
  const events=director.root?.pipelineEvent,proof=new NativeDrawProof(),scratch=new Vec3(),wp=new Vec3(),origin=new Vec3(),ray=new geometry.Ray();
  const lift=new TouchLift();
  const gather=new GatherPieces(actors.map(a=>a.n),()=>pulse?.refreshContacts());disposers.push(()=>gather.reset());

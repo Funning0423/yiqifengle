@@ -98,7 +98,7 @@ export class MeadowSceneMotion extends Component {
  /** r4.2 item 9: board only - the camera whose clear colour (the board sky) eases from dayClear to the journey's night sky. */
  boardCamera:Camera|null=null;dayClear:readonly number[]=[0x87,0xbf,0xc9];clouds:Material[]=[];grounds:Array<{m:Material,base:number[],f?:readonly number[]}>=[];
  grass:MeshRenderer[]=[];
- material:Material|null=null;sail:Node|null=null;light:SphereLight|null=null;hostPaused=true;visible=false;fieldTick?: (dt:number)=>void;
+ material:Material|null=null;sail:Node|null=null;light:SphereLight|null=null;hostPaused=true;visible=false;fieldTick?: (dt:number)=>void;fieldGust?:()=>number;
  millClock?:{frame:number;elapsed:number};private seconds=0;private hidden=false;
  get phaseS(){return this.seconds}
  onLoad(){game.on(Game.EVENT_HIDE,this.hide,this);game.on(Game.EVENT_SHOW,this.show,this);game.on('qfl-foreground',this.show,this);}
@@ -115,10 +115,13 @@ export class MeadowSceneMotion extends Component {
    }
   }
   if(this.visible&&!this.hostPaused&&!this.hidden)this.fieldTick?.(dt);
+  // Phase lead returns to zero on the same token. At 280ms, 2.6 degrees
+  // of sin² lead never reverses the 45°/s sails; the shared clock is untouched.
+  const gust=this.fieldGust?.()??0;
   const night=uiNightWeight();
-  if(this.sail&&isValid(this.sail,true))this.sail.setRotationFromEuler(0,0,(this.seconds%MEADOW_SCENE_SOURCE.windmillSeconds)*360/MEADOW_SCENE_SOURCE.windmillSeconds);
+  if(this.sail&&isValid(this.sail,true))this.sail.setRotationFromEuler(0,0,(this.seconds%MEADOW_SCENE_SOURCE.windmillSeconds)*360/MEADOW_SCENE_SOURCE.windmillSeconds+2.6*gust);
   if(this.material){
-   const w=grassWindUniform(),dir=new Vec4(w[0],w[1],w[2],0);
+   const w=grassWindUniform(),dir=new Vec4(w[0],w[1],w[2]*(1+.25*gust),0);
    const params=new Vec4(this.seconds,1,night,this.journeyNight?1:0);
    this.material.setProperty('windParams',params);this.material.setProperty('windDir',dir);
    // Night lighting can instantiate the renderer's material after arrival.
@@ -295,6 +298,7 @@ export const createMeadowBoardBackground:LevelBackgroundFactory=async({parent,to
     if(horizon)releaseAir=mountMeadowLight(model,camera,MEADOW_LAYER,()=>motion!.phaseS);
    }
    motion.fieldTick=dt=>field?.tick(dt);
+   if(mainline)motion.fieldGust=()=>field?.gust??0;
    // Only the separate G5 challenge has deformable turf meshes.
    if(!mainline)motion.grounds.push(...meadowGroundMaterials(Array.from({length:49},(_,i)=>find(model,'G4_Sod_'+i))));
   }

@@ -46,18 +46,36 @@ function skyline(o){
  const pearl=shift(0xffd99c,0xfff9c6);
  glow.ball(sx,sy,-72,2.91,2.91,2.91,(x,y,z)=>tint(mix(pearl,0xfff5cb,.13+.47*clip(y+1)),1,.98),32,16);
  aura(glow,sx,sy,-68.53,15.54,15.54,pearl,.716-.266*sun);
- const ripples=part('航道上的反光',true);
+ const ripples=part('航道上的反光',true,(n,t)=>{
+  const a=s.reduced?0:t;
+  n.setPosition(.128*sin(.796*a),.0024*sin(1.474*a),.107*sin(.524*a))
+ });
+ const swell=(u,v)=>.482*sin(13.247*v+13*u)+.24*sin(125*v)+.301*cos(17.293*u+46*v);
+ // Travel on the actual two triangles of this cell. The distant glitter
+ // and the skiff share the very same water surface at any display scale.
+ function surface(x,z){
+  const u=(x/154+.5)*68,v=(z+83)*61/70,i=floor(u),j=floor(v),a=u-i,b=v-j;
+  const h=(r,f)=>water.positions[(f*69+r)*3+1];
+  return (1-max(a,b))*h(i,j)+min(a,b)*h(i+1,j+1)+abs(a-b)*(a>b?h(i+1,j):h(i,j+1))
+ }
  water.patch(68,61,(u,v)=>{
   const x=(u-.5)*154,z=-83+v*70;
   const glint=exp(-((x-.17*sx+.108*z)**2)/(.05*z*z+2.744));
-  const q=sin(13.247*v+13*u)*.482+.24*sin(125*v)+.301*cos(17.293*u+46*v);
+  const q=swell(u,v);
   const base=mix(mist,mix(sea,0x307789,.39),.21+sqrt(v)*.848);
   return [x,Y-.13*v+.041*q,z,tint(mix(base,pearl,(.116+.348*glint)*(.696-.27*sun)),.987+.023*q)]
  });
  for(let i=0;i<360;i++){
   const a=R(),z=-59+a*40,x=R()*60-29.21;
   const mid=exp(-((x-.17*sx+.108*z)**2)/(.017*z*z+2.3));
-  ripples.fade(x,Y+.042+R()*.063,z,.17+R()*.943,.066+R()*.241,mid>.26?pearl:0xf1fbec,.168+mid*.78,7)
+  const y=.009+R()*.009,w=.17+R()*.943,h=.066+R()*.241;
+  // Tiny brush-shaped glints with a single bright spine. From inside
+  // the bakery even the nearest ones are only a few pixels across.
+  ripples.patch(4,2,(u,v)=>{
+   const a=u*2-1,crest=(1-a*a);
+   const X=x+a*w,Z=z+crest*((v-.5)*h*1.329+.049*a);
+   return [X,surface(X,Z)+y,Z,tint(mid>.26?pearl:0xf1fbec,1,(.189+mid*.798)*crest*(1-abs(2*v-1)))]
+  })
  }
  for(const [x,z,h,r,c]of [[-18.68,-56,5.147,23.211,.533],[28.93,-62,8.43,24.923,.331],[20.083,-42,6.311,14.013,.572],[-13.3,-34,3.43,9.828,.794]]){
   const col=mix(haze,0x427974,c);
@@ -94,12 +112,25 @@ function skyline(o){
   for(let n=0;n<2;n++)beacon.box(a+(n?1:-1)*.464,Y+.039+y,Z+.773,.49,.876,.154,slate)
  }
  mount(part('防波堤的钟楼'),beacon,5.991,Y*(1-.675),-32.381,.675,-.252);
- const boat=part('晨航渡船',false,(n,t)=>{
-  const a=s.reduced?0:t;
-  n.setPosition(1.263+1.74*sin(.174*a+.164),Y+.136+.087*sin(a*1.314),-24.362);
+ const skiff=(n,t,hull)=>{
+  const a=s.reduced?0:t,x=1.263+1.74*sin(.174*a+.164),z=-24.362;
+  n.setPosition(x,surface(x,z)+(hull?.012+.023*sin(a*1.314):.018),z);
   n.setScale(.73,.73,.73);
-  n.setRotationFromEuler(2.1*sin(a*1.254),-19.3,1.86*sin(1.03*a))
- });
+  n.setRotationFromEuler(hull?1.67*sin(a*1.254):0,-19.3,hull?1.24*sin(1.03*a):0)
+ };
+ const trace=part('小船 · 吃水处的暗纹',true,(n,t)=>skiff(n,t,false));
+ trace.fade(0,0,.088,2.648,1.266,0x15555e,.824,28);
+ // Dark reflection of the cabin and a short blue-white break on the bow.
+ for(const [x,z,r,d,c] of [[-.21,.491,1.204,.383,0x29606c],[-.688,1.043,.638,.182,0x945143]]){
+  trace.fade(x,.002,z,r,d,c,.521,16)
+ }
+ for(const side of [-1,1]){
+  trace.patch(28,3,(u,v)=>{
+   const a=side*PI*u,r=1.251+.478*v+.041*cos(7*a);
+   return [r*cos(a),.006,.316*r*sin(a),tint(0xb9efea,1,(1-v)*(.486+.233*sin(4*a)))]
+  })
+ }
+ const boat=part('晨航渡船',false,(n,t)=>skiff(n,t,true));
  boat.turned(0,0,0,[[1.008,-.283,core,.291],[1.782,.337,trim,.658],[1.839,.433,flax,.692],[0,.439,flax]],19);
  boat.box(-.189,.78,0,1.774,.801,.889,flax);boat.box(-.189,1.192,0,2.012,.103,.99,slate);
  for(let i=-1;i<2;i++)boat.box(-.169+.503*i,.822,.476,.378,.347,.061,slate);
@@ -306,12 +337,43 @@ function stove(o){
  const ash=part('窑口余光',true),logs=part('橡木柴与灰');
  const rng=random(269);
  cabinet.box(cx,-1.441,z-1.75,3.041,3.312,.183,core);
- for(let i=0;i<23;i++){
-  const n=floor(i/5),u=cx+(i%5-2)*.46+.067*cos(n*3.16),v=-2.934+n*.41;
-  const b=z-.21+rng()*.19,f=.19+rng()*.047;
-  logs.tube([u,v,z-1.78],[u,v,b],f*.951,f,beam,9);
-  logs.ball(u,v,b,f,f,.03,wood,11,5);
-  logs.ball(u-.024,v-.011,b+.014,.733*f,.623*f,.029,beam,9,5)
+ // Split billets. The sharp bark belongs on the outside. Darken the
+ // narrow gap between the split face and the next piece of oak.
+ const split=random(4013);
+ cabinet.box(cx,-3.124,z-.833,2.622,.121,1.694,core);
+ let row=-3.064;
+ for(let j=0;j<7;j++){
+  const count=[5,6,5,5,6,5,3][j],height=[.398,.337,.413,.371,.344,.384,.288][j];
+  const span=j===6?1.457:2.365+.092*sin(2.3*j);
+  const offset=(j===6?-.219:.021*cos(4.32*j));
+  const weights=Array.from({length:count},()=>.74+split()*.542);
+  const sum=weights.reduce((q,b)=>q+b);let left=offset-.5*span;
+  for(let i=0;i<count;i++){
+   const w=span*weights[i]/sum,mid=cx+left+w*.5,y=row+height*.5;
+   const b=z-.309+split()*.248,tilt=split()*.139-.076;
+   const points=[[-.44,-.51],[.32,-.51],[.496,-.26],[.484,.25],
+    [.27,.466],[-.157,.497],[-.481,.224],[-.5,-.25]];
+   const woodEnd=mix(0x9a5632,0xf4bd75,.234+.422*split());
+   const bark=mix(0x532e21,0x9c522d,.214+.321*split());
+   const chip=(j*4+i*7)&7;
+   const outline=points.map(([x,y],k)=>[
+    x+(k===chip?.12:.039)*(split()-.5),y+.061*(split()-.5)
+   ]);
+   const pt=(k,inner,d)=>{
+    const [u,v]=outline[k&7];return [mid+w*(u*inner+v*tilt),y+height*v*inner,b+d+.038*u]
+   };
+   for(let k=0;k<8;k++){
+    const hull=tint(bark,.77+.242*sin(k*.785)+.08*cos(k+j));
+    logs.panel(pt(k,.985,-1.29),pt(k+1,.985,-1.29),pt(k+1,.985,-.045),pt(k,.985,-.045),hull,bark);
+    logs.panel(pt(k,.985,-.045),pt(k+1,.985,-.045),pt(k+1,.837,0),pt(k,.837,0),hull,tint(woodEnd,k>=3&&k<=5?.96:.76));
+    const shade=(k===chip?.684:.912)+.118*cos(j*.544+k*.864);
+    logs.panel(pt(k,.837,0),pt(k+1,.837,0),pt(k+1,.351,.008),pt(k,.351,.008),tint(woodEnd,shade),tint(woodEnd,shade*.886));
+    const pivot=logs.v(mid-.02,y-.021,b+.012,tint(woodEnd,.913));
+    logs.indices.push(pivot,logs.v(...pt(k,.351,.008),tint(woodEnd,.94)),logs.v(...pt(k+1,.351,.008),tint(woodEnd,1.02)))
+   }
+   left+=w
+  }
+  row+=height
  }
  slab(house,cx,deck-.33,z-.49,5.028,.331,3.69,.141,terracotta,terra,core);
  const stone=part('出炉石与面包铲');
@@ -321,36 +383,152 @@ function stove(o){
   logs.tube([a-.18,deck+.179,z-1.043],[a+.19,deck+.33,z-1.69],.192,.141,heart,7);
   ash.fade(a,deck+.36,z-1.046,.546,.735,0xff9027,.482)
  }
+ // Oven bricks fan away from the lintel into shadow. The joints
+ // follow the vault into the depth of the firebox on both sides.
+ for(let k=0;k<4;k++){
+  const n=12+(k%2);
+  for(let i=0;i<n;i++){
+   const a=(i+.019)*PI/n,b=(i+.976)*PI/n;
+   const clay=mix(0x7a311e,0x482025,.174*k+.187*((i*73+k*47)%23)/23);
+   throat.patch(3,3,(u,v,m,p)=>{
+    const d=.021+.359*(v*.95+k),f=interp(a,b,u);
+    const e=r-.035-d*.161+.018*abs(.5-u);
+    const c=tint(clay,(1.119-.125*k)*(.884+.116*sin(u*PI))+.047*abs(cos(f)));
+    return [cx+e*cos(f),h+e*sin(f),z-d-.041,mix(c,0xb34d26,clip(.383*sin(f)+.117*cos(3*f)+.09*v))]
+   })
+  }
+ }
+ // The hearth has a low layer of coals and dark fuel pieces. There is
+ // room behind the peel for them, even at the start of its travel.
+ for(let m=0;m<37;m++){
+  const u=cx+1.362*(rng()*2-1),w=.037+rng()*.104;
+  const hot=m%4===1?0xf07322:m%4===2?0x8e321e:0x441825;
+  throat.ball(u,deck+.21+rng()*.092,z-1.187-.801*rng(),w,.062,w*.717,hot,7,4)
+ }
  for(let i=0;i<3;i++){
   const Y=deck+.165,X=cx+.885*(i-1);
   const hot=part('炉火 · '+i,false,(n,t)=>{
-   const power=(s.k===2||s.k===4)?.099+1.197*ease(0,.383,t-s.at[i])*(i<s.lit?1:0):.75+.32*s.progress;
+   const power=(s.k===2||s.k===4)?.081+1.018*ease(0,.383,t-s.at[i])*(i<s.lit?1:0):.762+.233*s.progress;
    const j=s.reduced?0:t;
-   n.setPosition(X,Y,z-1.146);
-   n.setScale(.823+.058*sin(3.266*j+i),power*(1+.063*cos(5.376*j+i*2)+.037*cos(j*9.462+i)),1)
+   n.setPosition(X+.028*sin(4.578*j+i),Y,z-1.534);
+   const sway=2.166*sin(j*4.48+i*2)+2.464*sin(j*2.634+3*i);
+   n.setRotationFromEuler(0,4.326*cos(j*3.13+i),sway);
+   n.setScale(.827+.053*sin(3.266*j+i),power*(1+.063*cos(5.376*j+i*2)+.037*cos(j*9.462+i)),1)
   });
-  for(let j=0;j<5;j++){
-   const A=(j-2)*.204,F=.73+.281*cos(j*2.611+i);
-   hot.patch(9,9,(u,v)=>{
-    const t=u*T,w=(.06+.136*sin(PI*sqrt(v)))*(1-v**6),d=-.18+.36*((i*3+j*.711)%1);
-    return [A+w*cos(t)+.084*sin(v*6+.8*j)+.062*v*v,F*v+.046,d+.144*cos(v*PI)+w*sin(t),
-     mix(0xffe077,0xff6931,smooth(v))]
+  // Layer two curving tongues around a small yellow core. Dark gaps
+  // open at different heights, leaving the arch readable in silhouette.
+  const flame=(x,z0,wide,high,fall,phase,pale)=>{
+   hot.patch(10,13,(u,v)=>{
+    const t=T*u,tip=1-v,mixIn=.172+.828*min(1.,v*5.91);
+    const w=wide*pow(tip,.751)*mixIn*(1+.217*sin(6.631*v+phase));
+    const lean=fall*smooth(v)+.079*v*sin(phase+v*5.947);
+    const curl=.121*v*v*cos(phase+v*3.889);
+    const f=clip(.171+.862*v-.129*sin(t)+.119*cos(4.292*v+phase));
+    const body=pale?mix(0xfff3ad,0xff9a31,smooth(f)):mix(0xffaf31,0xc43d1e,smooth(f));
+    return [x+w*cos(t)+lean,.049+high*v,z0+curl+w*sin(t)*.613,tint(body,1-.15*max(0,-sin(t)))]
    })
-  }
+  };
+  const j=i*1.351;
+  flame(-.269,-.051,.291,.928+.216*sin(j+1),.118,j+.7,false);
+  flame(.218,-.072,.334,1.169+.128*cos(j+2),-.141,j+.31,false);
+  flame(-.444,.043,.137,.593+.184*sin(j+2),.083,j,false);
+  flame(-.17,.136,.216,.699+.142*sin(j),-.142,j+.3,true);
+  flame(.172,.134,.249,.849+.216*sin(j+2.389),-.098,j+.75,true);
+  flame(.406,.107,.153,.554+.196*cos(j+1.914),.041,j+1.057,true);
   const l=part('烤炉映光 · '+i,true,(n,t)=>{
-   l.opacity=(s.k===2||s.k===4)?.064+.931*(i<s.lit?ease(0,.51,t-s.at[i]):0):.842;
-   if(s.lit===3)l.opacity*=.946
+   l.opacity=(s.k===2||s.k===4)?.053+.938*(i<s.lit?ease(0,.51,t-s.at[i]):0):.842;
+   if(!s.reduced)l.opacity*=.931+.054*sin(t*5.27+i)+.015*sin(t*7.117+i*1.451)
   });l.opacity=.86;
-  aura(l,X,Y+.451,z-.841,1.377,1.426,0xff972c,.629)
+  aura(l,X,Y+.651,z-1.039,1.477,1.718,0xff7e34,.373);
+  aura(l,X,Y+.316,z-1.013,.708,.736,0xffc55b,.612)
  }
  W.brushSurface(house,'felt',.691);W.brushSurface(logs,'plank',.601)
+}
+// Split the scored loaf once, in object space. Retain the original
+// triangle colours at the cut so it closes without drawing a dark line.
+// The moving end turns about its bottom crust. Both faces are watertight.
+function cutRoll(g,z0,seed){
+ const front=new Shape,base=new Shape,edge=[];
+ const p=g.positions,c=g.colors;
+ const point=i=>[p[3*i],p[3*i+1],p[3*i+2],...c.slice(4*i,4*i+4)];
+ const tip=(o,a)=>o.v(a[0],a[1],a[2],a.slice(3));
+ const share=[new Map(),new Map()];
+ for(let i=0;i<g.indices.length;i+=3){
+  const ids=g.indices.slice(i,i+3),at=ids.map(point);
+  for(const [half,q] of [base,front].entries()){
+   const a=[],lookup=share[half];
+   for(let j=0;j<3;j++){
+    const r=at[j],s=at[(j+1)%3],before=(r[2]>z0)===!!half;
+    if(before){
+     if(!lookup.has(ids[j]))lookup.set(ids[j],tip(q,r));
+     a.push(lookup.get(ids[j]))
+    }
+    if(before!==((s[2]>z0)===!!half)){
+     const u=(z0-r[2])/(s[2]-r[2]);
+     const cut=r.map((v,k)=>k===2?z0:v+(s[k]-v)*u);
+     a.push(tip(q,cut));
+     if(!half)edge.push(cut)
+    }
+   }
+   for(let h=2;h<a.length;h++)q.indices.push(a[0],a[h-1],a[h])
+  }
+ }
+ const angle=v=>Math.atan2(v[1]-.168,v[0]);
+ const rim=edge.sort((a,b)=>angle(a)-angle(b)).filter((a,i,v)=>!i||hypot(a[0]-v[i-1][0],a[1]-v[i-1][1])>.000001);
+ for(const [side,v] of [base,front].entries()){
+  const centre=v.v(0,.168,z0,0xffdf98);
+  let last;
+  for(const r of [0,.369,.712,.916,.971,1]){
+   const ring=[];
+   for(const a of rim){
+    const x=a[0]*r,y=.168+(a[1]-.168)*r;
+    const holes=value(x*13+.32*seed,32*y);
+    const crumb=mix(0xe6a651,0xffedb7,.56+.386*holes);
+    ring.push(r===0?centre:v.v(x,y,z0,mix(crumb,side?0xa95e33:0xbc692e,ease(.884,1,r))))
+   }
+   if(last)for(let k=0;k<rim.length;k++){
+    const j=(k+1)%rim.length;
+    const id=side?[last[j],ring[j],ring[k],last[k]]:[last[k],ring[k],ring[j],last[j]];
+    if(last[k]===centre)v.indices.push(...id.slice(0,3));else v.quad(...id)
+   }
+   last=ring
+  }
+ }
+ return [base,front]
 }
 // Wait until the door light reaches the heel of the loaf, then move
 // alongside it. The cooling rack is higher than the baking stone.
 function sendBread(o){
  const {s,k,part,beam,wood,core,cool,teal,flax,shade}=o;
  const x=-3.479,y=.475,z=-9.089;
- const breadIn=part('出炉 · 榉木铲',false,(n,t)=>{
+ // The delivery pallet follows the same two clearances as the finale.
+ // It stays short of the front lip of the rack. At the counter the blade
+ // tips toward the baker; the front score opens under the very first slice.
+ const trayPose=(pull,reel)=>{
+  const a=ease(.02,.561,pull),b=ease(.46,1,pull);
+  const X=x+.157*a+2.079*b,Y=y+.371*ease(.024,.581,a)+.137*sin(PI*a)-.064*b+.316*sin(PI*b);
+  return [X,Y+.056*reel,z+1.934*a+.715*b,(-34.94*b+3.82*reel)*PI/180]
+ };
+ s.takeSlice=(i,p,q)=>{
+  const [a,h,b,yaw]=trayPose(p,q),z=.287+.106*q;
+  return [a+.81*i*cos(yaw)+z*sin(yaw),h+.329,b-.81*i*sin(yaw)+z*cos(yaw)]
+ };
+ const breadIn=part('出炉 · 榉木铲',false,(n,t,v)=>{
+  if(s.transfer!=null){
+   // Same shovel, same roll centres, across the lighting change.
+   const a=s.transfer,[X,H,Z,theta]=trayPose(.89,0);
+   const pivot=(p,q)=>p+(q-p)*a;
+   n.setPosition(pivot(x+2.563,X),pivot(y+.307,H)+.037*sin(a*PI),pivot(z+2.805,Z));
+   n.setRotationFromEuler(0,pivot(11.54,theta*180/PI),0);
+   return
+  }
+  const job=v?.supply;
+  if(job&&job.top&&s.exitAt<0&&job.pull>0){
+   const [X,H,Z,turn]=trayPose(job.pull,job.serve);
+   n.setPosition(X,H,Z);
+   n.setRotationFromEuler(-5.68*job.serve,turn*180/PI,.951*job.serve);
+   return
+  }
   const u=s.exitAt>=0?s.reduced?1:clip((t-s.exitAt)/(k===4?4.34:k===3?3.64:2.98)):0;
   const q=ease(.182,.514,u),m=ease(.486,.755,u),rise=sin(PI*m)*.329;
   // Raise the outer corner before it passes the first slat. The
@@ -361,6 +539,7 @@ function sendBread(o){
   n.setPosition(x+.157*q+2.406*m,y+lift+rise,z+1.934*q+.871*m);
   n.setRotationFromEuler(-1.43*sin(PI*q),m*11.54,1.31*sin(PI*m))
  });
+ const peel=breadIn.holds={};
  slab(breadIn,0,0,0,2.628,.131,1.32,.246,beam,wood,core);
  // Carve the stem flat into the stock before rounding and lifting
  // the grip. Keep the underside of the handle off the hot stone
@@ -374,29 +553,62 @@ function sendBread(o){
  });
  breadIn.tube([0,.203,2.184],[0,.203,2.534],.118,.126,cool,12);
  breadIn.ball(0,.203,2.527,.126,.126,.091,teal,12,6);
- // Two broad scores reveal a light seam inside the crust. The shape
- // is flattened only underneath. Leave air between adjacent rolls.
+ // Flour settles on the raised lips of two diagonal scores. Cut right
+ // over the shoulder towards the viewer so the loaf still reads in
+ // profile as the peel clears the arch. The base has a real flat sole.
  for(let j=-1;j<=1;j++){
-  const roll=new Shape;
-  roll.patch(45,30,(u,v)=>{
-   const a=u*T,b=(v-.5)*PI,sy=sin(b);
-   const x=cos(a)*cos(b),z=sin(a)*cos(b);
-   const gap=abs(abs(z-.279*x+.04*j+.147*x*x-.084)-.311);
-   const span=ease(.851,.397,abs(x))*ease(.237,.721,sy);
-   const cut=span*ease(.164,.071,gap);
-   const toast=clip(.359+.733*sy-.193*x+.108*z+.036*j+.04*value(9*x,7*z));
-   const crust=mix(0x95481f,0xe89a42,toast);
-   const lip=span*ease(.108,.033,abs(gap-.177));
-   const gold=mix(mix(crust,0xffbb62,lip*.528),0xffe4a1,cut);
-   const flat=max(0,.749+sy-.127*cut+.044*lip);
-   return [x,flat,z,tint(gold,.868+.131*toast+.043*value(31*x,38*z+j))]
+  const roll=new Shape,turn=.093*j+.086,depth=.491+.016*j,wide=.375-.007*abs(j);
+  const half=.42+.014*cos(1.814*j-1.475);
+  roll.patch(54,25,(u,v,i,k)=>{
+   const a=T*u,b=.5*PI*max(0,k-4)/21;
+   const sy=sin(b),r=k<4?[0,.703,.829,.954][k]:cos(b);
+   const x=r*cos(a),z=r*sin(a);
+   const base=k<4?[0,0,.018,.080][k]:.136+(half-.136)*sy;
+   const skew=x-.249*z+.033*j-.061*z*z;
+   const d=abs(skew+.037)-.336;
+   const f=abs(d+.028*sin(z*4.131+j));
+   const edge=ease(.919,.623,abs(z-.163))*ease(.011,.621,sy);
+   const bloom=edge*ease(.168,.057,f);
+   const ear=edge*ease(.091,.016,abs(f-.182));
+   const seed=value(9*x+17.3*j,13*z+29.1);
+   const grain=value(22*x+4.2,27*z+5*j);
+   const sun=clip(.524+.556*sy-.179*x-.286*z+.027*j+.186*(seed-.5));
+   const top=mix(0x9c441f,0xf8b354,sun);
+   const flour=clip(.019+.142*ease(.219,.83,sy)+.117*(grain-.5)+.055*ear);
+   const crust=mix(mix(top,0xffe4af,flour),0xa94b1a,ear*.441);
+   const crumb=mix(0xeb963d,0xffeaaa,clip(.46+.37*sy+.18*seed-.143*d));
+   const c=mix(crust,crumb,bloom);
+   const toast=clip(base/.127);
+   const skin=mix(0x863518,c,.407+.593*toast);
+   const swell=1.+.014*sy+.022*(seed-.5)+.014*sin(3*x+2*z+.41*j);
+   return [x*swell,base-.039*bloom+.019*ear+.006*sy*(seed-.5),z*swell,
+    tint(skin,.957+.073*grain+.032*sy-.047*max(0,z)-.086*(1-toast))]
   });
-  mount(breadIn,roll,.823*j,.132,0,.377,.122*j+.073,.36,.519)
+  // Tight contact on the board, broad soft shadow at the back.
+  const footing=new Shape;
+  footing.patch(24,5,(u,v)=>{
+   const r=.353+.697*v,a=u*T;
+   const strength=(1-smooth(v))*.812;
+   return [r*cos(a),.00091+.0012*(1-v),r*sin(a),mix(wood,0x673020,strength)]
+  });
+  mount(breadIn,footing,.823*j,.131,0,wide,turn,1,depth);
+  const edge=.334,hinge=edge*depth;
+  const [heel,round]=cutRoll(roll,edge,j);
+  mount(breadIn,heel,.823*j,.132,0,wide,turn,1,depth);
+  const portion=part('新面包 · 第一片 '+j,false,(n,t,v)=>{
+   const b=v?.supply;
+   const open=b?.cut.has(j)?ease(-.29,.087,b.progress)*(1-ease(.33,.807,b.progress)):0;
+   const turnOver=sin(open*1.571);
+   n.setPosition(.823*j+sin(turn)*(hinge+open*.111),.132+.033*open,cos(turn)*(hinge+open*.111));
+   n.setRotationFromEuler(39.4*turnOver,turn*180/PI,0)
+  });
+  portion.restOn=peel;
+  mount(portion,round,0,0,-hinge,wide,0,1,depth)
  }
- const crumb=part('新出炉的热气',true,(n,t)=>{
+ const crumb=part('新出炉的热气',true,(n,t,v)=>{
   n.setPosition(...breadIn.pose);
   const r=sin(.841*t)*.035;
-  n.setScale(1+r,.911+r,1);crumb.opacity=s.reduced?0:s.baked*.442;
+  n.setScale(1+r,.911+r,1);crumb.opacity=s.reduced?0:max(s.baked*.442,(v?.supply?.puff||0)*.684);
  });crumb.opacity=0;
  const move=breadIn.animate;
  breadIn.pose=[x,y,z];
@@ -436,12 +648,12 @@ function sendBread(o){
   return u=>{
    const focus=ease(.006,.323,u)*(1-ease(.728,1,u)),m=ease(.44,.761,u);
    const warm=ease(.15,.515,u);
-   view.yaw=yaw+focus*(9.134-7.144*m);
-   view.aim=interp(aim,z+.477+1.638*warm+.52*m,focus);
-   view.distance=interp(distance,10.91-.667*warm,focus);
-   view.pitch=interp(pitch,13.164-1.796*warm,focus);
-   s.finishX=(-3.292+.198*warm+2.084*m)*focus;
-   s.liftLens=(.831-.168*warm)*focus;
+   view.yaw=yaw+focus*(10.936-6.274*m);
+   view.aim=interp(aim,z+.262+1.819*warm+.668*m,focus);
+   view.distance=interp(distance,9.455-.323*warm,focus);
+   view.pitch=interp(pitch,16.781+2.411*warm,focus);
+   s.finishX=(-3.421+.187*warm+2.281*m)*focus;
+   s.liftLens=(.586+.149*warm)*focus;
    view.setLens(0)
   }
  }
@@ -462,13 +674,27 @@ function shelves(o){
  const trough=part('折边纸袋 · 第二只篮');
  for(let i=0;i<2;i++){
   const x=.077+1.751*i,z=-9.789;
+  if(i===1&&s.k>=3){
+   const liner=part('送给花车 · 海蓝丝带',false,n=>{
+    n.setPosition(x,.354,z);n.setScale(.866,.866,.866)
+   });
+   liner.parcel=true;W.breakfast.wicket(liner,false);
+   const gift=part('待送的面包 · 1',false,(n,t)=>{
+    const warm=s.delivered>i?(s.reduced?1:ease(0,.46,t-s.by[i])):0;
+    n.setPosition(x,.354+.134*sin(PI*warm),z);n.setScale(.866,.066+.8*warm,.866)
+   });
+   gift.parcel=true;W.breakfast.wicket(gift,true,false);
+   shadow.fade(x+.083,.361,z+.047,1.05,.77,core,.43);
+   continue
+  }
   basket(tray,x,.354,z,.866,0xb56432,0x723f28,wood);
   shadow.fade(x+.167,.361,z+.097,1.185,.827,core,.623);
   const g=part('待送的面包 · '+i,false,(n,t)=>{
    const served=s.delivered>i;
    const warm=s.k<3?s.progress*2-i:s.k===3?(i===0?s.gathered:0):
     served?(s.reduced?1:ease(0,.46,t-s.by[i])):0;
-   const u=clip(warm||0);
+   const settle=s.transfer==null?0:ease(.134+.11*i,.902+.085*i,s.transfer);
+   const u=clip(warm||0)*(1-settle);
    n.setPosition(x,.533+.192*u+.173*sin(PI*u),z);
    n.setScale(1,.107+.893*u,1)
   });
@@ -508,6 +734,12 @@ function shelves(o){
    tray.ball(tip[0]-d*cos(a),.061,tip[2]+d*sin(a)+(f%2?.031:-.033),.079,.042,.049,wheat,7,3)
   }
  }
+ // Cool porcelain for the morning ingredients. The kingpin can pass
+ // the upturned rim even at its leftmost stop.
+ const dish=part('拌料碟 · 蓝边白瓷');
+ dish.turned(.994,-.021,-7.266,[[0,0,core],[.285,.006,core],[.478,.114,cool],[.498,.168,teal],
+  [.491,.194,chalk],[.453,.183,flax],[.412,.135,teal],[.384,.128,flax],[.261,.064,0xf1ce98],[0,.06,0xffdeae]],32);
+ shadow.fade(1.018,-.018,-7.196,.553,.494,core,.493);
  // Folded paper bags at the far end of the counter.
  for(let j=0;j<2;j++){
   const x=3.343+j*.436,y=.347,z=-10.063+j*.404;
@@ -550,7 +782,10 @@ function sunlight(o){
   const z=1.591*j+.796;
   for(let i=-17;i<=17;i++){
    const x=i*1.748+.392*(j%2),a=R();
-   floorboard.patch(4,3,(u,v)=>{
+   // Keep the full mesh under the furniture and in the window light.
+   // Distant floor tiles only need their four corners.
+   const near=abs(x)<8.091&&z<14.731&&z>-10.93||abs(x+.253*z-2.46)<5.117;
+   floorboard.patch(near?4:1,near?3:1,(u,v)=>{
     const X=x+(u-.5)*1.733,Z=z+(v-.5)*1.574;
     return [X,Y,Z,tintAt(X,Z,a)]
    })
@@ -620,7 +855,7 @@ function sunlight(o){
  const pane=part('炉旁 · 浮粉',true,(n,t)=>{
   const a=s.reduced?0:t;
   n.setPosition(.31*sin(a*.72),.31*cos(a*.631),.259*sin(a*.821));
-  pane.opacity=.611+.147*sin(a*.907)
+  pane.opacity=(.455+.094*sin(a*.907))*(1-ease(.776,1.94,s.windowEye||0))
  });pane.opacity=.71;
  for(let j=0;j<71;j++){
   const r=.008+.024*R();
@@ -763,7 +998,7 @@ function returns(o){
    g.ball(d+1.297,.148,.921,.219,.214,.18,wood,11,8)
   }
   for(const sx of [-1,1]){
-   const u=p+1.401*sx;
+   const u=p+(s.k===4?2.457:1.401)*sx;
    basket(g,u,.411,1.034,1.041,0xae673d,0x794238,wood,false);
    for(let i=-1;i<2;i++){
     const c=larder?shift(0xe69441,0xe59739):0x8e6647;
@@ -782,7 +1017,7 @@ function returns(o){
 }
 W.locations.bakehouse=stage=>{
  const o=morning(stage,true);
- skyline(o);windowBay(o);bench(o);knead(o);stove(o);sendBread(o);shelves(o);sunlight(o);daybreak(o);returns(o);
+ skyline(o);windowBay(o);bench(o);knead(o);stove(o);sendBread(o);shelves(o);sunlight(o);daybreak(o);returns(o);W.bakeLink?.(o);
  return {parts:o.list.filter(g=>g.indices.length),summer:o.s,
   cells:Array.from({length:49},(_,i)=>[i%7-3,0,floor(i/7)-3]),
   sky:o.shift(0x649dbc,0x319bc5),fog:o.mist,skySlope:3.94,sunTint:o.shift(0xffcd95,0xffefa4),

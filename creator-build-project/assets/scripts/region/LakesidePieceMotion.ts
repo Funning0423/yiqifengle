@@ -1,3 +1,4 @@
+import type {NativeFeed} from './NativeFeed';
 // Presentation only. All identities, substitutions, clears and drops are supplied by the R5
 // presenter. No RNG, controller access, state writes, screen-space art or inferred cascades.
 export type LakeTile = {id:number; type:number; special?:string|null};
@@ -7,6 +8,7 @@ export interface LakeSink {
   piece(slot:number,id:number,type:number,cell:number,x:number,y:number,z:number,scale:number):void;
   off(slot:number):void;
   ring(cell:number,scale:number,energy:number):void;
+  spring?(x:number,z:number,flow:number):void;
 }
 export const sourceCell=(i:number)=>({x:(((i%SIDE)+SIDE)%SIDE-3)*1.1,z:12+(Math.floor(i/SIDE)-3)*1.1});
 export function authoredCell(name:string,kind:string):number {
@@ -20,7 +22,7 @@ function valid(b:LakeBoard):void {
   if(!Array.isArray(b)||b.length!==N)throw Error('lake board must have 49 cells');
   const ids=new Set<number>();for(const t of b)if(t){if(!Number.isSafeInteger(t.id)||ids.has(t.id)||!Number.isInteger(t.type)||t.type<0||t.type>5)throw Error('invalid lake tile identity/type');ids.add(t.id);}
 }
-type Track={slot:number;id:number;type:number;cell:number;from:number;to:number;mode:'move'|'spawn'|'clear';wait?:number};
+type Track={slot:number;id:number;type:number;cell:number;from:number;to:number;mode:'move'|'spawn'|'clear';wait?:number;emerged?:boolean};
 type Pulse={age:number;strong:boolean};
 const SWAP_SECONDS=.24, GLIDE=.66;
 const smooth=(t:number)=>t*t*(3-2*t);
@@ -40,7 +42,8 @@ export class LakesidePieceMotion {
   get reachedTarget(){return !!this.token&&(!this.tracks.length||this.age>=this.duration);}
   private tracks:Track[]=[]; private target:LakeBoard|null=null; private age=0;
   private pulses=new Map<number,Pulse>(); private token='';private dead=false;
-  constructor(private sink:LakeSink){}
+  private splashes=0;
+  constructor(private sink:LakeSink,private feed?:NativeFeed){}
   touchCell(i:number){
     if(this.dead||this.token||!Number.isInteger(i)||i<0||i>=49||this.pulses.has(i))return;
     this.pulses.set(i,{age:0,strong:false});this.sink.ring(i,.16,.68);
@@ -59,15 +62,21 @@ export class LakesidePieceMotion {
   render(snapshot:any) {
     if(this.dead||snapshot?.active?.region!=='lake'||snapshot.provider!=='regional-r05')return;
     if(this.token&&snapshot.state==='run.resolving'&&snapshot.visual?.token===this.token)return;
-    if(this.token)this.cancel();
+    // The result covers the board and suspends the water clock. Finishing
+    // the last drop releases its token *before* this render. Also retire
+    // any remaining receiver rings and mask energy on that path. A hidden
+    // or temporarily paused run must keep its clock and identities.
+    if(this.token||(this.pulses.size&&snapshot.state==='result.saved'))this.cancel();
     this.sync(snapshot.active.board);
   }
-  begin(v:any,b:LakeBoard) {
+  begin(v:any,b:LakeBoard,eligible=true) {
     if(this.dead||!v||typeof v.token!=='string'||!v.token||v.token===this.token)return;
     if(this.token)this.cancel();this.sync(b);
     const target:LakeBoard=Array.isArray(v.board)?v.board:Array.isArray(v.after)?v.after:b;valid(target);
     this.target=target;this.token=v.token;this.age=0;this.tracks=[];
     this.duration=SECONDS;this.exchange=false;this.falling=false;
+    this.splashes=0;
+    if(eligible)this.feed?.begin(v,b,target);else this.feed?.reset();
     if(v.kind==='clear'){
       const byIndex=new Map<number,boolean>();
       for(const r of v.wave.removed){if(!b[r.index]||b[r.index]!.id!==r.id)throw Error('lake clear identity mismatch');
@@ -89,7 +98,11 @@ export class LakesidePieceMotion {
       }else if(v.kind==='drop'){
         this.falling=true;let rows=0;
         for(const t of this.tracks){
-          if(t.mode==='spawn')t.wait=surfaceDelay(t,this.tracks);
+          if(t.mode==='spawn'){
+            const b=this.feed?.birth(t.cell,t.id);
+            const ripple=b?.078+.029*Math.abs(b.col-3)+.032*b.row:0;
+            t.wait=Math.max(surfaceDelay(t,this.tracks),ripple);
+          }
           else rows=Math.max(rows,(t.to-t.from)/SIDE);
         }
         this.duration=.22+.04*rows;
@@ -106,6 +119,26 @@ export class LakesidePieceMotion {
       let x=spawn||glide===1?b.x:a.x+(b.x-a.x)*glide;
       let z=spawn||glide===1?b.z:a.z+(b.z-a.z)*glide;
       let y=REST_Y+(spawn?-.34*(1-rise):clear?-.26*h:0);
+      const birth=spawn&&this.feed?.birth(t.cell,t.id);
+      if(birth&&u<1){
+        // The water opens only after the old occupant has passed. Nothing
+        // floats through its neighbour, even at the foot of a long cascade.
+        const flow=birth.col<3?1:-1,wave=Math.sin(Math.PI*rise);
+        z-=.18*(1-rise);
+        x+=flow*.071*wave;
+        y+=.145*wave+.028*Math.sin(2*Math.PI*rise);
+        if(!t.emerged&&u>wait){
+          t.emerged=true;
+          if(!this.pulses.get(t.cell)?.strong){
+            this.pulses.set(t.cell,{age:0,strong:false});
+            this.sink.ring(t.cell,.15,.7);
+          }
+          if(birth.row===0&&this.splashes<2){
+            this.splashes++;
+            this.sink.spring?.(b.x,b.z-.09,flow);
+          }
+        }
+      }
       if(this.exchange&&u>0&&u<1){
         // Opposite tangents give two curved paths in the water plane. A small
         // crest and a trailing bob give depth even when viewed obliquely.
@@ -126,8 +159,8 @@ export class LakesidePieceMotion {
     const d=Math.min(.05,dt);if(this.tracks.length&&this.age<this.duration){this.age=Math.min(this.duration,this.age+d);this.sample(this.age/this.duration);}
     this.pulses.forEach((p,cell)=>{p.age+=d;const u=p.age/RING_SECONDS;if(u>=1){this.sink.ring(cell,0,0);this.pulses.delete(cell);}else this.sink.ring(cell,.15+(p.strong?1.22:.94)*(1-(1-u)*(1-u)),(p.strong?1:.7)*(1-u)*(1-u));});
   }
-  finish(token:string){if(this.dead||!this.token||token!==this.token)return;this.sample(1);this.tracks=[];this.token='';if(this.target)this.sync(this.target);this.target=null;}
-  cancel(){if(this.dead)return;this.token='';this.target=null;this.tracks=[];this.pulses.forEach((_,i)=>this.sink.ring(i,0,0));this.pulses.clear();}
+  finish(token:string){if(this.dead||!this.token||token!==this.token)return;this.sample(1);this.feed?.reset();this.tracks=[];this.token='';if(this.target)this.sync(this.target);this.target=null;}
+  cancel(){if(this.dead)return;this.feed?.reset();this.token='';this.target=null;this.tracks=[];this.pulses.forEach((_,i)=>this.sink.ring(i,0,0));this.pulses.clear();}
   dispose(){if(this.dead)return;this.cancel();this.dead=true;this.slots.clear();}
 }
 

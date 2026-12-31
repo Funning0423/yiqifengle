@@ -1,3 +1,5 @@
+import {NativeFeed} from './NativeFeed';
+import {reducedMotion} from '../ui/UiPrefs';
 import {GatherPieces,FirstBreeze} from './GatherPieces';
 import {plantFurrows,trimPlot} from './MeadowFurrows';
 import {shoreHeight} from './SailHarbourShore';
@@ -181,6 +183,7 @@ export function mountField(stage:string,rig:Node,land:Node,cam:Camera,crops:Pref
   n.active=false;return {n,r,tags,id:-1,cell:-1,type:-1,special:''};});
  const verge=new MeadowVerge();
  disposers.push(()=>verge.reset());
+ const feed=mainline?new NativeFeed(reducedMotion):undefined;
  const sink={
   seat(i:number,id:number,t:number,cell:number,p:number[],s:string|null){const a=actors[i],r=a.r;const ownerChanged=a.cell!==cell,first=!a.n.active;a.id=id;a.cell=cell;
    if(first)a.n.active=true;
@@ -196,7 +199,7 @@ export function mountField(stage:string,rig:Node,land:Node,cam:Camera,crops:Pref
   off(i:number){const a=actors[i];a.n.active=false;a.id=-1;},
   morph(i:number,b:number,h:number,v:number){if(seats){furrows?.press(i,h,v);return;}verge.press(i,h,v);for(const z of updates[i]){const vals=(z.flower?[b,h,v]:[h,v]).map(Math.fround);z.weights=vals;if(morphReady&&z.r.enabledInHierarchy)writeMorph(z,vals);}}
  };
- motion=new MeadowFieldMotion(sink,mainline,cropPoses);
+ motion=new MeadowFieldMotion(sink,mainline,cropPoses,feed);
  const events=director.root?.pipelineEvent,proof=new NativeDrawProof(),scratch=new Vec3(),wp=new Vec3(),origin=new Vec3(),ray=new geometry.Ray();
  const lift=new TouchLift();
  const gather=new GatherPieces(actors.map(a=>a.n),size=>beds?.settle(size,k=>actors[k].cell));disposers.push(()=>gather.reset());
@@ -268,7 +271,7 @@ export function mountField(stage:string,rig:Node,land:Node,cam:Camera,crops:Pref
     }
    }}
   return cell;};
- return {presentation,pick,tick,frame(width:number,height:number){w=width;h=height;gridCache=fieldGrid(w,h);if(marginNode)verge.resize(marginNode,w,h,gridCache);const p=fieldLens(w,h);revoke();if(p&&gridCache){cam.node.setPosition(...p.position);cam.node.setRotation(new Quat(...p.rotationXYZW));cam.fov=p.fovVerticalDeg;}},
+ return {presentation,pick,tick,get gust(){return feed?.gust??0;},frame(width:number,height:number){w=width;h=height;gridCache=fieldGrid(w,h);if(marginNode)verge.resize(marginNode,w,h,gridCache);const p=fieldLens(w,h);revoke();if(p&&gridCache){cam.node.setPosition(...p.position);cam.node.setRotation(new Quat(...p.rotationXYZW));cam.fov=p.fovVerticalDeg;}},
  setVisible(v:boolean){
   shown=false;morphReady=false;revoke();
   if(!v){bloom?.stop();presentation.cancel();return;}

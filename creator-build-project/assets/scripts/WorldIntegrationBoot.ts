@@ -9,6 +9,8 @@ import {fitSkySteps, skyStepClock, skyPassageDistance, isSkyAscent} from './regi
 import {journeyPace} from './region/JourneyPace';
 import {latchArm,travelerChannel,lapAxis,lapLift} from './world-r2/TravelerHands';
 import {guideSight} from './world-r2/TravelerSight';
+import {createPassenger} from './JourneyPassenger';
+import type {PassengerFit} from './JourneyPassenger';
 import {fitTraveler} from './world-r2/TravelerPortrait';
 import {mountTravelerCharms} from './world-r2/TravelerCharms';
 import './SharedBundles';
@@ -547,7 +549,7 @@ class FlowReferenceStandin implements CharacterAdapter {
 // Keep both boots at their planted idle transforms while reaching. Solve
 // each two-bone chain on its original bend plane. The length guard leaves
 // other rigs untouched, including poses without the imported lower body.
-function plantDoorBoots(joints:readonly Joint[],time:number,chair?:{rising:boolean;x:number;z:number;holding?:boolean}){
+function plantDoorBoots(joints:readonly Joint[],time:number,chair?:{rising:boolean;x:number;y?:number;z:number;holding?:boolean}){
  const get=(name:string)=>joints.find(j=>j.name===name)?.node;
  const root=get('root'),hips=get('hips');
  if(!root||!hips||!Number.isFinite(time)||Math.abs(root.rotation.w)<.999999)return;
@@ -585,7 +587,7 @@ function plantDoorBoots(joints:readonly Joint[],time:number,chair?:{rising:boole
   // Same heel, toe and knee plane as idle. Keep the authored knee swivel
   // in the middle of the gesture. Solve entirely in character coordinates.
   const target=anatomicalRight?[-.0860356,.08134571,-.03027767]:[.06820544,.08134554,.03364878];
-  if(chair){target[0]+=chair.x;target[2]+=chair.z;}
+  if(chair){target[0]+=chair.x;if(chair.y!==undefined)target[1]+=chair.y;target[2]+=chair.z;}
   let shoe=anatomicalRight?[.84562681,-.05705437,.09231553,.52262601]:[.84765046,-.04411719,.07138357,.52387666];
   if(chair&&!anatomicalRight&&(globalThis as any).__windApricot){
    // She draws the nearer (her left) foot back before pushing up, and
@@ -1091,6 +1093,13 @@ class AnimRig {
   writePose(this.joints,this.P);this.releaseRoll(b.clip,b.time);this.easeFreeHands(b.clip,b.time);this.sight?.(b.clip,b.time,this.duration(b.clip));}
  dispose(){for(const c of this.anim.clips){if(c)this.anim.getState(c.name)?.stop();}this.joints.length=0;}
 }
+interface LakePassage {
+ commit():Promise<boolean>;
+ cancel():void|Promise<void>;
+}
+interface LakeCrossing {
+ prepareLake(intent:{trial:boolean;fromLake:true;attemptId:string}):Promise<LakePassage|null>;
+}
 const RESULT_ACTION_IDS=['mainNext','chest','regionReward','next','claim'];
 @ccclass('WorldIntegrationBoot')
 export class WorldIntegrationBoot extends Component {
@@ -1247,9 +1256,23 @@ export class WorldIntegrationBoot extends Component {
  try{const props=new IslandProps(scene,camera);this.islandProps=props;void props.load().then(ok=>{if(this.islandProps!==props||!ok)return;this.islandJourney?.setPropMode(true);});}catch(e){this.islandProps=null;console.warn('[T9_PROPS] host unavailable, flat buttons stay',String(e));}
  (globalThis as any).__characterCandidateIdentity={candidate:'B-wind-portrait-tailor',glbSHA256:'21180072b0ad2bef4b6dfcac2016e7f0560b989a2a640f464a34112bd719322f',metadataSHA256:'f9b53f3fa23964de675dd93b86b4790d655ebb1b0022bc2280a09371cf4f848b',motionSHA256:'f4663b977a8086e7763b8ada4b5f91d777619a896ddce4c1173fd8beaafd8742',prefabUUID:(this.characterPrefab as any)._uuid,metadataSource:((this as any)._referenceAdapter).diagnostics().motion.metaSource,visualName:girl.name,staticHomeInstantiated:!!this.homeSeatedVisual,meshNames:girl.getComponentsInChildren(MeshRenderer).map(r=>r.node.name),acceptance:'OPEN'};
  console.info('UNIFIED_CHARACTER_CANDIDATE_LOADED',(globalThis as any).__characterCandidateIdentity);
+ let firstSeat:{ready?:Promise<boolean>;ok?:boolean;reason?:string}|undefined;
+ if(!MINIGAME){
+  // The same, already posed traveller can take a seat on the next
+  // journey. Never hold back the room if the optional Web path is off.
+  try{firstSeat=(globalThis as any).WindSpace?.rememberTraveller?.(girl,chair,MeshRenderer,director);}
+  catch(e){console.warn('Could not reserve a journey seat',e);}
+ }
  console.info('WORLD_STARTUP_READY',{initialClip:this.selectedSeatedClip,controllerRoot:REF.seatedRoot,childOffset:[0,0,0],scale:1,motionAcceptance:false});
  (globalThis as any).__windHost={
   storyObject,
+  seatReady:qaHooksEnabled(qaQuery())?()=>({ok:firstSeat?.ok,reason:firstSeat?.reason}):undefined,
+  createPassenger:MINIGAME?undefined:(parent:Node,fit:PassengerFit)=>{
+   if(this.endingDisposed||!this.startupGirl||!isValid(this.startupGirl,true)||
+      !isValid(parent,true)||parent.scene!==this.startupGirl.scene)return null;
+   return createPassenger(parent,fit,{prefab:this.characterPrefab,animMeta:this.animMeta,
+     rig:a=>new AnimRig(a,true),plant:plantDoorBoots});
+  },
   visited:()=>this.composition.visited(),
   visit:(n:number,done:(played:boolean)=>void)=>this.startVisit(n,done),
   soundPlace:(region:string)=>regionalSound.mount(region),
@@ -1264,13 +1287,30 @@ export class WorldIntegrationBoot extends Component {
   finishWalk:()=> (this.composition.worldCommands() as any).finishWalk(),
   goHome:()=>this.composition.worldCommands().snapshot().state==='island'?this.goHome():Promise.resolve({ok:true}),
   night:()=>this.composition.worldCommands().dayNight()?.mode==='night',
+  onstage:()=>!this.endingDisposed&&!this.flowPaused(),
+  lakeTicket:()=>Boolean(this.lakeLink&&!this.endingDisposed),
+   castOff:(attempt:string)=>{
+    if(!this.lakeLink||this.lakeLink.landing||this.endingDisposed)return null;
+    const ui=this.board(),b=ui?.hostPresentation();
+    if(b?.state!=='result.saved'||b?.active?.attemptId!==attempt||b.active?.stageId!=='r04-lake-06'||
+       b.active?.status!=='won'||!b.result?.completionRecorded)return null;
+    return ui?.ownedLakeLens?.()?.castOff?.()??null;
+   },
+  liftResult:(attempt:string,t:number)=>{
+   if(this.lakeLink&&!this.lakeLink.landing&&!this.endingDisposed&&Number.isFinite(t))
+    this.board()?.lakeDeparture(attempt,t);
+  },
   available:()=>!this.busy&&!this.pendingVisitReturn&&!this.composition.practicing()&&!this.islandJourney?.isOpen()&&!this.dialog?.visible()&&!this.loadingLayer?.fading&&!this.board()?.hostModalOpen(),
   rejoin:()=>this.invoke(()=>this.composition.worldCommands().leaveHome()),
   get scene(){return 'B-wind';}
  };
  (globalThis as any).__worldIntegration={snapshot:()=>this.composition.worldCommands().snapshot(),glassSign:()=>this.glassSign?.diagnostics()??null,props:()=>this.islandProps?.diagnostics()??null,onPropTap,hostResult:()=>this.composition.lastHostReply(),useTestFixture:(namespace:string,journeyNamespace:string)=>this.composition.useIsolatedTestProfile(namespace,journeyNamespace),board:()=>this.board()?.diagnostics()||null,layout:()=>this.navLayout(),select:(stageId:string,seed:number)=>this.select(stageId,seed),leave:()=>this.composition.worldCommands().leaveHome(),returnHome:()=>this.goHome(),hide:()=>game.emit(Game.EVENT_HIDE),show:()=>game.emit(Game.EVENT_SHOW),resume:()=>this.composition.resumeJourney(),journey:()=>this.composition.worldCommands().journeySnapshot(),lateEnd:(index:number)=>this.board()?.lateEnd(index),navigationStatus:()=>({error:this.error,text:this.status.string}),mainline:()=>this.composition.mainlineStatus(),mainlineStorage:()=>this.composition.mainlineStorage(),gates:()=>this.composition.challengeGates(),enterMainlineStage:(id:string,seed:number)=>this.composition.enterMainlineStage(id,seed),onFoot:(cb:(e:any)=>void)=>(this as any)._referenceAdapter.onFoot(cb),onApronLift:(cb:(strength:'full'|'soft',durationSec:number)=>void)=>(this as any)._referenceAdapter.onApronLift(cb),apronGust:(durationSec?:number)=>(this as any)._referenceAdapter.apronGust(durationSec),motion:()=>(this as any)._referenceAdapter.diagnostics().motion,morph:()=>(this as any)._referenceAdapter.morphDiagnostics(),previewBalloon:()=>this.composition.previewBalloonTransit(),scope:'Mainline new-player isolated Cocos storage; R5 isolated Cocos localStorage v1.2; read-only real mainline schema v1/v2/v3; missing or protected journey keeps new stages locked. OPEN layer-clearance task21 GLB SHA 21180072b0ad2bef4b6dfcac2016e7f0560b989a2a640f464a34112bd719322f; scale1; controller owns world movement; motion/contact acceptance requires runtime evidence.'};
  try{const q=qaQuery();/* location + DevTools 启动参数 */
-  const skip=qaSkipTarget(q);if(skip){/* b17r10 test-only level skip: API + auto-run; no banner */const api=(globalThis as any).__worldIntegration;(globalThis as any).__QF_QA_SKIP_API=true;api.qaSkip=(t:any)=>this.composition.qaSkip(t);api.exitQaSkip=()=>this.composition.exitQaSkip();void this.composition.qaSkip(skip).then(r=>console.info('[QF_QA_SKIP] result '+JSON.stringify(r)));}
+  const skip=qaSkipTarget(q);if(skip){/* b17r10 test-only level skip: API + auto-run; no banner */const api=(globalThis as any).__worldIntegration;(globalThis as any).__QF_QA_SKIP_API=true;api.qaSkip=(t:any)=>this.composition.qaSkip(t);api.exitQaSkip=()=>this.composition.exitQaSkip();// The direct chapter selector can otherwise stand the actor up before
+   // the very first drawn pose. Normal home has no artificial delay.
+   void Promise.resolve(firstSeat?.ready).then(()=>{if(!isValid(this,true)||this.endingDisposed||director.getScene()!==scene)return;
+    return this.composition.qaSkip(skip).then(r=>console.info('[QF_QA_SKIP] result '+JSON.stringify(r)));
+   }).catch(e=>console.warn('Initial chapter',e));}
   if(skip!==null||qaHooksEnabled(q))(globalThis as any).__qfBackToBoard=()=>{if(!this.controls.get('mainline')?.active)return {ok:false,reason:'no-mainline-control'};void this.invoke(()=>this.composition.enterMainline());return {ok:true};};/* p0drag8 test-only: same action as the 继续旅程 sign / button */
   else if(q.includes('meadowGameplay=1')&&qaTransportEnabled()){if(this.canvas)this.canvas.active=false;void this.composition.previewMeadowGameplay();}
   else if(q.includes('balloonPreview=1')&&qaTransportEnabled()){if(this.canvas)this.canvas.active=false;void this.composition.previewBalloonTransit();}
@@ -1459,8 +1499,9 @@ export class WorldIntegrationBoot extends Component {
  this.status.string='';
  this.logSuppressedStatus(this.error?'error':s.state==='skycity'?'skycity':'',this.error||(s.state==='skycity'?'天空城 · 轻点机器人或庭院':''));
  const board=this.board(),b=board?.hostPresentation();const registered=s.state==='level'&&!s.needsResume&&b?.provider==='regional-r05'&&b.state==='result.saved'&&b.result?.completionRecorded;
- // Keep the cover in sole ownership of both the outgoing and returning mix.
- if(!this.endingSwitch){
+ // The restored island is hidden by the passage. Follow the receiving
+ // scene only once the Web owner has actually mounted its sound field.
+ if(!this.endingSwitch||(this.lakeLink?.landing&&regionalSound.atlas)){
   try{SceneMusic.instance?.follow(s,b);}catch(e){if(!this.sceneSoundWarned){console.warn('[SceneMusic] follow',e);this.sceneSoundWarned=true;}}
  }
  // Funning (Mac, 09a1b8e): the journey cutscene has no 「暂停旅程」 button and no caption strip under it (the old notice plate:
@@ -1545,21 +1586,97 @@ dn.getComponentsInChildren(Label)[0].string=view.mode==='night'?'夜色':'晴昼
    exitLevel:()=>cmd().snapshot().state==='level'?cmd().exitLevel():{ok:true},
    toIsland:()=>{const c:any=cmd();return typeof c.abandonLakesideJourney==='function'?c.abandonLakesideJourney():{ok:false,reason:'no-island-route'};},
    state:()=>cmd().snapshot().state,visible:()=>!this.flowPaused(),islandMusic:()=>{},
-   markComplete:()=>{if(!qaSkipTarget())markJourneyComplete();},
+   markComplete:()=>{if(!this.trialJourney())markJourneyComplete();},
   };
  }
+ private trialJourney(){return !!qaSkipTarget()||this.composition.isIsolatedProfile();}
+ private endingDisposed=false;
+ private lakeLink:{landing:boolean;wake?():void;abort():void}|null=null;
+ private tickLakeLink(){
+  const link=this.lakeLink;if(!link)return;
+  const cmd=this.composition.worldCommands(),s=cmd.snapshot();
+  if(s.hidden)return;
+  if(s.state==='disposed'||s.state==='error'){link.abort();return;}
+  // A saved result wakes itself. Once the board and the lakeside lease
+  // have gone, the island needs an explicit resume. The normal UI command
+  // is blocked by this very handoff's busy gate.
+  if(link.landing&&s.needsResume&&s.state==='paused'&&s.stable==='island'){
+   if(!cmd.resume().ok){link.abort();return;}
+  }
+  if(link.wake&&!this.flowPaused())link.wake();
+ }
+ private async crossLake(port:LakeCrossing,attemptId:string,trial:boolean){
+  const failed={ok:false,reason:'cancelled'};
+  let stop!:()=>void,aborted=false,arrived=false;
+  const stopped=new Promise<null>(resolve=>{stop=()=>{aborted=true;resolve(null);};});
+  const link={landing:false,abort:stop,wake:undefined as (()=>void)|undefined};
+  this.lakeLink=link;this.endingSwitch=true;
+  let handle:LakePassage|null=null,closing:Promise<void>|undefined;
+  const cancel=()=>{
+   if(!closing&&handle){
+    try{closing=Promise.resolve(handle.cancel()).catch(e=>console.warn('Lake passage cancellation',e));}
+    catch(e){console.warn('Lake passage cancellation',e);}
+   }
+   return closing;
+  };
+  const visible=async()=>{
+   if(!aborted&&this.flowPaused()){
+    await Promise.race([new Promise<void>(resolve=>{link.wake=resolve;}),stopped]);
+    link.wake=undefined;
+   }
+   return !aborted&&!this.endingDisposed&&!this.flowPaused();
+  };
+  try{
+   const pending=Promise.resolve(port.prepareLake({trial,fromLake:true,attemptId})).then(h=>{
+    handle=h;if(aborted)void cancel();return h;
+   });
+   const ride=await Promise.race([pending,stopped]);
+   if(!await visible())return failed;
+   const cmd=this.composition.worldCommands(),b=this.board()?.hostPresentation();
+   if(this.composition.practicing()||trial!==this.trialJourney()||b?.active?.attemptId!==attemptId||
+      !endingAvailable(cmd.snapshot(),b))return failed;
+   if(!ride)return null; // The port declined before taking the camera.
+   // Both releases are synchronous while the crossing fills the frame.
+   // A refused exit must leave the saved result available for retry.
+   const exit=cmd.exitLakePassage?.()??cmd.exitLevel();if(!exit.ok)return exit;
+   if(cmd.snapshot().state!=='island'){
+    const back=cmd.abandonLakesideJourney();if(!back.ok)return back;
+   }
+   if(cmd.snapshot().state!=='island'||this.flowPaused()||aborted)return failed;
+   link.landing=true;
+   const accepted=await Promise.race([ride.commit(),stopped]);
+   if(!await visible()||accepted!==true||cmd.snapshot().state!=='island'||trial!==this.trialJourney())return failed;
+   arrived=true;
+   if(!trial)markJourneyComplete();
+   return {ok:true};
+  }catch(e){console.warn('Lake passage',e);return failed;}
+  finally{
+   if(!arrived&&handle){
+    await Promise.race([cancel(),stopped]);
+    if(!this.endingDisposed)regionalSound.mount('');
+   }
+   this.lakeLink=null;this.endingSwitch=false;
+  }
+ }
  private async startEnding(){
+  if(this.endingDisposed||this.lakeLink)return {ok:false,reason:'busy'};
   if(this.composition.practicing())return {ok:false,reason:'visit-only'};
-  if(!endingAvailable(this.composition.worldCommands().snapshot(),this.board()?.hostPresentation()))return {ok:false,reason:'cancelled'};
+  const b=this.board()?.hostPresentation();
+  if(!endingAvailable(this.composition.worldCommands().snapshot(),b))return {ok:false,reason:'cancelled'};
   // The lakeside is a transfer in the full Web edition. Return the living
   // island to its normal host before the first coastal camera takes over.
   const g=globalThis as any;
+  const attemptId=b?.active?.attemptId;
+  if(!MINIGAME&&g.WindAtlas&&typeof g.WindCrossing?.prepareLake==='function'&&typeof attemptId==='string'&&attemptId){
+   const direct=await this.crossLake(g.WindCrossing,attemptId,this.trialJourney());
+   if(direct)return direct;
+  }
   if(!MINIGAME&&g.WindAtlas&&g.WindCrossing?.forward){
    const host=this.endingHost();
    const r=await endingToIsland(host);
    if(r.ok){
     host.markComplete?.();
-    g.WindCrossing.forward(!!qaSkipTarget());
+    g.WindCrossing.forward(this.trialJourney());
    }
    return r;
   }
@@ -1586,8 +1703,8 @@ dn.getComponentsInChildren(Label)[0].string=view.mode==='night'?'夜色':'晴昼
  }
  private tickCover(dt:number){this.fg.flush();const w=this.wipe;if(!w)return;const fin=w.tick(this.fg.now(),dt);
   (globalThis as any).__qfWindWipe=w.diagnostics();if(fin&&this.wipeDone){const d=this.wipeDone;this.wipeDone=null;d();}}
- update(dt:number){this.fg.tick(dt,this.flowPaused());this.tickCover(dt);this.tickLoading(dt);if(this.loadPhase!=='ready'||!this.composition)return;this.paintNavigation(dt);}
+ update(dt:number){if(this.lakeLink)this.tickLakeLink();this.fg.tick(dt,this.flowPaused());this.tickCover(dt);this.tickLoading(dt);if(this.loadPhase!=='ready'||!this.composition)return;this.paintNavigation(dt);}
  /** r4 exit footsteps: after every update() of the frame (WorldFlowComponent has advanced the character). */
  lateUpdate(dt:number){try{this.footsteps?.tick(dt);}catch(error){console.warn('footsteps tick failed',String(error));}}
- onDestroy(){regionalSound.mount('');this.harborPrograms.stop();this.travelerCharms?.dispose();this.travelerCharms=null;this.dockKeepsakes?.dispose();this.dockKeepsakes=null;this.footsteps?.dispose();this.footsteps=null;this.lakesideArrival?.dispose();this.lakesideArrival=null;setScreenCover(null);setCoverContentHost(null);setCoverAudioHost(null);this.wipe?.dispose();this.wipe=null;this.ending?.dispose();this.ending=null;this.dialog?.dispose();this.dialog=null;delete (globalThis as any).__dialogDemo;this.islandToast?.dispose();this.islandToast=null;this.devMark?.dispose();this.devMark=null;this.glassSign?.dispose();this.glassSign=null;this.loadingLayer?.dispose();this.cabinHint?.dispose();this.cabinHint=null;this.islandProps?.dispose();this.islandProps=null;this.islandHome?.dispose();this.islandHome=null;this.islandJourney?.dispose();this.islandJourney=null;this.roomExplore?.dispose();this.roomExplore=null;this.startup.dispose();this.releaseStartupMount();delete (globalThis as any).__worldLoading;delete (globalThis as any).__regionDebug;view.off('canvas-resize',this.resize,this);if(typeof window!=='undefined')window.removeEventListener('resize',this.resize);delete(globalThis as any).__worldIntegration;}
+ onDestroy(){this.endingDisposed=true;this.lakeLink?.abort();regionalSound.mount('');this.harborPrograms.stop();this.travelerCharms?.dispose();this.travelerCharms=null;this.dockKeepsakes?.dispose();this.dockKeepsakes=null;this.footsteps?.dispose();this.footsteps=null;this.lakesideArrival?.dispose();this.lakesideArrival=null;setScreenCover(null);setCoverContentHost(null);setCoverAudioHost(null);this.wipe?.dispose();this.wipe=null;this.ending?.dispose();this.ending=null;this.dialog?.dispose();this.dialog=null;delete (globalThis as any).__dialogDemo;this.islandToast?.dispose();this.islandToast=null;this.devMark?.dispose();this.devMark=null;this.glassSign?.dispose();this.glassSign=null;this.loadingLayer?.dispose();this.cabinHint?.dispose();this.cabinHint=null;this.islandProps?.dispose();this.islandProps=null;this.islandHome?.dispose();this.islandHome=null;this.islandJourney?.dispose();this.islandJourney=null;this.roomExplore?.dispose();this.roomExplore=null;this.startup.dispose();this.releaseStartupMount();delete (globalThis as any).__worldLoading;delete (globalThis as any).__regionDebug;view.off('canvas-resize',this.resize,this);if(typeof window!=='undefined')window.removeEventListener('resize',this.resize);delete(globalThis as any).__worldIntegration;}
 }

@@ -1,3 +1,5 @@
+import {NativeFeed} from './NativeFeed';
+import {reducedMotion} from '../ui/UiPrefs';
 import {shoreUnder} from '../render/IslandLightAtlas';
 import {GatherPieces} from './GatherPieces';
 import {I4Plumeria} from './I4Plumeria';
@@ -143,7 +145,8 @@ export function mountGarden(stage:string,rig:Node,land:Node,cam:Camera,crops:Pre
   else if(!v&&priorLayer!==null){if(shells.layer===hiddenLayer)shells.layer=priorLayer;priorLayer=null;}
  }
  disposers.push(()=>gardenFocus(false));
- const pulse=new CovePulse(detail('GardenDew'),coveCentres,tidePoses,actors,true);
+ const feed=new NativeFeed(reducedMotion);
+ const pulse=new CovePulse(detail('GardenDew'),coveCentres,tidePoses,actors,true,feed);
  disposers.push(()=>pulse.dispose());
  const sink={
   seat(i:number,id:number,t:number,cell:number,p:number[],s:string|null){if(pulse)pulse.dirty=true;const a=actors[i],r=a.r;const ownerChanged=a.cell!==cell,first=!a.n.active;a.id=id;a.cell=cell;
@@ -165,7 +168,7 @@ export function mountGarden(stage:string,rig:Node,land:Node,cam:Camera,crops:Pre
    a.n.setPosition(p[0],p[1],p[2]);a.n.setRotation(new Quat(p[3],p[4],p[5],p[6]));a.n.setScale(p[7],p[7],p[7]);a.n.active=true;},
   off(i:number){if(pulse)pulse.dirty=true;const a=actors[i];a.n.active=false;a.id=-1;},
  };
- motion=new GardenMotion(sink,tidePoses);
+ motion=new GardenMotion(sink,tidePoses,feed);
  const events=director.root?.pipelineEvent,proof=new NativeDrawProof(),scratch=new Vec3(),wp=new Vec3(),origin=new Vec3(),ray=new geometry.Ray();
  const lift=new TouchLift();
  gather=new GatherPieces(actors.map(a=>a.n),()=>pulse?.refreshContacts());

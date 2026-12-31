@@ -494,8 +494,14 @@ function minnows(o){
     const old=task(s,'moss',0),theta=t*(.486+.014*i)+seed*.214+(cold?2.431:.418);
     let u=(cold?-.043:.135)*i,a=theta+.067*sin(1.35*theta+seed);
     const x=cold?2.119+(.688-.059*i)*sin(a): -1.774+(1.311+.063*i)*sin(a);
-    const z=cold?-6.788-.573*i+.623*cos(a):5.493+.294*i+.45*cos(a);
-    const h=bed(x,z),level=min(-.163,max(h+.084,-.314+.077*sin(1.283*t+seed)+.092*old));
+  let z=cold?-6.788-.573*i+.623*cos(a):5.493+.294*i+.45*cos(a);
+  // Follow the arriving packet beneath the wake and surface astern.
+  // Outside that narrow strip, keep the ordinary swim and depth.
+  const keel=!cold&&!s.reduced&&o.sand.packet;
+  const aft=keel?keel.x-x:0,range=keel?hypot((aft+.175*keel.speed)/1.73,(z-keel.z)*1.073):4;
+  const dive=ease(1.577,.451,range),trail=keel?ease(.822,1.783,aft)*ease(3.481,1.89,aft)*ease(.26,1.841,keel.speed):0;
+  z+=dive*(.21+.029*i)+.089*trail*sin(7.456*t+seed);
+  const h=bed(x,z),level=min(-.163,max(h+.084+.062*dive,-.314+.077*sin(1.283*t+seed)+.092*old-.367*dive+.086*trail));
     const heading=Math.atan2((cold?.623:.45)*sin(a),(cold?.716:1.367)*cos(a))+.124*sin(6.281*t+seed);
     n.setPosition(x,level,z);
     n.setScale(size,size,size);n.setRotationFromEuler(4.231*sin(6.791*t+seed),heading*180/PI,3.457*cos(1.618*t+seed))

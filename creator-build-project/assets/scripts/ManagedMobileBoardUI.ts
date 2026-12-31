@@ -317,7 +317,9 @@ export class ManagedMobileBoardUI extends Component {
   private resetInput() {
     this.dragStart = null; this.cancelToolInput(); for (const h of this.pressHandles) h.cancel();
     if (this.root && isValid(this.root, true)) resetPresses(this.root);
-    if (!this.disposing && this.snapshot && this.root && isValid(this.root, true)) { this.paintToolTray(); this.paint(); }
+    // The port cancels animations and repeats hide while being released.
+    // Input still has to be cleared, but the old lens is already revoked.
+    if (!this.disposing && !this.entryReleased && this.snapshot && this.root && isValid(this.root, true)) { this.paintToolTray(); this.paint(); }
   }
 
   private props:any=null; private propSignature='';private propError=false;
@@ -852,7 +854,7 @@ export class ManagedMobileBoardUI extends Component {
     return n;
   }
   private paintToolTray() {
-    if (this.disposing || !this.root || !isValid(this.root, true) || !this.snapshot || !this.geo) return;
+    if (this.disposing || this.entryReleased || !this.root || !isValid(this.root, true) || !this.snapshot || !this.geo) return;
     const g = this.geo, bar = this.barTools(), xs = toolSlots(g, bar.length), d = this.layoutInfo;
     for (const key of Object.keys(this.targets)) if (key === 'bomb' || key.startsWith('tool-')) delete this.targets[key];
     this.tray.active = bar.length > 0 && this.playing()&&!this.popups?.find('PausePanel');
@@ -1010,7 +1012,7 @@ export class ManagedMobileBoardUI extends Component {
     this.controller = this.managed ? this.managed.controller : new Controller({ platform: storage, journey: this.journey });
     this.host = (this.managed ? this.managed.bind : bindChallengeController)(this.controller, {
       render: (s: any) => this.render(s), animate: (v: any, s: any, done: () => void) => {
-        if (this.disposing || !this.root || !isValid(this.root, true)) { done(); return; }
+        if (this.disposing || this.entryReleased || !this.root || !isValid(this.root, true)) { done(); return; }
         // Native targets have their own world-space motion and strict hit owners.
         if (s?.provider === 'mainline-v33' && this.kit === DEFAULT_KIT && !this.usesNativeTargets() && !reducedMotion()) {
           if (this.pieceMotion.begin(v)) this.paint();
@@ -1044,7 +1046,7 @@ export class ManagedMobileBoardUI extends Component {
     this.pieceMotion.cancel();
     this.epoch++; this.visualStamp++; this.visualDone = null; this.visualLeft = -1; if (this.timer !== null) { clearTimeout(this.timer); this.timer = null; }
     this.resetInput();
-    for (const c of this.cells) { Tween.stopAllByTarget(c); if (!this.disposing && !this.usesNativeTargets() && isValid(c, true)) c.setScale(1, 1, 1); }
+    for (const c of this.cells) { Tween.stopAllByTarget(c); if (!this.disposing && !this.entryReleased && !this.usesNativeTargets() && isValid(c, true)) c.setScale(1, 1, 1); }
     if (!this.disposing) this.paintToolTray();
   }
   private coldReload() { const before = this.controller.snapshot(); this.host.dispose(); this.bind(); return { before: before.state, after: this.controller.snapshot().state }; }
@@ -1077,7 +1079,7 @@ export class ManagedMobileBoardUI extends Component {
   private isResult(s: any) { return s.state.startsWith('result.') || s.state === 'run.unsaved' || s.state === 'storage.unsaved' || (s.state === 'error.readonly' || s.state === 'storage.readOnly'); }
   private playing() { const s = this.snapshot; return !!s?.active && !this.isResult(s) && !['book.ready', 'stage.detail'].includes(s.state); }
   private render(s: any) {
-    if (this.disposing || !this.root || !isValid(this.root, true)) return;
+    if (this.disposing || this.entryReleased || !this.root || !isValid(this.root, true)) return;
     this.snapshot = s; {
       const activeStage=s?.active?.stageId, mainland=s?.provider==='mainline-v33'&&this.nativeMainland===activeStage;
       const kit = mainland&&mainlineMeadow(activeStage)?summerKit:mainland&&mainlineSky(activeStage)?skyCourtKit:
@@ -1128,7 +1130,7 @@ export class ManagedMobileBoardUI extends Component {
   }
   // ---------------- board paint ----------------
   private paint() {
-    if (this.disposing || !this.root || !isValid(this.root, true) || !this.snapshot?.active || !this.geo) return;
+    if (this.disposing || this.entryReleased || !this.root || !isValid(this.root, true) || !this.snapshot?.active || !this.geo) return;
     if (this.pieceMotion.active) this.pieceMotion.restore();
     const a = this.snapshot.active, P = this.cell, lift = P * CELL.pieceLift, region = this.snapshot.provider === 'regional-r05' ? a.region : null;
     const pieces: any[] = a.regionPieces || [], roots: any[] = a.roots || [], moss: number[] = a.moss || [];
@@ -1350,7 +1352,7 @@ export class ManagedMobileBoardUI extends Component {
     this.hintT = 0; this.paintMarks();
   }
   update(dt: number) {
-    if (this.disposing || !this.root || !isValid(this.root, true)) return;
+    if (this.disposing || this.entryReleased || !this.root || !isValid(this.root, true)) return;
     // r4.2: before presentForPlay the host is only active for the hidden pre-activation; nothing else runs (as when it was inactive).
     if (!this.presented) { this.stepPrewarm(); return; }
     if (this.pieceMotion.active) this.pieceMotion.step(dt);
@@ -1442,6 +1444,16 @@ export class ManagedMobileBoardUI extends Component {
     }
     const ok = p.button('primary', '明白了', 0, ph - 72 - 52, 400, 104, () => p.close(), { fontSize: 38, name: 'GotIt' });
     finishAction(p, ok.node, true);
+  }
+  // The result belongs to this saved attempt. A cancelled departure must
+  // put the same panel back, including its two existing actions.
+  lakeDeparture(attempt: string, amount: number) {
+    const s=this.snapshot;
+    if (!s || s.state!=='result.saved' || s.active?.attemptId!==attempt) return;
+    const root=this.popups?.find('ResultPanel')?.root;
+    if (!root || !isValid(root,true)) return;
+    const veil=root.getComponent(UIOpacity)||root.addComponent(UIOpacity);
+    veil.opacity=Math.round(255*(1-Math.max(0,Math.min(1,amount))));
   }
   private closeResult() { const p = this.popups.find('ResultPanel'); if (p) p.destroy(); }
   private resultModel(s: any): ResultModel {

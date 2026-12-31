@@ -1,3 +1,4 @@
+import type {NativeFeed} from './NativeFeed';
 import {poses,centres} from './I4GardenData';
 type Tile={id:number,type:number,special?:string|null};type Board=readonly(Tile|null)[];
 type Sink={seat:(slot:number,id:number,type:number,cell:number,p:number[],special:string|null)=>void;off:(slot:number)=>void};
@@ -8,7 +9,7 @@ function scaled(p:number[],c:number[],s:number,dy:number){const r=p.slice();for(
 export class GardenMotion{
  private ids=new Map<number,number>();private tracks:Array<{from:number,to:number,t:Tile,mode:string}>=[];
  private target:Board|null=null;private age=0;private duration=0;private kind='';token='';
- constructor(private sink:Sink,private seats:number[][][]=poses){}
+ constructor(private sink:Sink,private seats:number[][][]=poses,private feed?:NativeFeed){}
  get reachedTarget(){return !!this.token&&this.age>=this.duration;}
  private paint(t:Tile,i:number,p:number[]){this.sink.seat(this.ids.get(t.id)!,t.id,t.type,i,p,t.special||null);}
  sync(b:Board){validate(b);const live=new Set(b.map(t=>t?.id));for(const [id,k]of Array.from(this.ids))if(!live.has(id)){this.ids.delete(id);this.sink.off(k);}
@@ -17,10 +18,13 @@ export class GardenMotion{
  const a=validate(v.beforeState?.board),b=validate(v.afterState?.board);this.sync(a);this.kind=v.kind;this.target=b;this.age=0;this.tracks=[];
  if(v.kind==='clear'){a.forEach((t,i)=>{if(t&&!b.some(n=>n?.id===t.id))this.tracks.push({t,from:i,to:i,mode:'clear'});});}
  else{this.sync(b);b.forEach((t,i)=>{if(!t)return;const j=a.findIndex(n=>n?.id===t.id);if(j!==i)this.tracks.push({t,from:j,to:i,mode:j<0?'spawn':v.kind});});}
- this.duration=v.kind==='clear'?.55:v.kind==='drop'?.82:.54;this.token=v.token;this.sample(0);return true;}
- private sample(u:number){for(const {t,from,to,mode}of this.tracks){const b=this.seats[to][t.type],end=centres[to],a=from<0?b:this.seats[from][t.type],start=from<0?end:centres[from];let p=b;
+ this.duration=v.kind==='clear'?.55:v.kind==='drop'?.82:.54;this.token=v.token;this.feed?.begin(v,a,b);this.sample(0);return true;}
+ private sample(u:number){this.feed?.sample(u);for(const {t,from,to,mode}of this.tracks){const b=this.seats[to][t.type],end=centres[to],a=from<0?b:this.seats[from][t.type],start=from<0?end:centres[from];let p=b;
  if(mode==='clear')p=scaled(a,start,1-E(u),.022*Math.sin(Math.PI*u));
- else if(mode==='spawn'){const x=E((u-.68)/.32);p=scaled(b,end,x,.10*(1-x));}
+ else if(mode==='spawn'){
+  const birth=this.feed?.birth(to,t.id),x=E((u-.68)/.32);
+  p=birth?this.feed!.garden(birth,this.seats,t.type,centres):scaled(b,end,x,.10*(1-x));
+ }
  else{const x=mode==='drop'?clamp(u/.67):u,k=E((x-.12)/.76),air=Math.sin(Math.PI*k);let base=interp(a,b,k),c=start.map((v,i)=>v+k*(end[i]-v));
  // Follow the bent authored column rather than drawing a chord across the neighbouring bed.
  if(mode==='drop'&&to%7===from%7&&to>from){const rows=(to-from)/7,z=k*rows,j=Math.min(rows-1,Math.floor(z)),h=z-j,i=from+7*j;base=interp(this.seats[i][t.type],this.seats[i+7][t.type],h);c=centres[i].map((v,n)=>v+h*(centres[i+7][n]-v));}
@@ -29,5 +33,5 @@ export class GardenMotion{
  this.paint(t,to,p);}}
  tick(dt:number){if(!this.token||!Number.isFinite(dt)||dt<0)return;this.age=Math.min(this.duration,this.age+Math.min(dt,.1));this.sample(this.age/this.duration);}
  finish(t:string){if(!t||t!==this.token||!this.target||!this.reachedTarget)return false;this.sync(this.target);this.cancel();return true;}
- cancel(){this.token='';this.tracks=[];this.target=null;this.age=0;}
+ cancel(){this.feed?.reset();this.token='';this.tracks=[];this.target=null;this.age=0;}
 }

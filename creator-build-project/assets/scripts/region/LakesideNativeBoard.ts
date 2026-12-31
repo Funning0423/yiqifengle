@@ -1,3 +1,5 @@
+import {NativeFeed} from './NativeFeed';
+import {reducedMotion} from '../ui/UiPrefs';
 import {GatherPieces} from './GatherPieces';
 import {GardenMesh,mesh,bud,roll,glow,loft,ramp} from './GardenMesh';
 import {keepsakeMesh,keepsakeInk,hasStock} from './StageKeepsakes';
@@ -178,8 +180,9 @@ export function mountLakesideNativeBoard(root:Node,glb:(n:Node)=>string|undefine
       sh.active=n.active&&contact>0;cellOf[k]=cell;
     },
     off(k){slots[k].active=false;shadows[k].active=false;cellOf[k]=-1;identity[k]=-1;},
+    spring:(x,z,flow)=>spray.spill(x,z,flow*.39,.24),
     ring(i,scale,energy){if(writeLakePulse(bytes,i,scale,energy))dirty=true;const n=rings[i];n.active=scale>0;if(scale>0)n.setScale(scale,scale,scale);}
-  });
+  },new NativeFeed(reducedMotion));
   const tick=()=>{if(dead||!visible||paused)return;const dt=director.getDeltaTime();motion.tick(dt);spray.tick(dt);bells.tick(dt);arm();};
   const arm=()=>{if(!dead)flush();const want=!dead&&visible&&!paused&&(motion.busy||spray.active||bells.ringing);
     if(want===listening)return;listening=want;if(want)director.on(Director.EVENT_BEFORE_DRAW,tick);else director.off(Director.EVENT_BEFORE_DRAW,tick);};
@@ -223,7 +226,7 @@ export function mountLakesideNativeBoard(root:Node,glb:(n:Node)=>string|undefine
       return seenCells.size===49&&seenIds.size===49&&seenRenderers.size===49;
     },
     render(s){if(dead)return;gather.begin(s);endTouch();stable=null;motion.render(s);gather.finish(s);bells.read(s?.active);if(s?.active?.region==='lake'){beds.sync(s.active);mirror?.(s.active);}if(s?.state==='run.ready'&&!s.hidden&&!s.readOnly&&s?.active?.region==='lake')stable=s.active;arm();},
-    start(v,s){if(dead||!visible||paused||s?.active?.region!=='lake')return;motion.begin(v,s.active.board);arm();},
+    start(v,s){if(dead||!visible||paused||s?.active?.region!=='lake')return;motion.begin(v,s.active.board,/^r0[45]-lake-0[1-6]$/.test(s.active.stageId));arm();},
     finish(t){if(dead)return;motion.finish(t);arm();},
     cancel(){if(dead)return;endTouch();spray.clear();motion.cancel();arm();}
   };

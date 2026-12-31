@@ -6,6 +6,11 @@ import type { Selection } from './ManagedBoardSession';
 /** board: optional 2D grid rect (BoardLayout.grid, centre x/y and side, top-left px) so a 3D background can align to it. */
 export type LevelBackgroundFrame=Readonly<{width:number;height:number;boardTop:number;board?:Readonly<{x:number;y:number;size:number}>}>;
 export interface NativePlayLens {
+  castOff?():null|{
+   start:Readonly<{position:readonly number[];target:readonly number[];fovVerticalDeg:number}>;
+   sail(eye:[number,number,number],aim:[number,number,number],angle:number):boolean;
+   close():void;
+  };
   onDrawLost?(fn:()=>void):()=>void;
   readonly ready:boolean;readonly supported:boolean;readonly grid:KitGrid|null;
   readonly fraction:number;invalidateDraw():void;

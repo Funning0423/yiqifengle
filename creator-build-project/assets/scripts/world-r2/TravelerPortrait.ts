@@ -493,7 +493,7 @@ function porchLight(visual:Node,body:MeshRenderer,portrait:Material,trial=false)
   }
  };
 }
-export function fitTraveler(visual:Node){
+export function fitTraveler(visual:Node,passenger=false){
  const rs=visual.getComponentsInChildren(MeshRenderer),body=rs.find(b=>b.node.name==='LOD0_G2_BODY');
  const tree=[visual];for(let n=0;n<tree.length;n++)tree.push(...tree[n].children);
  const h=tree.find(n=>n.name==='head'&&n.parent?.name==='neck');
@@ -546,7 +546,7 @@ export function fitTraveler(visual:Node){
  if(study)mouths.forEach((m,i)=>{m.name='杏色嘴角-'+i});
  const smile=add('眉梢与微笑',mouths[1]);
  let joy=.125,expressed=1;
- owned.push(isolateCostume(trial,body,prepareHands(visual,body,tree,study?.skinMaterial),prepareDress(visual,body,tree,mat)));crown.active=true;stitch(visual,body,tree,owned);fitTailor(visual);
+ owned.push(isolateCostume(trial,body,prepareHands(visual,body,tree,study?.skinMaterial),prepareDress(visual,body,tree,mat)));crown.active=true;stitch(visual,body,tree,owned);fitTailor(visual,passenger);
  const lighting=porchLight(visual,body,mat,!!study);
  let t=0,blinkAt=3.68,phase=0,last=-1,amount=0,look=0,seat=0,attention=0;
  const lastP=h.worldPosition.clone(),diff=new Vec3(),facing=new Vec3();
@@ -564,7 +564,7 @@ export function fitTraveler(visual:Node){
   const speed=min(1,Math.hypot(diff.x,diff.z)/dt);
   amount+=(speed-amount)*(1-exp(-dt*7));
   const rest=1-amount,drift=sin(1.5*t+.52)*.67;
-  const welcome=(globalThis as any).__windCabin;
+  const welcome=passenger?undefined:(globalThis as any).__windCabin;
   const atHome=welcome?.home&&h.worldPosition.y<1.15;
   if(atHome)seat+=dt;else seat=0;
   const q=seat%13,glance=blend((q-1.69)/1.11)*(1-blend((q-6.65)/1.44))+.91*blend((q-9.54)/1.33)*(1-blend((q-11.65)/1.34));
@@ -596,7 +596,7 @@ export function fitTraveler(visual:Node){
   crown.setRotationFromEuler(chin+.72*drift+rest*.84*sin(t*1.18)-look*.045,look+rest*(1.4*sin(t*.68)+1.9*sin(t*1.27)),rest*.88*drift+look*.051);
   cut.node.setRotationFromEuler(.22*drift+.57*amount*sin(8.4*t),.51*sin(t*1.68)+amount*sin(6*t),-.24*drift);
   const night=(globalThis as any).__windHost?.night?.()?1:0;
-  const exterior=blend((h.worldPosition.z-.04)/3.46);
+  const exterior=passenger?1:blend((h.worldPosition.z-.04)/3.46);
   study?.update(night,exterior);
   lighting(night,exterior);
  };

@@ -1,3 +1,4 @@
+import type {NativeFeed} from './NativeFeed';
 // Presentation only. All identities, substitutions, clears and drops are supplied by the R5
 // presenter. No RNG, controller access, state writes, screen-space art or inferred cascades.
 export type SkyTile = {id:number; type:number; special?:string|null};
@@ -7,6 +8,8 @@ export interface SkySink {
   piece(slot:number,id:number,type:number,cell:number,x:number,y:number,z:number,scale:number,special?:string|null):void;
   off(slot:number):void;
   ring(cell:number,scale:number,energy:number):void;
+  cloud?(col:number,x:number,y:number,z:number,size:number):void;
+  clearClouds?():void;
 }
 const N=49,REST_Y=0,PIECE_SCALE=1,SECONDS=.28,RING_SECONDS=.52;
 function sourceCell(i:number){return {x:-3.2+(i%7-3)*.55,z:29.6+(Math.floor(i/7)-3)*.55};}
@@ -20,7 +23,7 @@ export class SkyPieceMotion {
   private slots=new Map<number,number>();
   private tracks:Track[]=[]; private target:SkyBoard|null=null; private age=0;
   private pulses=new Map<number,Pulse>(); private token='';private dead=false;
-  constructor(private sink:SkySink,private mainline=false){}
+  constructor(private sink:SkySink,private mainline=false,private feed?:NativeFeed){}
   get reachedTarget(){return !!this.token&&(!this.tracks.length||this.age>=SECONDS);}
   get clearedDeck(){return this.mainline&&this.reachedTarget&&this.tracks.length===49&&this.tracks.every(t=>t.mode==='clear')&&this.target?.every(t=>!t);}
   touchCell(i:number){
@@ -64,13 +67,28 @@ export class SkyPieceMotion {
       for(const m of moved.concat(spawned)){const t=target[m.to];if(!t||t.id!==m.id||!Number.isInteger(m.from)||(m.from>=0&&b[m.from]?.id!==m.id))throw Error('sky motion identity mismatch');
         this.tracks.push({special:t.special,slot:this.slots.get(t.id)!,id:t.id,type:t.type,cell:m.to,from:m.from,to:m.to,mode:m.from<0?'spawn':this.mainline&&v.kind==='action'?'exchange':'move'});}
     }
-    this.sample(0);
+    this.feed?.begin(v,b,target);this.sample(0);
   }
   private sample(u:number){
-    const h=u*u*(3-2*u);
+    this.feed?.sample(u);const h=u*u*(3-2*u);
+    if(u>=1&&this.feed?.active)this.sink.clearClouds?.();
     for(const t of this.tracks){const a=sourceCell(t.from),b=sourceCell(t.to);
-      // Refill rises at its destination from the water instead of crossing the distant
-      // shore / HUD. Existing falls follow their true source/target cells on the water.
+      // The high deck meets the moving cloud banks north of the bridge.
+      // The first tile in each real queue rides a tuft of that same cloud.
+      const birth=t.mode==='spawn'&&this.feed?.birth(t.cell,t.id);
+      if(birth&&u<1){
+        const {row,col,depth}=birth,delay=.014*Math.abs(col-3);
+        const s=Math.max(0,(u-delay)/(1-delay)),p=s*s*(3-2*s);
+        const q=row-depth*(1-p),z=27.95+.55*Math.max(-.485,q);
+        const gate=col<3?-4.28:-2.681,turn=Math.sin(Math.PI*p);
+        const x=b.x+(gate-b.x)*.39*(1-p)+(col<3?-.078:.078)*turn;
+        const enter=Math.max(0,Math.min(1,(q+1)/.86));
+        const size=Math.max(row===depth-1?.045:0,(.34+.66*p)*enter*enter*(3-2*enter));
+        const lift=.15*(1-p)+.036*turn;
+        if(row===depth-1)this.sink.cloud?.(col,x,lift,z,Math.sin(Math.PI*s)**.72);
+        this.sink.piece(t.slot,t.id,t.type,t.cell,x,REST_Y+lift,z,size,t.special);
+        continue;
+      }
       const spawn=t.mode==='spawn',clear=t.mode==='clear',scale=PIECE_SCALE*(clear?1-h:spawn?(.18+.82*h):1);
       // A moving relief clears its partner before crossing. Both stay inside the
       // same .16 m vertical envelope already checked against the live deck lens.
@@ -86,7 +104,7 @@ export class SkyPieceMotion {
     const d=Math.min(.05,dt);if(this.tracks.length){this.age+=d;this.sample(Math.min(1,this.age/SECONDS));}
     this.pulses.forEach((p,cell)=>{p.age+=d;const u=p.age/RING_SECONDS;if(u>=1){this.sink.ring(cell,0,0);this.pulses.delete(cell);}else this.sink.ring(cell,.15+(p.strong?1.22:.94)*(1-(1-u)*(1-u)),(p.strong?1:.7)*(1-u)*(1-u));});
   }
-  finish(token:string){if(this.dead||!this.token||token!==this.token)return;this.sample(1);this.tracks=[];this.token='';if(this.target)this.sync(this.target);this.target=null;}
-  cancel(){if(this.dead)return;this.token='';this.target=null;this.tracks=[];this.pulses.forEach((_,i)=>this.sink.ring(i,0,0));this.pulses.clear();}
+  finish(token:string){if(this.dead||!this.token||token!==this.token)return;this.sample(1);this.feed?.reset();this.tracks=[];this.token='';if(this.target)this.sync(this.target);this.target=null;}
+  cancel(){if(this.dead)return;this.feed?.reset();this.sink.clearClouds?.();this.token='';this.target=null;this.tracks=[];this.pulses.forEach((_,i)=>this.sink.ring(i,0,0));this.pulses.clear();}
   dispose(){if(this.dead)return;this.cancel();this.dead=true;this.slots.clear();}
 }

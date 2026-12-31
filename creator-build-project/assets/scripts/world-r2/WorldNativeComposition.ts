@@ -144,8 +144,7 @@ export class WorldNativeComposition extends Component {
   private visitDone:((played:boolean)=>void)|null=null;
   private previousVisitSelection:Selection|null=null;
   private visitCopy(){
-    if(MINIGAME||this.testProfile||this.normalPorts||qaSkipTarget()||
-       this.mainline.namespace!==MAINLINE_NAMESPACE||this.persistence.namespace!==R5_TEST_NAMESPACE)
+    if(MINIGAME||this.isIsolatedProfile()||qaSkipTarget())
       throw Error('Practice unavailable');
     const main=sys.localStorage.getItem(MAINLINE_NAMESPACE+'forest-v33-journey');
     let lake:string|null=null;
@@ -157,6 +156,11 @@ export class WorldNativeComposition extends Component {
     try{return footprints(this.visitCopy());}catch{return [];}
   }
   practicing(){return !!this.visit;}
+  /** The API can replace only the regional port, without a qfSkip query. */
+  isIsolatedProfile(){
+    return !!(this.testProfile||this.normalPorts)||
+      this.mainline.namespace!==MAINLINE_NAMESPACE||this.persistence.namespace!==R5_TEST_NAMESPACE;
+  }
   private finishVisit(owner:Visit,played:boolean){
     if(owner!==this.visit)return;
     const notify=this.visitDone;

@@ -410,7 +410,7 @@ export function beachBoots(m:Mesh,data:Uint8Array){
 /** The shadow belongs to the original controller plane in the cabin.
  * A vehicle owns its own occlusion. A moving island supplies the plane,
  * usable width and length after testing the actual planted end of the sole. */
-function projected(visual:Node,bone:Node,shadow:Node){
+function projected(visual:Node,bone:Node,shadow:Node,passenger:boolean){
  const p=new Vec3(),a=new Vec3(),b=new Vec3(),actor=visual.parent,stage=actor?.parent;
  const floor=makeSkyFootprint(),heelWorld=new Vec3();
  const heel=new Vec3(0,.00060,.09065),toe=new Vec3(0,.14280,.01954);
@@ -419,7 +419,7 @@ function projected(visual:Node,bone:Node,shadow:Node){
   Vec3.transformMat4(heelWorld,heel,bone.worldMatrix);visual.inverseTransformPoint(a,heelWorld);
   Vec3.transformMat4(p,toe,bone.worldMatrix);visual.inverseTransformPoint(b,p);
   const dx=b.x-a.x,dz=b.z-a.z,flat=hypot(dx,dz);
-  const contact=floor(heelWorld,p,visual);
+  const contact=passenger?undefined:floor(heelWorld,p,visual);
   if(contact===null){shadow.active=false;return;}
   const height=contact?.height??min(a.y,b.y);
   const h=clamp((height-.003)/.119);
@@ -437,7 +437,7 @@ function projected(visual:Node,bone:Node,shadow:Node){
   return h;
  };
 }
-export function fitTailor(visual:Node):void{
+export function fitTailor(visual:Node,passenger=false):void{
  if(seen.has(visual))return;
  const tree:Node[]=[visual];
  for(let k=0;k<tree.length;k++)tree.push(...tree[k].children);
@@ -488,7 +488,7 @@ export function fitTailor(visual:Node):void{
    mount(bone,'皮靴沿条.'+side,boot,tint);
    mount(bone.parent!,'卷边袜与黄铜扣.'+side,bake(stocking(i?1:-1)),tint);
    const dye=ink(true),n=mount(visual,'足下柔影.'+side,shadowMesh,dye);
-   const follow=projected(visual,bone,n);let previous=-1;
+   const follow=projected(visual,bone,n,passenger);let previous=-1;
    fades.push(()=>{
     const h=follow();if(h===undefined)return;
     const alpha=Math.round((night===1?193:214)*(1-h)*(1-h));

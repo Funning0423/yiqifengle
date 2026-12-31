@@ -38,7 +38,8 @@ function studio(chapter,stage,seed,sky,fog,yaw,light){
   if(glow)g.glow=true;
   parts.push(g);return g;
  }
- function done(){
+ function* paintAir(){
+  let workload=0;
   // The distant ranges retain their own silhouette at free-camera angles.
   for(const g of parts){
    const p=g.positions,c=g.colors,a=!!g.animate;
@@ -53,10 +54,12 @@ function studio(chapter,stage,seed,sky,fog,yaw,light){
     c[j+1]=clip(c[j+1]*k*light[1]*(1-air)+air*((fog>>8)&255)/255);
     c[j+2]=clip(c[j+2]*k*light[2]*(1-air)+air*(fog&255)/255);
    }
+   if((workload+=p.length)>22500){workload=0;yield}
   }
   return {parts:parts.filter(g=>g.indices.length>0),cells,sky,fog,yaw};
  }
- return {s,R,part,cells,done};
+ function done(){return finishAll(paintAir())}
+ return {s,R,part,cells,done,paintAir};
 }
 /** Open-bottom turned timber, fieldstone or metal shell. Rows [height,radius,colour,depth?,dx?,dz?]. */
 function lathe(g,x,y,z,rows,n=9,phase=.3,warp=0){
@@ -693,15 +696,22 @@ function crab(g,parts=null){
  }
 }
 W.shoreCrab=crab;
-W.locations.coast=function(stage){
+// A single deterministic generator serves ordinary map visits and
+// the crossing. Never attach a second camera or start the next board
+// while the native game still owns the earlier result.
+function finishAll(cursor){
+ for(;;){const q=cursor.next();if(q.done)return q.value}
+}
+W.coastPass=function*(stage){
  const n=stage.ordinal||1,tide=[0,.42,.12,.31,.85,.71,.54,.89,.64,1][n],dusk=n>=5,mist=n===7;
  const [sky,fog,light]=mist?[0xb0c9dc,0xb6d1d2,[.82,.93,.98]]:
   n===9?[0x4d6293,0xd9878a,[.77,.77,.94]]:
   dusk?[0xe8a885,0xffcea4,[1.035,.844,.797]]:[0x297fc3,0x9be0e9,[1.014,.99,.968]];
- const {part,R,cells,done}=studio('coast',stage,1258,sky,fog,n%2?14:-14,light);
+ const {part,R,cells,paintAir}=studio('coast',stage,1258,sky,fog,n%2?14:-14,light);
  const s=[0,1,-1,1,-1,-1,1,1,-1,1][n];
  const land=part('晴岬与层叠海蚀崖'),reef=part('砂岩层理与浅潮沟'),sea=part('潟湖'),glass=part('潮光',null,true),houses=part('赤顶灯塔与守灯屋'),windows=part('守灯人的窗',null,false,true);
  const distant=part('远岛和积云');range(distant,R,0);
+ yield;
  const clouds=part('迎风的白云',null,false,true);
  for(let j=0;j<5;j++)cumulus(clouds,-20+j*10,3.55+R()*2.637,-30-R()*7,7.879+R()*4,1.83+R()*1.812,
    dusk?(mist?0xf4f4ee:0xffe4bf):0xfffdf2,dusk?(n===9?0xba94a3:0xacb8c2):0x87bdd5);
@@ -709,11 +719,14 @@ W.locations.coast=function(stage){
  // on the non-playable shoreline, about a third of a tile off the first row.
  const lighthouse=s*(1.272+.167*cos(n*4.68)),Z=-6.476+.072*sin(2.31*n),base=.706;
  const cobalt=dusk?0x445978:0x245988,turquoise=dusk?0x468890:0x33b8ae;
+ yield;
  sea.patch(47,54,(u,v)=>{
   const x=58*u-29,z=52*v-43,l=smooth((-z-3.198)/10.7),h=.029*cos(x*.92+z*2.7)+.015*sin(x*4.2-z*3.1);
   return [x,-.303+h,z,mix(turquoise,cobalt,clip(l+.153*sin(.7*x+.21*z)+.075*cos(1.17*x-z*.67)))];
  });
+ yield;
  const H=reefs(reef,land,n,cells,R,tide);
+ yield;
  const shadow=part('海岸上的暖影',null,true),brush=part('矮竹与海滨小花');
  const froth=part('礁石边的浪花',(node,t,a)=>node.setPosition(.046*sin(t*1.43),.019*sin(t*2.06),.041*cos(t*1.21)),true);
  beachLight(glass,glass,froth,lighthouse,Z,s,n,R);
@@ -726,6 +739,7 @@ W.locations.coast=function(stage){
   stackRock(land,lighthouse+x,-.37,z,w,h,d,mix(0x837b72,0xbb9673,R()),j*3.4,j%5===3);
   if(abs(x)>1||abs(z-Z)>.618)cleftWake(froth,lighthouse+x,z,w,d,j*3.4,spray);
  }
+ yield;
  lathe(land,lighthouse,-.44,Z,[[0,1.89,0x384d5d,1.46],[.46,1.89,0x665755,1.47],[.64,1.77,0x9e8069,1.34],[.687,1.756,0x514640,1.331],[.958,1.63,0xb69879,1.195],[1.077,1.57,0x718e4c,1.18],[1.145,1.455,0xb4bd62,1.06]],18,1.2,.19);
  beacon(houses,windows,lighthouse,Z,base,n===7?0xa94736:0xd64b36,0xbc3a28);
  cottage(houses,windows,lighthouse+s*1.02,.59,Z+.18,.84,.735,0xffdcab,0x357179);
@@ -737,7 +751,9 @@ W.locations.coast=function(stage){
    if(i)houses.tube([x,.919-.1*i,z],[lighthouse-.51*s*sin((i-1)*.446)+.274*a,1.019-.1*i,z-.277],.024,.024,0xffdfa2,5);
   }
  }
+ yield;
  headlandDress(land,shadow,brush,windows,lighthouse,Z,s,base,R);
+ yield;
  const lamp=part('巡海的灯芒',(node,t,a)=>{
   node.setPosition(lighthouse,base+2.595,Z);
   node.setRotationFromEuler(0,(t*25.7+42*n)%360,0);
@@ -747,16 +763,20 @@ W.locations.coast=function(stage){
   const q=T*u,r=.115+w*(i?.63:.91),h=i?-.25-4.1*w:.25+5.4*w;
   return [h,r*cos(q),r*sin(q),tint(0xffd890,1,(dusk?.173:.074)*(1-w)**2)];
  });
+ yield;
  const islet=part('海蚀洞和远海礁群');
  for(let j=0;j<7;j++){
   const x=(R()-.5)*19,z=-12-R()*11;
   stackRock(islet,x,-.465,z,.823+R()*.717,.313+R()*1.18,.64+R(),0x69878a,11*j,j%3===1);
  }
  const hx=-2.99*s;
+ yield;
  arch(islet,shadow,brush,hx,-12.47,R);
  for(let side of [-1,1])cleftWake(froth,hx+side*1.476,-12.362,.711,.885,n*side,spray);
+ yield;
  const cove=part('椰荫、海星与贝壳');
  for(const sign of [-1,1]){
+  yield;
   shoreGarden(brush,shadow,cove,H,sign*3.56,4.795,R,sign);
   for(let j=0;j<25;j++){
    const x=sign*(3.768+R()*.987),z=-4.351-.947*R(),r=.127+.243*R();
@@ -764,6 +784,7 @@ W.locations.coast=function(stage){
    seaCress(brush,x,.214,z,r*1.65,mix(0x29745c,0x9dbe5b,R()),j*.713);
   }
  }
+ yield;
  for(let j=0;j<13;j++){
   const x=(R()-.5)*5.852,z=-4.41-R()*.257,r=.08+R()*.17;
   if(abs(x-lighthouse)<1.01)continue;
@@ -771,6 +792,7 @@ W.locations.coast=function(stage){
   shadow.fade(x+.074,-.119,z+.023,r*1.66,r*.82,0x32727a,.55,11);
  }
  for(const side of [-1,1]){
+  yield;
   for(let i=0;i<5;i++){
    const x=side*(3.8+.392*i),z=-4.7-.362*i;
    stone(land,x,-.19,z,.78,.412+.23*R(),.775,0x937f61,i*2.01);
@@ -780,6 +802,7 @@ W.locations.coast=function(stage){
    shadePalm(cove,side*3.957,.133,-5.067,1.51+.31*R(),-side*.48,n*1.51);
    shadePalm(cove,side*4.61,.153,-5.566,2.05,-side*.09,n*.54);
   }
+  yield;
   for(let i=0;i<15;i++){
    const x=side*(2.51+R()*2.4),z=4.23+R()*2.29;
    if(i%3===0)stone(cove,x,.071,z,.166+R()*.262,.185,.29,0xd2936d,2*i);
@@ -791,6 +814,7 @@ W.locations.coast=function(stage){
   if(i%5===1)starfish(cove,x,Y,z,.162+.103*R(),i);
   else cockle(cove,x,Y,z,.126+.117*R(),T*R(),mix(0xf2a289,0xfff3cf,R()));
  }
+ yield;
  const wash=part('流过礁缝的浅水',(node,t,state)=>node.setPosition(.05*sin(.73*t),.005*sin(1.29*t)+.002*(state.pulse||0),0),true);
  wash.patch(40,39,(u,v)=>{
   const x=14*u-7,z=16*v-11.37;
@@ -798,6 +822,7 @@ W.locations.coast=function(stage){
   const f=.5+.5*sin(1.66*x-2.75*z+1.6*sin(x*1.76+1.032*z));
   return [x,-.084+.057*tide+.03*k+.011*f-.192*smooth((-z-3)/3),z,tint(mix(0x44b9bf,0xb5fff2,f),1,k*(.3+.216*f)*smooth(v/.28)*smooth(min(u,1-u)/.19))];
  });
+ yield;
  for(let j=0;j<2;j++){
   const foam=part(j?'退潮的泡沫':'来潮的浪尖',(node,t,state)=>{
    node.setPosition(.074*cos(t*.46+j),.008+.01*cos(t*.72+j),.158*sin(t*1.07+j*2.7)+.072*(state.pulse||0));
@@ -810,6 +835,7 @@ W.locations.coast=function(stage){
     tint(0xebfff8,1,.72*sin(u*PI)*sin(v*PI))]);
   }
  }
+ yield;
  const sailX=t=>-s*(1.614+.376*sin(t*.161+.532*n)+.057*cos(t*.59+2*n));
  const sailZ=t=>-7.954-.144*cos(t*.161+.532*n)+.088*sin(t*.416);
  const yaw=t=>s*(23+10*sin(t*.231+n)+3*cos(.532*t));
@@ -831,6 +857,7 @@ W.locations.coast=function(stage){
   node.setPosition(sailX(t),-.249,sailZ(t));node.setRotationFromEuler(0,yaw(t),0);
  },true);
  boatShade.fade(.11,0,.06,.803,.291,0x184860,.508,13);
+ yield;
  const flock=part('掠潮的海鸥',(node,t)=>node.setPosition(2.57*sin(.18*t),.149*cos(.89*t),.2*cos(.233*t)));
  for(let i=0;i<7;i++)gull(flock,-s*(.78+.33*i),2.19+.154*i+.29*sin(1.7*i),-8.65-R()*5,.125+.119*R(),.18*cos(i));
  const crabs=n===4?3:1;
@@ -840,19 +867,25 @@ W.locations.coast=function(stage){
    node.setRotationFromEuler(0,18*sin(.67*t+j),3.1*sin(7*t+j));
   });crab(c);
  }
- if(n===3||n===8||n===9)for(let side of n===3?[-s]:[-1,1]){
+ yield;
+ const channel={packet:null,reply:-1};
+ if(n===1||n===3||n===8||n===9)for(let side of n===3||n===1?[-s]:[-1,1]){
   const x=side*3.51,z=-4.47;
   houses.tube([x,.036,z],[x,1.39,z],.051,.041,0xa6734b,6);
   houses.tube([x+side*.15,1.33,z],[x-side*.54,1.33,z],.046,.034,0xc18455,6);
   const chime=part('贝壳风铃',(node,t,a)=>{
-   node.setPosition(x-side*.421,1.31,z);node.setRotationFromEuler(0,0,7*sin(t*2.68)+22*(a.pulse||0));
+   const u=t-channel.reply-.195;
+   const echo=channel.reply>=0&&u>0?21*sin(u*10.16)*Math.exp(-1.872*u):0;
+   node.setPosition(x-side*.421,1.31,z);node.setRotationFromEuler(0,0,7*sin(t*2.68)+echo+17*(a.pulse||0));
   });
   chime.tube([0,0,0],[0,-.25,0],.011,.009,0x735736,4);
   lathe(chime,0,-.25,0,[[-.146,.137,0xa1e4d4],[0,.073,0x6acaba],[.041,.018,0xffec8d]],8);
   chime.box(0,-.541,0,.089,.282,.014,0xe45f4e,.23);
  }
- const out=done();out.skySlope=dusk?4.32:5.32;out.sunTint=dusk?0xffb177:0xffe9bd;return out;
+ yield;
+ const out=yield* paintAir();out.channel=channel;out.skySlope=dusk?4.32:5.32;out.sunTint=dusk?0xffb177:0xffe9bd;return out;
 };
+W.locations.coast=stage=>finishAll(W.coastPass(stage));
 
 // Snowfields sweep down the shoulders in long tongues. Shared vertices carry
 // both light and snow cover across a ridge instead of switching by triangle.
@@ -1937,7 +1970,9 @@ W.locations.rail=function(stage){
  const hold=speed*(2.6+.18*s),u0=dock-brake,u1=dock+brake,u2=u1+hold,u3=u2+brake*2;
  const loop=30+2*brake+hold;
  const initial=offset<=u0?offset:offset<dock?u1-2*sqrt(brake*(dock-offset)):offset<u1?u2+2*sqrt(brake*(offset-dock)):offset+2*brake+hold;
- const phase=t=>(initial+t*speed)%loop;
+ const timetable={stop:sign*(dock-12),occupied:false,guard:1,resumeAt:null,local:[]};
+ const phase=t=>timetable.resumeAt==null?(initial+t*speed)%loop:
+  (21.711+2*brake+hold+max(0,t-timetable.resumeAt)*speed)%loop;
  function travel(t){
   const u=phase(t);
   if(u<u0)return u;
@@ -1947,7 +1982,7 @@ W.locations.rail=function(stage){
   return u-2*brake-hold;
  }
  const head=t=>sign*(travel(t)-12);
- const danger=t=>{const u=phase(t);return smooth((u-u0+1)*2)*smooth((u2-u-.583)*2.5)};
+ const danger=t=>{if(timetable.occupied)return timetable.guard;const u=phase(t);return smooth((u-u0+1)*2)*smooth((u2-u-.583)*2.5)};
  for(let j=0;j<47;j++)edge.box((j-23)*.436,-.029,serviceZ,.234,.139,1.514,mix(0x59443d,0x9c6243,R()));
  for(const side of [-1,1]){
   edge.box(0,.061,serviceZ+side*.452,21.6,.089,.109,0x544949);
@@ -2078,7 +2113,10 @@ W.locations.rail=function(stage){
   });
   mapleLeaf(leaf,0,0,0,.112+.065*R(),0,autumn[(j+2)%7],.255);
  }
- const scene=done();scene.pitch=14.8;scene.skySlope=3.28;return scene;
+ const scene=done();scene.station=timetable;
+ // The local service is held outside the station during a real arrival.
+ for(const g of scene.parts)if(['蒸汽机车','夕照列车','车厢里的光','驶过铁轨的车影','轮缘连杆','烟囱口的热气','汽笛余烟'].includes(g.name))g.localService=true;
+ scene.pitch=14.8;scene.skySlope=3.28;return scene;
 };
 
 })(window.WindSpace);

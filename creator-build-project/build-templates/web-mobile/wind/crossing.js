@@ -53,6 +53,7 @@ function refresh(){
  if(!host||!a||busy||doc.hidden){offered=null;skip.hidden=travel.hidden=true;return}
  const s=a.snapshot(),open=window.WindAtlas?.visible;
  const okay=!s.hidden&&!s.needsResume&&!s.error&&!open;
+ if(okay)window.WindSpace?.tideAhead?.(s.journey?.region==='lakeside');
  offer(s,okay);
  const ready=okay&&!offered&&(s.state==='home'&&window.__windCabin?.finished||s.state==='island'&&a.props()?.entrance>.98)&&host.available();
  const dial=window.__windCompass;
@@ -95,5 +96,14 @@ skip.addEventListener('click',e=>{
  });
 });
 travel.addEventListener('click',()=>{if(!travel.hidden){travel.hidden=true;window.WindAtlas?.open()}});
-window.WindCrossing={veil,refresh,forward(trial){afterLake={trial,fromLake:true}}};
+window.WindCrossing={veil,refresh,async prepareLake(info){
+ const host=window.__windHost;
+ if(busy||!host?.lakeTicket?.()||!window.WindAtlas?.prepareLake)return null;
+ busy=true;travel.hidden=skip.hidden=true;
+ try{
+  const handle=await window.WindAtlas.prepareLake(info);
+  if(handle){once=true;afterLake=null}
+  return handle
+ }finally{busy=false;refresh()}
+},forward(trial){afterLake={trial,fromLake:true}}};
 })();

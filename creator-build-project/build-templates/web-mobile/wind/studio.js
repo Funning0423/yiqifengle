@@ -420,15 +420,56 @@ function groundLight(view){
  };
  return {node,apply}
 }
+// The shoals under the arch are fully modelled. Prepare just the static
+// mesh buffers on visible approach frames. They have no actor, camera,
+// input or clock. Ownership moves once for the exact Shape on arrival.
+function tideMeshes(cc,art){
+ const made=new Map(),parts=art.parts;
+ let ended=false,index=0,bytes=0;
+ return {
+  art,cc,
+  get length(){return made.size},
+  get complete(){return ended||index>=parts.length},
+  advance(){
+   if(ended)return;
+   const at=performance.now();
+   while(index<parts.length){
+    const g=parts[index++];
+    if(!g.positions?.length||g.positions.length>65535*3||made.has(g))continue;
+    const weight=4*(g.positions.length+g.colors.length+g.indices.length);
+    if(weight>2097152||bytes+weight>5242880)continue;
+    const mesh=cc.utils.createMesh(g,undefined,{calculateBounds:true});
+    made.set(g,mesh);bytes+=weight;
+    if(performance.now()-at>=4)break
+   }
+  },
+  take(g){
+   if(ended)return;
+   const m=made.get(g);
+   if(m)made.delete(g);
+   return m
+  },
+  close(){
+   if(ended)return;
+   ended=true;
+   for(const m of made.values())if(m.isValid!==false)m.destroy();
+   made.clear()
+  }
+ }
+}
 class ChapterSpace{
- static async load(key,stage,reserve=0){
-  const cc=await System.import('cc');
-  const art=W.locations[key](stage);
+ static tideMeshes(cc,art){return tideMeshes(cc,art)}
+ static async load(key,stage,reserve=0,shared=null,prepared=null,berth=null){
+  const cc=shared||await System.import('cc');
+  const art=prepared??W.locations[key](stage);
   const scene=cc.director.getScene();
   if(!scene)throw Error('世界还未就绪');
   const view=new ChapterSpace(cc,key);
   view.reserve=reserve;view.state.trim=reserve;
-  try{view.mount(scene,art);return view}catch(error){view.dispose();throw error}
+  const rack=key==='coast'&&berth?.art===art&&berth.cc===cc?berth:null;
+   if(rack)view.landingMeshes=rack;
+   try{view.mount(scene,art);return view}catch(error){view.dispose();throw error}
+   finally{if(rack){view.landingMeshes=null;rack.close()}}
  }
  constructor(cc,key){
   this.cc=cc;this.key=key;this.palette=theme[key];this.resources=[];this.original=[];this.meshes=new Map();
@@ -438,7 +479,7 @@ class ChapterSpace{
   this.run=this.run.bind(this)
  }
  own(o){this.resources.push(o);return o}
- mesh(g){return this.own(this.cc.utils.createMesh(g,undefined,{calculateBounds:true}))}
+ mesh(g){return this.own(this.landingMeshes?.take(g)??this.cc.utils.createMesh(g,undefined,{calculateBounds:true}))}
  cache(name,make){let a=this.meshes.get(name);if(!a){a=this.mesh(make());this.meshes.set(name,a)}return a}
  draw(name,g,mat=this.solid,parent=this.root){
   const n=createNode(this.cc,parent,'Wind·'+name),renderer=n.addComponent(this.cc.MeshRenderer);
@@ -485,9 +526,12 @@ class ChapterSpace{
    const mat=brushed?brushed:(cove&&part.cove)?cove[part.cove]:wash?pigment.get(wash):fades?this.own(W.paint(cc,true)):part.transparent?this.glass:this.solid;
    // The rail, boom, deck and cloth leave under one rigid transform.
    // Tokens remain on the ordinary picking plane until the last pickup.
-   const parent=part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root;
+   const parent=part.restOn?.anchor??(part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root);
    const n=part.handwork&&art.summer?.prints?W.mountHandwork(this,part,mat,parent):
            part.soil&&art.summer?.grove?W.mountMoss(this,part,mat,parent):this.draw(part.name||key,part,mat,parent);
+   if(part.localService)art.station.local.push(n);
+   if(part.holds)part.holds.anchor=n;
+   if(part.parcel)(art.summer.parcels??=[]).push(n);
    if(rain&&part.outside)n.layer=rain.layer;
    if(this.reflection&&part.cove!=='water'&&(part.cove!=='bed'||part.reflectBank)&&!part.noReflection)n.layer=this.reflection.layer;
    if(part.animate){
@@ -552,8 +596,14 @@ class ChapterSpace{
    }
    let n=this.draw('Focus '+i,rim);n.active=false;this.guide.push(n)
   }
+  W.fitPantry(this);
   this.playPitch=art.playPitch??74.5;
-  this.shelf=this.shelfHeight(art);
+  // Leave a clear opening above row one. The rack is a lintel over the
+  // moving feeder, with the same projected size as before. Do not move
+  // targets when the feeder opens or when a second cascade starts.
+  this.shelfRow=key==='rail'?286:key==='bakehouse'||key==='flowercart'?234:224;
+  const lip=max(...this.cells.slice(0,7).map(p=>p[1]));
+  this.shelf=max(lip+2.217,this.shelfHeight(art));
   this.setLens(0);
   for(const camera of this.original)camera.enabled=false;
   this.running=true;
@@ -812,7 +862,7 @@ class ChapterSpace{
       if(h+.175<=y||z>-.1||z<-9||abs(v[i])>4.85)continue;
       const depth=d-h*si-z*co;if(depth<1)continue;
       const above=(h*co-z*si)*f/depth;
-      if(above<84||above>197||abs(v[i])*f/depth>189)continue;
+      if(above<422-this.shelfRow-52||above>422-this.shelfRow+61||abs(v[i])*f/depth>189)continue;
       y=max(y,h+.175)
     }
    }
@@ -1054,12 +1104,21 @@ class ChapterSpace{
    p.left=p.dur
   }
  }
+ stepJob(job){
+  const t=clip((this.clock-job.start)/job.length);
+  try{job.fn(t);if(t===1){this.pending=null;job.ok(true)}}catch(e){this.pending=null;job.no(e)}
+ }
  run(time){
   if(!this.running)return;
   const dt=clip((time-this.last)/1000,0,.053);this.last=time;
-  if(!document.hidden&&!this.stop){
+  if(!document.hidden&&!this.stop&&(!this.captain||this.captain.onstage())){
    this.clock+=dt;let t=this.clock;
    this.state.pulse=max(0,this.state.pulse-dt*1.36);
+   // Move the food and its carrier on the same clock. Other animations
+   // keep their existing camera and reflection update order.
+   const job=this.pending,serving=!!this.state.supply;
+   if(job&&serving)this.stepJob(job);
+   this.platform?.update(t,this.state);
    for(let {n,run} of this.moving)run(n,t,this.state);
    const s=this.art.summer;
    if(s?.hand){
@@ -1077,11 +1136,7 @@ class ChapterSpace{
     p.n.setScale(s,s*1.25,s);p.n.setRotationFromEuler(k*463,0,-p.u*32);
     if(p.left<0)p.n.active=false
    }
-   const job=this.pending;
-   if(job){
-    const t=clip((this.clock-job.start)/job.length);
-    try{job.fn(t);if(t===1){this.pending=null;job.ok(true)}}catch(e){this.pending=null;job.no(e)}
-   }
+   if(job&&!serving)this.stepJob(job);
    if(this.pickups)this.advancePickups(t);
    this.surfaceContact?.(this.tokens);
    this.sand?.advance(t);
@@ -1145,10 +1200,25 @@ class ChapterSpace{
    for(const a of this.tracks)a.node.active=false;
    for(const a of this.ornaments)if(a.active)a.setScale(.001,.001,.001)
   }
+  const incoming=fast?null:W.arrivingOrder?.(this,s);
+  this.entering=false;
+  const served=this.art.summer?.transfer!=null;
+  if(served)this.art.summer.transfer=null;
+  const start=served?0:.145,finish=served?.606:.663;
+  if(incoming)incoming.stage(served?1:0);
   const active=await this.tween(fast?391:1440,t=>{
+   const poured=clip((t-start)/(finish-start));
+   if(incoming){
+    if(t<start)incoming.stage(t/start);
+    else incoming.send(poured)
+   }
    if(!fast&&!this.reduced&&this.strands&&s.turn===0)for(const f of this.strands)this.relay(f,clip((t-.55)/.45),false);
-   this.setLens(fast?1:.02+.98*min(1,t/.886));this.ao.active=fast||t>.622;
+   this.setLens(fast?1:incoming?smooth(clip(t/.91)): .02+.98*min(1,t/.886));this.ao.active=fast||t>.622;
    for(const f of this.tokens.values()){
+    if(incoming&&incoming.place(f,poured,poured,poured,1,0)){
+     if(staged)appearAt[f.i]=smooth((poured-.727)/.273);
+     continue
+    }
     let p=clip((t-(fast?0:.42)-(.032*(f.z+3)+.011*abs(f.x)))/(fast?.63:.332));
     const q=max(.001,bounce(p));
     f.n.setPosition(f.x,f.y+(1-p)**2*.981,f.z);
@@ -1166,6 +1236,7 @@ class ChapterSpace{
     }
    }
   });
+  incoming?.end();
   if(active){
    this.setLens(1);this.sync(s.board);this.ready=true;
    if(staged)for(const a of this.ornaments)a.setScale(1,1,1)
@@ -1188,7 +1259,10 @@ class ChapterSpace{
  async play(out,observer){
   this.ready=false;this.resetPointer();
   let combo=0;
+  const orders=W.orderBatches(this,out.frames);
+  try{
   for(const frame of out.frames){
+   const order=orders.get(frame);
    if(!this.running)return false;
    const {before,after,kind}=frame;
    this.sync(before);
@@ -1212,7 +1286,8 @@ class ChapterSpace{
      }
     }
     await this.tween(sweeping?663:relays.length?427:combo===1?252:205,t=>{
-     if(relays.length)for(const [f,r] of relays)this.relay(f,clip((t-.09)/.85),r);
+     order?.stage(t);
+    if(relays.length)for(const [f,r] of relays)this.relay(f,clip((t-.09)/.85),r);
      let q=min(1,t*1.31),s=max(.002,1+.27*sin(q*PI*1.19)-smooth((q-.39)/.61));
      if(!sprayed&&q>.45){
       sprayed=true;Object.assign(this.state,{pulse:1,hit:this.state.hit+1,combo,lastCell:items[0]?.i??-1});
@@ -1293,7 +1368,9 @@ class ChapterSpace{
      if(brine&&swap)touch=moves.find(a=>a.side<0)||touch;
      impact=brine?(fall?.78/1.08+abs(touch.toX)*.022:.883):(fall?.769:.338)
     }
-    await this.tween(fall?246+min(maxDrop,7)*35:swap?203:425,t=>{
+    const duration=fall?246+min(maxDrop,7)*35:swap?203:425;
+    await this.tween(order?order.duration(duration):duration,t=>{
+     order?.send(t);
      if(touch&&t>=impact){
       const key=fall?'fall':'touch';
       this.state[key]={id:(this.state[key]?.id||0)+1,cell:touch.f.i,dx:touch.toX-touch.start[0],dz:touch.toZ-touch.start[2]};
@@ -1312,10 +1389,12 @@ class ChapterSpace{
        if(side<0)this.sand?.slip(x,z,this.clock);
       }
       const press=fall?.12*max(0,1-abs(p-.78)*12):0;
+      if(sprout&&order?.place(f,t,p,q,scale,press))continue;
       f.n.setPosition(x,h,z);f.n.setScale(scale*(1+press),scale*(1-press),scale*(1+press));
       f.n.setRotationFromEuler(0,side*sin(p*PI)*(fall?8:swap?18:41),0)
      }
     })
+    order?.end();
    }else if(kind==='tool'){
     const cells=frame.cells||[frame.index];this.focus(cells[0]);
     for(let i of cells)if(i!=null)this.burst(i,5,11);
@@ -1328,6 +1407,9 @@ class ChapterSpace{
    this.sync(after);this.trims(frame);observer?.('frame',frame,combo)
   }
   if(!this.running)return false;
+  }finally{
+   this.state.supply=null;this.pantry?.animate(null)
+  }
   this.updateState(out.after);this.showRoutes(out.after.board);this.sync(out.after.board);this.trims(out.after);this.ready=true;return true
  }
  async finish(){
@@ -1368,7 +1450,7 @@ class ChapterSpace{
  }
  dispose(){
   if(this.disposed)return;this.disposed=true;this.running=this.ready=false;
-  this.stopWheel();this.rain?.close();this.rain=null;
+  this.platform?.release();this.stopWheel();this.rain?.close();this.rain=null;
   this.reflection?.close();this.reflection=null;this.pawnLight=null;this.tideField=null;this.sand=null;this.grass=null;this.tideRay=null;this.surfaceContact=null;
   cancelAnimationFrame(this.frame);if(this.pending){this.pending.ok(false);this.pending=null}
   if(this.root?.isValid){this.root.active=false;this.root.destroy()}
@@ -1376,7 +1458,7 @@ class ChapterSpace{
   const resources=this.resources.splice(0).reverse(),cc=this.cc;
   const release=()=>{for(let r of resources)if(r&&r.isValid!==false)r.destroy?.()};
   if(cc.director.getScene())cc.director.once(cc.Director.EVENT_AFTER_DRAW,release);else release();
-  this.pickups=null;this.art=null;this.moving.length=0;this.meshes.clear();this.rest.clear();this.tokens.clear();this.stock.length=0;
+  this.pickups=null;this.pantry=null;this.art=null;this.moving.length=0;this.meshes.clear();this.rest.clear();this.tokens.clear();this.stock.length=0;
  }
 }
 W.chimeLine=chimeLine;

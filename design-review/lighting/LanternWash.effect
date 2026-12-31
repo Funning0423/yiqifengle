@@ -1,0 +1,233 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: lantern-vs:vert
+      frag: lantern-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      properties:
+        mainTexture: { value: grey }
+        surface: { value: [0,1,0,0] }
+        rightShoe: { value: [30,0,30,0] }
+        leftShoe: { value: [30,0,30,0] }
+        heights: { value: [1,1,1,1] }
+        stride: { value: [30,0,30,0] }
+}%
+
+CCProgram lantern-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  #include <legacy/fog-vs>
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec2 a_texCoord;
+  out vec3 v_uv;
+  out vec3 v_p;
+  out vec3 v_n;
+  vec4 vert () {
+    vec4 p=cc_matWorld*vec4(a_position,1.0);
+    v_p=p.xyz;
+    v_n=(cc_matWorldIT*vec4(a_normal,0.0)).xyz;
+    v_uv=vec3(a_texCoord,length(a_position.xz+vec2(0.,2.65)));
+    CC_TRANSFER_FOG(p);
+    return cc_matViewProj*p;
+  }
+}%
+
+CCProgram lantern-fs %{
+  precision highp float;
+  #include <legacy/output-standard>
+  #include <legacy/fog-fs>
+  uniform sampler2D mainTexture;
+  uniform Shore {
+    vec4 surface;
+    vec4 rightShoe;
+    vec4 leftShoe;
+    vec4 heights;
+    vec4 stride;
+  };
+  in vec3 v_uv;
+  in vec3 v_p;
+  in vec3 v_n;
+  float pool(vec3 p) { return 1.0/(1.0+dot(p,p)); }
+  float seed(vec2 v) {
+    vec3 h=fract(v.xyx*vec3(.1359,.1077,.1416));
+    h+=dot(h,h.yzx+19.18);
+    return fract((h.x+h.y)*h.z);
+  }
+  float wash(vec2 p){
+    vec2 i=floor(p),u=fract(p);
+    u=u*u*(3.-2.*u);
+    return mix(mix(seed(i),seed(i+vec2(1.,0.)),u.x),mix(seed(i+vec2(0.,1.)),seed(i+vec2(1.,1.)),u.x),u.y);
+  }
+  // The existing hillside is the walking surface. Rejoin the authored
+  // fork beyond the clearing. The two walks diverge on the inside bend.
+  vec3 lane(vec3 rgb,vec3 p,float dusk){
+    vec2 v=p.xz;
+    float base=-.26-1.845*smoothstep(1.08,5.34,p.z);
+    float width=.471+.278*(1.-smoothstep(.08,1.99,abs(p.z-3.48)))+.185*(1.-smoothstep(.72,1.28,p.z));
+    float field=smoothstep(.48,.66,p.z)*(1.-smoothstep(7.21,7.73,p.z));
+    field*=smoothstep(-3.78,-3.15,p.x)*(1.-smoothstep(.54,1.02,p.x));
+    float mottled=wash(v*vec2(3.2,2.14)+1.73);
+    float fleck=wash(v*vec2(17.1,23.3));
+    float turn=p.z-5.48;
+    base+=.5*(turn+sqrt(turn*turn+.163))-.02;
+    width+=.121*smoothstep(5.1,5.84,p.z)+.121*exp(-7.*(p.z-5.36)*(p.z-5.36));
+    float d=abs(v.x-base)-width+.138*(mottled-.5)+.054*(fleck-.5);
+    vec3 grass=mix(vec3(.431,.744,.374),vec3(.265,.597,.426),dusk);
+    vec3 stone=mix(vec3(.941,.846,.634),vec3(.665,.745,.769),dusk);
+    float shade=wash(.81*v+vec2(.941,2.13));
+    float oldLane=-.26-2.016*smoothstep(.76,4.31,p.z)+max(0.,p.z-4.87)*.92;
+    float inner=1.-smoothstep(1.17,1.58,abs(v.x-oldLane));
+    inner=max(inner,1.-smoothstep(.225,.721,d));
+    float ao=1.-.44*(1.-smoothstep(.135,.537,rgb.g));
+    float lush=.875+.209*shade;
+    vec3 bank=mix(rgb,grass*(lush+.04*(fleck-.5)+.14*(mottled-.5))*ao,inner);
+    bank+=.026*(fleck-.5);
+    float tread=smoothstep(-.28,-.04,d);
+    vec3 road=stone+vec3(.11,.095,.084)*(mottled-.5)+.042*(fleck-.5)-tread*vec3(.073,.087,.067);
+    road*=.976+.053*shade;
+    float grain=smoothstep(.81,.987,fleck)*(1.-smoothstep(2.4,5.7,v.y));
+    road+=grain*vec3(.036,.034,.028);
+    road-=vec3(.059,.041,.025)*smoothstep(.73,.95,mottled)*smoothstep(.48,.905,fleck);
+    return mix(rgb,mix(road,bank,smoothstep(-.058,.087,d)),field);
+  }
+  // A glaze in terrain coordinates. Use the height of each sand grain
+  // above low water, keeping the old surf clock, spray and specular
+  // ribbon independent. No secondary strip to clip through shell props.
+  vec3 strand(vec3 rgb,vec3 p,float dusk){
+    float edge=smoothstep(-1.98,-.95,p.x)*smoothstep(5.49,6.34,p.z);
+    edge*=smoothstep(.779,.994,rgb.r/max(.02,rgb.g));
+    edge*=smoothstep(.321,.642,rgb.g);
+    if(edge<.002||p.y>.11)return rgb;
+    vec2 v=p.xz;
+    float slope=wash(1.21*v+vec2(5.66,.28));
+    float grain=wash(v*vec2(38.,46.));
+    float grit=wash(v*vec2(106.,173.));
+    float h=p.y+.138*(slope-.5)+.064*(grain-.5)+.027*(grit-.5);
+    float wet=1.-smoothstep(-.616,-.24,h);
+    float sea=1.-smoothstep(-.928,-.604,h);
+    float fleck=(.029*(grit-.5)+.046*(grain-.5)+.035*(slope-.5));
+    vec3 dry=mix(vec3(.965,.875,.717),vec3(.80,.90,.97),dusk);
+    vec3 damp=mix(vec3(.805,.685,.53),vec3(.56,.732,.82),dusk);
+    vec3 lap=mix(vec3(.441,.807,.81),vec3(.24,.515,.712),dusk);
+    vec3 sand=mix(mix(dry,damp,wet),lap,.86*sea);
+    float shell=smoothstep(.897,.978,grain)*smoothstep(.46,.88,grit);
+    float ripple=1.-smoothstep(.0,.046,abs(h+.544));
+    sand+=vec3(fleck+.071*shell+.035*ripple);
+    sand*=.48+.542*rgb.g;
+    return mix(rgb,sand,edge*(.66+.34*wet));
+  }
+  float contact(vec3 p,vec4 sole,vec2 level){
+    vec2 ray=sole.zw-sole.xy;
+    float u=clamp(dot(p.xz-sole.xy,ray)/max(.00001,dot(ray,ray)),0.,1.);
+    float above=clamp(mix(level.x,level.y,u)-p.y,0.,.32);
+    vec2 foot=mix(sole.xy,sole.zw,u)+vec2(.34,-.21)*above;
+    float h=above*.63;
+    float pin=1.-smoothstep(.016,.071+h,length(p.xz-foot));
+    float turn=1.-smoothstep(.035,.134+h,length(p.xz-foot));
+    return (.44*pin+.162*turn)/(1.+27.*above);
+  }
+  vec3 footfall(vec3 rgb,vec3 p,float dusk){
+    vec2 sole=.25*(rightShoe.xy+rightShoe.zw+leftShoe.xy+leftShoe.zw);
+    if(dot(sole-p.xz,sole-p.xz)>7.25)return rgb;
+    float heel=max(contact(p,rightShoe,heights.xy),contact(p,leftShoe,heights.zw));
+    // Soft body shade extending away from the key, with a penumbra
+    // that widens towards the brim of the hat. The heel stays sharp.
+    vec2 light=vec2(.615,-.316);
+    vec2 brim=stride.zw+1.54*light;
+    vec2 hips=stride.xy+.79*light;
+    vec2 ray=brim-sole;
+    float t=clamp(dot(p.xz-sole,ray)/max(.001,dot(ray,ray)),0.,1.);
+    vec2 center=mix(mix(sole,hips,t),mix(hips,brim,t),t);
+    float spread=.087+.132*sin(3.14159*t)+.05*t;
+    float thrown=1.-smoothstep(spread*.35,spread+.115+t*.10,length(p.xz-center));
+    thrown=max(thrown,.64*(1.-smoothstep(.059,.317,length(p.xz-brim))));
+    float shadow=heel+.196*(1.-.65*dusk)*thrown*(1.-heel);
+    return rgb*(vec3(1.)-shadow*vec3(.97,.99,.845));
+  }
+  // The light atlas wraps an actual two-layer curved wall. A vertex on
+  // the recessed bedding lies at r=2.449..2.451. Measuring the chord
+  // in fragments would misclassify the middle of the larger faces.
+  vec3 lime(vec3 c,vec3 p,float dusk){
+    float course=1.-smoothstep(.025,.105,abs(v_uv.z-2.44));
+    float z=course*smoothstep(.07,.192,p.y)*(1.-smoothstep(-4.12,-3.48,p.z));
+    if(z<.001)return c;
+    float bedding=smoothstep(2.4447,2.4491,v_uv.z);
+    float grime=dot(c,vec3(.243,.627,.13));
+    float height=smoothstep(.083,1.326,p.y);
+    float tint=.031*height+.023*wash(p.xy*4.2)-.02;
+    vec3 putty=mix(vec3(.717,.656,.572),vec3(.542,.407,.33),dusk);
+    // A recess still receives some sky, lamp bounce and baked occlusion.
+    vec3 binder=putty*(.91+tint+.231*grime);
+    vec3 lift=mix(c,max(c,binder),bedding*.906);
+    lift*=1.-(1.-height)*vec3(.032,.071,.081);
+    return mix(c,lift,z);
+  }
+  // Back-project only the sunlit boards through the inner timber arch.
+  // The mullions break up the light without a planar overlay. Keep the
+  // knee, hat and shoe shadows after the floor bounce below.
+  vec3 sillLight(vec3 c, vec3 p, float dusk){
+    if(p.z> -2.63 || p.z< -4.467 || abs(p.x) >1.38)return c;
+    float h=(p.z+5.046)*1.467;
+    float x=p.x-.05-.186*h, top=max(0.,h-2.125);
+    float pane=smoothstep(1.149,1.263,h)*(1.-smoothstep(.512,.644,length(vec2(x,top))));
+    float crossbar=min(abs(x),abs(h-1.941));
+    pane*=.49+.51*smoothstep(.004,.067,crossbar);
+    vec3 sky=mix(vec3(1.,.822,.425),vec3(.532,.791,1.),dusk);
+    return c+(1.-c*.87)*sky*pane*mix(.32,.078,dusk);
+  }
+  vec3 indoors(vec3 rgb,vec3 p,float dusk){
+    rgb*=mix(vec3(1.),vec3(.83137,.71765,.65882),dusk);
+    if(v_n.y<.62||p.y<-.008||p.y>.024)return lime(rgb,p,dusk);
+    rgb=sillLight(rgb,p,dusk);
+    vec2 sole=.25*(rightShoe.xy+rightShoe.zw+leftShoe.xy+leftShoe.zw);
+    vec2 d=p.xz-sole;
+    if(dot(d,d)>2.25)return rgb;
+    float heel=max(contact(p,rightShoe,heights.xy),contact(p,leftShoe,heights.zw));
+    vec2 shift=mix(vec2(.09,.36),vec2(-.104,.108),dusk);
+    vec2 hem=mix(sole,stride.xy,.58)+shift*.51;
+    vec2 poolPos=stride.zw+shift*1.38;
+    float base=1.-smoothstep(.038,.448,length((p.xz-hem)*vec2(1.03,1.)));
+    float soft=1.-smoothstep(.036,.61,length(p.xz-poolPos));
+    float shade=.773*heel+(.157*base+.081*soft)*(1.-heel);
+    return rgb*(vec3(1.)-shade*vec3(.932,1.06,.924));
+  }
+  vec4 frag () {
+    vec3 p=v_p;
+    vec3 rgb=texture(mainTexture,v_uv.xy).rgb;
+    bool lawn=surface.x>.5;
+    float dusk=surface.y;
+    if(surface.x<-.5){
+      // Match the imported room's built-in unlit colour pipeline exactly.
+      vec4 tone=vec4(SRGBToLinear(indoors(rgb,p,dusk)),1.);
+      CC_APPLY_FOG(tone);
+      return CCFragOutput(tone);
+    }
+    if(lawn&&p.x> -3.83&&p.x<1.04&&p.z>.47&&p.z<7.74&&p.y>-.075)rgb=lane(rgb,p,dusk);
+    if(lawn&&p.x>-1.99&&p.z>5.48)rgb=strand(rgb,p,dusk);
+    if(dusk<.5)return vec4(lawn?footfall(rgb,p,0.):rgb,1.);
+    vec3 normal=normalize(v_n);
+    float high=smoothstep(0.28,5.2,p.y);
+    float up=clamp(normal.y,0.,1.);
+    float moon=smoothstep(-.2,.94,dot(normal,vec3(-.61,.72,-.33)));
+    vec3 night=vec3(.41,.52,.73)+vec3(.155,.157,.146)*high+vec3(.057,.074,.078)*moon;
+    night+=vec3(.019,.032,.049)*up;
+    float tower=smoothstep(5.78,6.8,p.y);
+    float lantern=pool((p-vec3(3.16,1.19,.08))*vec3(.93,.73,.78));
+    float porch=pool((p-vec3(0.,.58,.63))*vec3(1.23,.94,.54));
+    float lit=smoothstep(.06,.34,rgb.r-rgb.b)*smoothstep(.44,.93,rgb.r);
+    vec3 c=rgb*night+vec3(.012,.021,.06);
+    c+=rgb*vec3(.53,.32,.108)*lantern;
+    c+=(rgb*vec3(.34,.227,.022)+vec3(.113,.061,.008))*porch;
+    if(lawn){
+      c-=vec3(.0,.0,.115)*porch;
+      float sand=smoothstep(6.91,8.34,p.z)*smoothstep(.38,.78,rgb.r/max(.01,rgb.g));
+      c=mix(c,vec3(.51,.571,.673)*rgb,.798*sand);
+    }
+    c=mix(c,rgb,clamp(lit*.79+1.09*tower,0.,1.));
+    if(lawn)c=footfall(c,p,dusk);
+    return vec4(clamp(c,0.,1.),1.);
+  }
+}%

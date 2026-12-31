@@ -1,3 +1,4 @@
+import type {NativeFeed} from './NativeFeed';
 /** Passive renderer: no persistence, PRNG, timers or gameplay entry points. Positional source = tile IDs in the R5 frame, not the provider's terminal board. */
 import {cropPoses} from './MeadowFieldData';
 type Tile={id:number,type:number,special?:string|null};type Board=readonly(Tile|null)[];
@@ -102,7 +103,7 @@ export class MeadowFieldMotion{
  private cancellableBlooms:number[]=[];
  private age=0;private time=0;private latched=new Set<number>();private gusts:Array<{i:number,b:boolean,h:boolean,start:number}>=[];
  private weights=Array.from({length:49},()=>[0,0,0]);private upcoming=new Set<number>();
- constructor(private sink:FieldSink,private mainline=false,private poses=cropPoses){}
+ constructor(private sink:FieldSink,private mainline=false,private poses=cropPoses,private feed?:NativeFeed){}
  get busy(){return !!this.epoch||!!this.gusts.length;}
  get token(){return this.epoch;}
  get reachedTarget(){return !!this.epoch&&this.age>=.28;}
@@ -121,24 +122,39 @@ export class MeadowFieldMotion{
    for(const e of v.events||[])if(e.kind==='bloom-opened'){if(!this.latched.has(e.index))this.cancellableBlooms.push(e.index);this.upcoming.add(e.index);this.gusts.push({i:e.index,b:true,h:false,start:this.time});}
    for(const e of v.wave.effects||[])if(e.kind==='wind-burst'&&(e.axis==='horizontal'||e.axis==='vertical'))for(const i of e.cells){
     this.gusts.push({i,b:false,h:e.axis==='horizontal',start:this.time+.035*Math.hypot(i%7-e.index%7,Math.floor(i/7)-Math.floor(e.index/7))});}}
-  this.sample(0);return true;}
- private sample(x:number){const h=smooth(cl(x));for(const m of this.tracks){const b=this.poses[m.cell][m.t.type],a=m.from>=0?this.poses[m.from][m.t.type]:b;
+  this.feed?.begin(v,board,target);this.sample(0);return true;}
+ private sample(x:number){this.feed?.sample(x);const h=smooth(cl(x));for(const m of this.tracks){const b=this.poses[m.cell][m.t.type],a=m.from>=0?this.poses[m.from][m.t.type]:b;
   // Use the local crop scale on the foreshortened ridge. The two swap partners
   // follow opposite lateral arcs and only the first rises over the crossing.
   const exchange=this.mainline&&m.mode==='swap',size=Math.max(a[7],b[7]);
   const side=exchange?.28*size:m.mode==='swap'?.17:0;
   const lift=m.mode==='spawn'?(this.mainline?.5*size:.13)*(1-h):exchange&&m.from<m.cell?.84*size*Math.sin(h*Math.PI):0;
-  this.sink.seat(m.slot,m.t.id,m.t.type,m.cell,pose(a,b,h,side,lift,m.mode==='spawn'?.1+.9*h:m.mode==='clear'?1-h:1),m.t.special||null);}}
+  const birth=m.mode==='spawn'&&this.feed?.birth(m.cell,m.t.id);
+  this.sink.seat(m.slot,m.t.id,m.t.type,m.cell,birth?this.feed!.meadow(birth,this.poses,m.t.type):pose(a,b,h,side,lift,m.mode==='spawn'?.1+.9*h:m.mode==='clear'?1-h:1),m.t.special||null);}}
  private paint(){const weights=Array.from({length:49},(_,i)=>[this.latched.has(i)?1:0,0,0]);this.gusts=this.gusts.filter(g=>{const u=this.time-g.start;if(u<0)return true;
   const k=g.b?0:g.h?1:2;if(g.b&&u>=.68){this.latched.add(g.i);this.upcoming.delete(g.i);weights[g.i][0]=1;return false;}if(!g.b&&u>=1.2)return false;
   weights[g.i][k]=Math.max(weights[g.i][k],g.b?smooth(cl(u/.68)):Math.sin(Math.PI*u/1.2)**2);return true;});
+  // The pressure reaches each seed drill one beat ahead of its crop.
+  if(this.feed?.active){
+   const t=this.feed.progress;
+   for(let col=0;col<7;col++){
+    const n=this.feed.lane(col);
+    for(let r=0;r<n;r++){
+     const w=weights[7*r+col],k=.014*Math.abs(col-2)+.49*r/n;
+     const pressure=Math.sin(Math.PI*cl((t-k)/.46))**2;
+     w[1]=Math.max(w[1],.51*pressure);
+     w[2]=Math.max(w[2],.86*pressure);
+    }
+   }
+  }
   this.bends.mix(weights);
   weights.forEach((v,i)=>{if(v.some((x,k)=>x!==this.weights[i][k]))this.sink.morph(i,v[0],v[1],v[2]);});this.weights=weights;}
  tick(dt:number){if(!Number.isFinite(dt)||dt<=0)return;const d=Math.min(.1,dt);this.time+=d;if(this.epoch){this.age+=d;this.sample(this.age/.28);}const bending=this.bends.moving;
   if(bending)this.bends.step(d);
-  if(this.gusts.length||bending)this.paint();}
- finish(t:string){if(t!==this.epoch||!t||!this.target)return false;this.sample(1);this.cancellableBlooms=[];this.tracks=[];this.sync(this.target);this.epoch='';this.target=null;return true;}
+  if(this.gusts.length||bending||this.feed?.active)this.paint();}
+ finish(t:string){if(t!==this.epoch||!t||!this.target)return false;this.sample(1);if(this.feed?.active){this.feed.reset();this.paint();}this.cancellableBlooms=[];this.tracks=[];this.sync(this.target);this.epoch='';this.target=null;return true;}
  cancel(reset=false){
+  this.feed?.reset();
   this.bends.clear();
   // Only an unfinished token can restart. A completed token stays suppressed.
   if(this.epoch){this.heard='';for(const i of this.cancellableBlooms)this.latched.delete(i);}this.cancellableBlooms=[];this.epoch='';this.target=null;this.tracks=[];this.gusts=[];this.upcoming.clear();if(reset){this.heard='';this.latched.clear();}this.paint();}

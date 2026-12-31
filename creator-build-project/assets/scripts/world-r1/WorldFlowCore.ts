@@ -621,8 +621,15 @@ export class WorldFlow {
     }catch(error){failed(error);}
     this.notify();return {ok:true};
   }
-  exitLevel():Result {
+  exitLevel():Result {return this.releaseLevel(false);}
+  /** The live ferry already covers the pier. On the last lake result
+   * retain the ordinary exit veto and tear down both leases in the same
+   * task, without waking all the intermediate cameras and scene nodes. */
+  exitLakePassage():Result {return this.releaseLevel(true);}
+  private releaseLevel(ferry:boolean):Result {
     const fail=this.blocked('level');if(fail)return fail;
+    const through=ferry&&this.levelOrigin==='lakeside'&&this.journey?.snapshot().region==='lakeside';
+    if(ferry&&!through)return {ok:false,reason:'not-at-the-pier'};
     const lease=this.level!,accepted=lease.requestExit();
     if(this.terminal()||this.level!==lease||this.state!=='level'||this.hidden||this.needsResume)return {ok:false,reason:'cancelled'};
     if(!accepted.ok){this.error=accepted.reason;this.notify();return accepted;}
@@ -632,8 +639,18 @@ export class WorldFlow {
     const token=new Cancellation();this.current=token;this.level=null;this.stable=this.levelOrigin;this.state=this.levelOrigin;
     try{try{lease.dispose();}catch(error){console.warn('board dispose failed',String(error));}
       if(token.cancelled)return {ok:false,reason:'cancelled'};
-      this.restore();if(token.cancelled)return {ok:false,reason:'cancelled'};
+      if(!through)this.restore();
+      if(token.cancelled)return {ok:false,reason:'cancelled'};
     }finally{if(this.current===token)this.current=null;}
+    if(through){
+      // No await, notification or externally observable free interval.
+      // This command owns interruption and re-entrant scene disposal.
+      const landed=this.abandonLakesideJourney();
+      if(!landed.ok&&!this.terminal()&&this.state==='lakeside'){
+        this.restore();this.notify();
+      }
+      return landed;
+    }
     this.notify();return {ok:true};
   }
   /** 「主页」 must work wherever she stands. From an arrived meadow/skycity journey region (no walk-back route exists) or a

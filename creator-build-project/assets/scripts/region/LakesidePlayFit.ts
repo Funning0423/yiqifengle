@@ -50,7 +50,7 @@ const REF_TOOL_HALF=52;
 /** One camera/grid clock per lake board lease. Resting horizon remains the original
  * arrival pose; no UI is interactive while the camera moves. The grid uses the
  * same exact pose that the engine writer accepted, never a parallel camera guess. */
-import {blendLookAt,type CameraPose} from '../world-r1/CameraPose';
+import {blendLookAt,fromLookAt,type CameraPose} from '../world-r1/CameraPose';
 import {kitProject,type KitGrid} from '../ui/BoardKit';
 import {lakesideAlignedLookAt,lakesideScreenFrame} from './LakesideCameraLayout';
 export const LAKE_FIT_REFUSAL='lake-readable-viewport-unavailable';
@@ -74,12 +74,34 @@ export class LakePlayLens {
     private owner:()=>unknown=()=>this, generation:()=>number=()=>0){
     this.draws=new SelectedDrawFrame(owner,()=>this.validPose()?this.applied:null,generation);
   }
+  private departing=false;
+  /** Loan only the selected, already-open camera to the crossing. Stop
+   * certifying input immediately. A rollback re-applies the current layout
+   * (even on resize) and requires fresh drawings before the next move. */
+  castOff(){
+   if(this.disposed||this.retired||this.departing||!this.fit||this.u<1||!this.applied)return null;
+   const start=this.fit.pose;
+   this.departing=true;
+   this.invalidateDraw();this.applied=null;
+   let done=false;
+   return {start,
+    sail:(position:V3,target:V3,fovVerticalDeg:number)=>{
+     if(done||this.retired||this.disposed||!this.departing)return false;
+     return this.write(fromLookAt({position,target,fovVerticalDeg}));
+    },
+    close:()=>{
+     if(done)return;done=true;this.departing=false;
+     if(!this.disposed&&!this.retired)this.put();
+    }
+   };
+  }
   bindClock(stop:()=>void){this.stopClock=stop;}
   configure(g:BoardLayout,safe:SafeArea){
     const key=JSON.stringify([g.width,g.height,safe,g.plate.y,g.toast.y,g.tools.y,g.tools.size]);
     if(this.disposed||key===this.key)return;const first=this.key==='';this.key=key;this.w=g.width;this.h=g.height;
     this.scenic=lakesideAlignedLookAt(lakesideScreenFrame(this.w,this.h,safe));
     this.fit=fitLakePlayLens(g,safe);
+    if(this.departing)return;
     try{this.put();}catch(error){
       // First mount fails before creating a provider if its camera cannot be set.
       // A later resize must not throw out of the UI event. Keep input withdrawn;
@@ -109,14 +131,14 @@ export class LakePlayLens {
     const p=blendLookAt(start,near||this.scenic,this.u,'easeInOutCubic');this.invalidateDraw();this.applied=null;
     if(!this.write(p))throw Error(LAKE_PLAY_FAILURE);this.applied=p;}
   stepOpen(dt:number){
-    if(this.disposed||this.retired||!this.fit)throw Error(LAKE_PLAY_FAILURE);
+    if(this.disposed||this.retired||this.departing||!this.fit)throw Error(LAKE_PLAY_FAILURE);
     if(this.u>=1)return this.ready;
     this.u=Math.min(1,this.u+Math.min(.05,Math.max(0,Number.isFinite(dt)?dt:0))/.40);this.surface?.(this.u);
     if(this.u>=1)this.surface=undefined;
     this.put();return false;
   }
   stepClose(dt:number){
-    if(this.disposed)throw Error(LAKE_PLAY_FAILURE);
+    if(this.disposed||this.departing)throw Error(LAKE_PLAY_FAILURE);
     if(this.u>=1)this.across=false;
     this.retired=true;
     if(this.u<=0)return this.draws.inspect();

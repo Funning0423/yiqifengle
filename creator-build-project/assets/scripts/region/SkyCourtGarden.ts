@@ -1,5 +1,6 @@
-import {Color,EffectAsset,Material,Node,Texture2D} from 'cc';
-import {GardenMesh,glow,loft,mesh,ramp,roll,sparkle,tau,vertex,type Geo} from './GardenMesh';
+import type {NativeFeed} from './NativeFeed';
+import {Color,EffectAsset,Material,MeshRenderer,Node,Texture2D} from 'cc';
+import {GardenMesh,bud,glow,loft,mesh,ramp,roll,sparkle,tau,vertex,type Geo} from './GardenMesh';
 import {anchors} from './SkyCourtData';
 import {reducedMotion} from '../ui/UiPrefs';
 import {courtLandmark,motionOnCourt} from './SkyCourtLandmarks';
@@ -210,6 +211,15 @@ function border(){
 }
 export class SkyCourtGarden extends GardenMesh {
  private cloud:Node;
+ private carriers:Node[]=[];
+ carry(col:number,x:number,y:number,z:number,size:number){
+  const n=this.carriers[col];if(!n)return;
+  n.active=size>.01;
+  if(!n.active)return;
+  n.setPosition(x,Y+.62*y,z-.035);
+  n.setScale(size,size,size);
+ }
+ releaseClouds(){for(const n of this.carriers)n.active=false;}
  private glimmer:Node;
  private marker:Node;
  private turn=-1;
@@ -224,7 +234,7 @@ export class SkyCourtGarden extends GardenMesh {
   this.oldTurn=this.turn<0||actions<this.turn?actions:this.progress(this.t);
   this.turn=actions;this.changeAt=this.t;
  }
- constructor(deck:Node,fx:EffectAsset,mask:Texture2D,textures:readonly Texture2D[],fruits:Material[],rise=0,private index=9){
+ constructor(deck:Node,fx:EffectAsset,mask:Texture2D,textures:readonly Texture2D[],fruits:Material[],rise=0,private index=9,private feed?:NativeFeed){
   super(deck,'云庭·望风台');this.group.setPosition(0,rise,0);
   try{
    for(const m of fruits)this.tone(m,[1.25,1.2,1.16],[1.09,1.09,1.21]);
@@ -259,13 +269,30 @@ export class SkyCourtGarden extends GardenMesh {
    this.paint('远方的观风塔',stone,[1.05,1.01,.98],[.74,.79,.99]);
    this.paint('塔灯',a,[.42,.42,.39],[1.49,1.18,.99],2,10);
    this.glimmer=this.paint('星砂',motes,[.57,.54,.5],[1.2,1.2,1.16],2,13).node;
+   if(this.feed){
+    // One small shared mesh and material. Never part of the board hit map.
+    const puff=mesh();
+    bud(puff,-.13,-.012,.024,.132,.047,.119,0xdbebff);
+    bud(puff,.139,-.009,.011,.115,.041,.126,0xfff6ea);
+    bud(puff,0,0,-.038,.162,.064,.151,0xfffdf7);
+    const first=this.paint('CloudLift-0',puff,[1,.99,.98],[.41,.57,.81],1,4).node;
+    first.active=false;this.carriers.push(first);
+    const r=first.getComponent(MeshRenderer)!;
+    for(let i=1;i<7;i++){
+     const n=new Node('CloudLift-'+i);n.active=false;n.layer=first.layer;this.group.addChild(n);
+     const a=n.addComponent(MeshRenderer);a.mesh=r.mesh;a.setSharedMaterial(r.getSharedMaterial(0)!,0);a.priority=4;
+     a.shadowCastingMode=MeshRenderer.ShadowCastingMode.OFF;
+     a.receiveShadow=MeshRenderer.ShadowReceivingMode.OFF;this.carriers.push(n);
+    }
+   }
    this.load();
   }catch(e){this.dispose();throw e;}
  }
  protected drift(t:number){
   if(this.still)t=0;
   motionOnCourt(this.markerIndex,t,this.still?0:this.progress(t),this.marker);
-  this.cloud.setPosition(.098*sin(.342*t),.022*sin(.7*t),0);
+  const gust=this.feed?.gust??0;
+  this.cloud.setPosition(.098*sin(.342*t),.022*sin(.7*t)+.027*gust,.085*gust);
   this.glimmer.setPosition(.047*cos(.48*t),.033*sin(1.23*t),.032*cos(.625*t));
  }
 }

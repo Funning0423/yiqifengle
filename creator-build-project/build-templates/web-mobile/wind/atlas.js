@@ -114,7 +114,7 @@ const root=d.createElement('section');root.id='wind-journey';root.hidden=true;ro
 d.body.appendChild(root);
 root.innerHTML='<div class="w-scene"></div><div class="w-shade" hidden></div><div role="status" aria-live="polite" class="w-msg" hidden></div><div class="w-cut" hidden></div>';
 const surface=$('.w-scene'),shade=$('.w-shade'),banner=$('.w-msg'),cut=$('.w-cut');
-let game,formal,trial,chosen=0,sel='',where='',busy=false,studio=null,status=null,timer=0,hintClock=0,sticky=-1,armed=null,gesture=null,navTouch=null,keyboard=24,previousFocus=null;
+let game,formal,trial,chosen=0,sel='',where='',busy=false,crossing=null,studio=null,status=null,timer=0,hintClock=0,sticky=-1,armed=null,gesture=null,navTouch=null,keyboard=24,previousFocus=null;
 const seen=new Set(),sleep=t=>new Promise(r=>setTimeout(r,t));
 function play(name,vol=.78){window.__windHost?.fx?.('sfx_'+name,name.startsWith('ui_')?vol*.57:vol)}
 let strokeSerial=0;
@@ -329,15 +329,28 @@ async function start(trusted=false){
  if(!q.ok){flash(q.toast||'现在还不能出发');return}
  return enter(q.after,false)
 }
-async function enter(s,fast){
+async function enter(s,fast,onward=false){
  if(busy)return;busy=true;
  try{
   cancel();clearTimeout(hintClock);clearTimeout(cueTimer);
   status=s;sel=s.stageId;chosen=routeIds.indexOf(s.region);
   if(!studio||sceneId!==sel){
-   setCurtain(s.regionName);await sleep(fine(193));release();
-   studio=await W.ChapterSpace.load(s.region,s,inset);sceneId=sel;soundPlace(studio.key);await sleep(82);
-   cut.classList.add('clear');await sleep(fine(295));cut.hidden=true;fast=false;
+   const ride=onward&&studio?.celebrating&&!studio.reduced?W.connectJourney?.(studio,s):null;
+   if(ride){
+    crossing=ride;setContent('crossing','');cut.hidden=true;
+    try{
+     await ride.depart(studio);
+     const cc=studio.cc;
+     release();sceneId='';
+     studio=await W.ChapterSpace.load(s.region,s,inset,cc);sceneId=sel;
+     soundPlace(studio.key);
+     await ride.arrive(studio);fast=ride.fast;studio.entering=!fast
+    }finally{ride.dispose();crossing=null}
+   }else{
+    setCurtain(s.regionName);await sleep(fine(193));release();
+    studio=await W.ChapterSpace.load(s.region,s,inset);sceneId=sel;soundPlace(studio.key);await sleep(82);
+    cut.classList.add('clear');await sleep(fine(295));cut.hidden=true;fast=false;
+   }
   }
   play('ui_confirm');
   setContent('playing','<div class="w-playfield" tabindex="0" role="application" aria-label="三消棋面。按方向键选择，回车交换，空格启动魔法棋子。"></div>'+
@@ -421,7 +434,7 @@ function displayModels(s,frame){
   const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
   const floorInset=inset-room,footer=$('footer');
   if(footer)footer.style.bottom=room?(42+floorInset)+'px':'';
-  props.layout({w:390,h:844,x:195,y:286,pitch:studio.playPitch,shelf:studio.shelf,px:39,py:45+inset,inset:floorInset,away:true,goals,moves:s.moves,tool:s.tool.kind,charges:s.tool.charges});
+  props.layout({w:390,h:844,x:195,y:studio.shelfRow,pitch:studio.playPitch,shelf:studio.shelf,px:39,py:45+inset,inset:floorInset,away:true,goals,moves:s.moves,tool:s.tool.kind,charges:s.tool.charges});
   surface.classList.add('sculpted');
   const tool=props.slots.get('tool');
   if(tool){tool.armed=!!armed;tool.face.setRotationFromEuler(80+Math.atan((422-778+floorInset)*Math.tan(studio.cam.fov*Math.PI/360)/422)*180/Math.PI,armed?-9:2.2,0)}
@@ -930,7 +943,7 @@ async function command(raw){
   case 'claim':if(reward())showCard(sel,true);return;
   case 'continue':{
    const q=game.next();if(!q.ok){return tour(sel)}
-   return enter(q.after,false)
+   return enter(q.after,false,true)
   }
  }
 }
@@ -955,6 +968,10 @@ function turnCameraStart(e){
 }
 // Keep the last stops reachable with a regular mouse as well as a trackpad.
 root.addEventListener('pointerdown',e=>{
+ if(crossing){
+  if(e.isPrimary!==false&&e.button===0){e.preventDefault();crossing.skip()}
+  return
+ }
  if(e.isPrimary===false&&studio?.art.summer?.hand){
   const wheel=rotateDrag?.wheel&&rotateDrag;
   if(wheel){
@@ -1071,6 +1088,7 @@ root.addEventListener('click',e=>{
 d.addEventListener('keydown',e=>{
  if(root.hidden)return;
  if(busy){
+  if(crossing&&!e.repeat&&['Enter',' ','Escape'].includes(e.key)){e.preventDefault();crossing.skip();return}
   if(e.key==='Escape'&&afterRoll('pause')){e.preventDefault();remember('pause')}
   return
  }
@@ -1139,9 +1157,113 @@ function open(route,entry){
  const landing=postcard?.id||(!game.trial&&preferred?.region===region().id?preferred.id:'');
  return tour(landing,true).then(()=>{if(readError&&!root.hidden)flash('未能读取进度，当前为试玩。原存档已保留。',4200)})
 }
-const api={open,get sill(){return sillGifts??rememberGifts()},get visible(){return !root.hidden}};
+// A native win still owns its board until the sail has screened it.
+// Only the handle issued here can enter without host.available(): that
+// flag remains false for the entire duration of the ending command.
+let captain=null;
+async function prepareLake(info){
+ const host=window.__windHost;
+ if(!root.hidden||busy||captain||!info?.fromLake||!info.attemptId||
+   !host?.lakeTicket?.()||!W.launchLake)return null;
+ const owner=captain={};let ride=null,issued=false,ended=false;
+ // Prepare plain shore data one group per visible boat frame. No camera,
+ // music or saved state belongs to the next chapter until the transfer.
+ let passage=W.coastPass?.({ordinal:1})??null,shore=null,buffers=null;
+ const prime=cc=>{
+  if(!passage){
+   if(shore&&cc&&!buffers)buffers=W.ChapterSpace.tideMeshes(cc,shore);
+   if(buffers&&!buffers.complete)buffers.advance();
+   return
+  }
+  const task=passage.next();
+  if(task.done){shore=task.value;passage=null}
+ };
+ const retire=()=>{buffers?.close();buffers=null;passage?.return?.();passage=shore=null};
+ const alive=()=>captain===owner&&!ended&&host.lakeTicket();
+ const visible=()=>!d.hidden&&host.onstage();
+ const present=async()=>{
+  while(alive()&&!visible())await new Promise(r=>requestAnimationFrame(r));
+  return alive()&&visible()
+ };
+ // Release is idempotent, even if the native board is destroyed during
+ // the swap. A pre-existing progress file is never cleared by this path.
+ const withdraw=()=>{
+  if(ended||captain!==owner)return;
+  ended=true;captain=null;retire();
+  host.liftResult(info.attemptId,0);
+  crossing=null;ride?.dispose();release();sceneId='';status=null;
+  setContent('','');cut.hidden=true;root.hidden=true;outerFrame()?.use(root,false);
+  soundPlace('');busy=false;
+  if(previousFocus?.isConnected)previousFocus.focus?.({preventScroll:true});
+  window.WindCrossing?.refresh()
+ };
+ busy=true;previousFocus=d.activeElement;
+ try{
+  inset=outerFrame()?.use(root,true)||0;
+  cancel();clearTimeout(cueTimer);cut.hidden=true;
+  root.hidden=false;setContent('crossing','');
+  ride=await W.launchLake(info,boat=>{crossing=boat},prime);
+  if(!ride||!await present()){withdraw();return null}
+ }catch(e){
+  console.warn('Waiting for the lake boat',e);withdraw();return null
+ }
+ async function receive(){
+  if(issued||!alive())return false;
+  issued=true;
+  if(!await present())return false;
+  // Go to the real first shore, even when the previous trial stopped
+  // elsewhere. Existing saved work is left available on the map.
+  if(info.trial){
+   trial??=C.create({trial:true,typeNames:W.tokenNames});game=trial
+  }else{
+   formal=C.create({storage:storage(),typeNames:W.tokenNames});
+   if(formal.progress().error)return false;
+   game=formal;rememberGifts(formal)
+  }
+  chosen=routeIds.indexOf('coast');
+  if(chosen<0)return false;
+  const first=rows()[0];
+  if(!first?.unlocked)return false;
+  sel=first.id;status=null;
+  const live=game.list().find(v=>v.canResume);
+  const wait=!!(live&&live.id!==sel)||!!first.cleared;
+  // The outgoing passage covers even the short phone here. Let the
+  // engine finish drawing while it retires the previous board. Only
+  // then transfer camera ownership, in one synchronous task.
+  if(first.ordinal===1)while(passage)prime();
+  if(!ride.fast&&!ride.view?.reduced){
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+   if(!await present())return false
+  }
+  ride.surface?.pause();ride.cam.enabled=false;
+  const next=await W.ChapterSpace.load('coast',first,inset,ride.cc,first.ordinal===1?shore:null,buffers);
+  retire();
+  if(!alive()){next.dispose();return false}
+  studio=next;studio.captain=host;sceneId=sel;
+  if(!await present())return false;
+  soundPlace(studio.key);
+  await ride.arrive(studio);
+  if(!await present())return false;
+  crossing=null;
+  ride.dispose(); // The mooring now owns the boat and its passenger.
+  if(wait){
+   studio.captain=null;ribbon();busy=false
+  }else{
+   const opened=game.enter(sel);
+   if(!opened.ok)return false;
+   studio.entering=!ride.fast&&!studio.reduced&&!live;
+   busy=false;
+   await enter(opened.after,ride.fast||!!live);
+   if(!await present()||where!=='playing'||!studio?.ready||sceneId!==sel)return false;
+   studio.captain=null
+  }
+  captain=null;ended=true;return true
+ }
+ return {commit:receive,cancel:withdraw}
+}
+const api={open,prepareLake,get sill(){return sillGifts??rememberGifts()},get visible(){return !root.hidden}};
 if(new URLSearchParams(location.search).get('qfHooks')==='1'){
- api.inspect=()=>({where,busy,settling:!!settling,afterRoll:settling?.request??'',chosen,sel,stage:status?.stageId,trial:game?.trial,at:status?.turn,score:status?.score,
+ api.inspect=()=>({where,busy,crossing:crossing?.note()??null,settling:!!settling,afterRoll:settling?.request??'',chosen,sel,stage:status?.stageId,trial:game?.trial,at:status?.turn,score:status?.score,
   modal:shade.hidden?'':shade.className,ready:studio?.ready,points:studio?.points,hit:studio?.hitSize,shelf:studio?.shelf,remaining:status?.moves,
   state:status?.status,rebounds,angle:studio?.yaw,lens:studio?.eye?.position?.y,hint:game?.hint(),parts:studio?.art?.parts.length,world:studio?.cells});
 }

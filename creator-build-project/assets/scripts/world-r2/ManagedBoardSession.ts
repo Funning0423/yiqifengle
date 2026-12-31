@@ -135,7 +135,7 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
   }
   const initial=controller.snapshot();if(!initial.active||initial.active.stageId!==selection.stageId||initial.state==='error.readonly')throw Error('Provider refused selected stage; existing data retained');
   const presenter=new FramePresenter();presenter.present(initial);
-  let host:any=null,view:any=null,disposed=false,epoch=0;
+  let host:any=null,view:any=null,disposed=false,epoch=0,closing=false,deferredResult=false;
   let nativeToken:string|null=null,nativeAction:any=null;
   // Draw proof revocation cancels only the in-memory R5 preview, never starts
   // a command, re-renders the host, discards the saved attempt or spends a move.
@@ -209,7 +209,15 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
     bind:(_controller:any,nativeView:any)=>{
       if(host)throw Error('Only one NativeBoardUI binding per session');view=nativeView;
       host=deps.port.bindChallengeController(controller,{
-        render:(s:any)=>view.render(Object.assign(presenter.present(s),selection.provider==='r5'?(CampaignHost as any).resultPresentation(s):{})),
+        render:(s:any)=>{
+          // The port calls refresh synchronously after exit and again inside
+          // dispose -> hide. Do not reconstruct a settled result under the
+          // journey camera. Errors, resumes and active games must still draw.
+          if(disposed)return;
+          if(closing&&selection.provider==='r5'&&s?.state==='result.saved'&&
+             !s.readOnly&&s.active?.status==='won'&&!s.visual){deferredResult=true;return;}
+          view.render(Object.assign(presenter.present(s),selection.provider==='r5'?(CampaignHost as any).resultPresentation(s):{}));
+        },
         animate:(v:any,s:any,done:()=>void)=>{const ownEpoch=epoch;let used=false;
           view.animate(v,presenter.present(s),()=>{
             if(used||disposed||ownEpoch!==epoch)return;used=true;
@@ -241,6 +249,16 @@ export function createManagedBoardSession(selection:Selection,deps:Dependencies,
     hide:()=>{epoch++;return host.hide();},show:()=>host.show(),dispose,
     resume:()=>controller.snapshot().state==='run.paused'?safeCommand('resume'):{ok:true},
     claimMemento:(region:string)=>disposed?{ok:false,reason:'disposed'}:host.command('claimMemento',region),
-    requestExit:()=>safeCommand('requestExit'),
+    requestExit:()=>{
+      if(disposed||closing)return {ok:false,reason:disposed?'disposed':'busy'};
+      let accepted=false;
+      deferredResult=false;closing=true;
+      try{
+        const r=safeCommand('requestExit');accepted=!!r.ok;return r;
+      }finally{
+        closing=false;
+        if(!accepted&&deferredResult&&!disposed)host?.refresh();
+      }
+    },
   };
 }

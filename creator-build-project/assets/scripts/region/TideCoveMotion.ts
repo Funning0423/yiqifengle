@@ -1,3 +1,4 @@
+import type {NativeFeed} from './NativeFeed';
 /** Passive renderer: no persistence, PRNG, timers or gameplay entry points. Positional source = tile IDs in the R5 frame, not the provider's terminal board. */
 import {tidePoses,shoreSlots} from './TideCoveData';
 type Tile={id:number,type:number,special?:string|null};type Board=readonly(Tile|null)[];
@@ -17,7 +18,7 @@ function pose(from:number[],to:number[],h:number,amp:number,lift:number,shrink:n
 export class TideCoveMotion{
  private slots=new Map<number,number>();private epoch='';private heard='';private tracks:Array<{cell:number,from:number,t:Tile,slot:number,mode:string}>=[];private target:Board|null=null;
  private age=0;private time=0;private effects:Array<{i:number,t:number,amp:number}>=[];private phase='ebb';private heights=Array(7).fill(0);private pending=new Set<number>();
- constructor(private sink:TideSink,private seats:number[][][]=tidePoses){}
+ constructor(private sink:TideSink,private seats:number[][][]=tidePoses,private feed?:NativeFeed){}
  get busy(){return !!this.epoch||!!this.effects.length;}
  get token(){return this.epoch;}
  get reachedTarget(){return !!this.epoch&&this.age>=.28;}
@@ -35,11 +36,17 @@ export class TideCoveMotion{
    for(const m of v.wave.removed)this.effects.push({i:m.index,t:this.time+.13+.11*Math.hypot(shoreSlots[m.index].shore[0]-shoreSlots[m.index].center[0],shoreSlots[m.index].shore[2]-shoreSlots[m.index].center[2]),amp:this.phase==='flood'?1:.6});
    for(const e of v.events||[])if(e.kind==='pearl-collected')this.effects.push({i:e.index,t:this.time+.40,amp:1.45});
   }
-  this.sample(0);return true;}
- private sample(x:number){const h=smooth(cl(x));for(const m of this.tracks){const b=this.seats[m.cell][m.t.type],a=m.from>=0?this.seats[m.from][m.t.type]:b;
-  this.sink.seat(m.slot,m.t.id,m.t.type,m.cell,pose(a,b,h,m.mode==='swap'?.019:0,m.mode==='spawn'?.13*(1-h):0,m.mode==='spawn'?.1+.9*h:m.mode==='clear'?1-h:1),m.t.special||null);}}
- private paint(){const v=Array(7).fill(0);this.effects=this.effects.filter(e=>{const u=this.time-e.t;if(u<0)return true;if(u>=1.12)return false;v[e.i%7]=Math.max(v[e.i%7],Math.sin(Math.PI*u/1.12)**2*e.amp);return true;});for(let i=0;i<7;i++)if(this.heights[i]!==v[i]){this.sink.wave(i,v[i]);this.heights[i]=v[i];}}
- tick(dt:number){if(!Number.isFinite(dt)||dt<=0)return;const d=Math.min(.1,dt);this.time+=d;if(this.epoch){this.age+=d;this.sample(this.age/.28);}if(this.effects.length)this.paint();}
- finish(t:string){if(t!==this.epoch||!t||!this.target)return false;this.sample(1);this.tracks=[];this.sync(this.target);this.epoch='';this.target=null;return true;}
- cancel(reset=false){if(this.epoch||reset)this.heard='';this.epoch='';this.target=null;this.tracks=[];this.effects=[];this.paint();}
+  this.feed?.begin(v,board,target);this.sample(0);return true;}
+ private sample(x:number){this.feed?.sample(x);const h=smooth(cl(x));for(const m of this.tracks){const b=this.seats[m.cell][m.t.type],a=m.from>=0?this.seats[m.from][m.t.type]:b;
+  const birth=m.mode==='spawn'&&this.feed?.birth(m.cell,m.t.id);
+  this.sink.seat(m.slot,m.t.id,m.t.type,m.cell,birth?this.feed!.shore(birth,this.seats,m.t.type,shoreSlots[m.cell].shore):pose(a,b,h,m.mode==='swap'?.019:0,m.mode==='spawn'?.13*(1-h):0,m.mode==='spawn'?.1+.9*h:m.mode==='clear'?1-h:1),m.t.special||null);}}
+ private paint(){const v=Array(7).fill(0);this.effects=this.effects.filter(e=>{const u=this.time-e.t;if(u<0)return true;if(u>=1.12)return false;v[e.i%7]=Math.max(v[e.i%7],Math.sin(Math.PI*u/1.12)**2*e.amp);return true;});
+  if(this.feed?.active){
+   const t=this.feed.progress,crest=.8*smooth(cl(t/.24))*(1-smooth(cl((t-.24)/.76)));
+   for(let i=0;i<7;i++)if(this.feed.lane(i))v[i]=Math.max(v[i],crest);
+  }
+  for(let i=0;i<7;i++)if(this.heights[i]!==v[i]){this.sink.wave(i,v[i]);this.heights[i]=v[i];}}
+ tick(dt:number){if(!Number.isFinite(dt)||dt<=0)return;const d=Math.min(.1,dt);this.time+=d;if(this.epoch){this.age+=d;this.sample(this.age/.28);}if(this.effects.length||this.feed?.active)this.paint();}
+ finish(t:string){if(t!==this.epoch||!t||!this.target)return false;this.sample(1);if(this.feed?.active){this.feed.reset();this.paint();}this.tracks=[];this.sync(this.target);this.epoch='';this.target=null;return true;}
+ cancel(reset=false){this.feed?.reset();if(this.epoch||reset)this.heard='';this.epoch='';this.target=null;this.tracks=[];this.effects=[];this.paint();}
 }

@@ -30,7 +30,7 @@ function motion(o){
  s.step=(t,v)=>{
   run(t,v);
   const q=s.exitAt<0?0:s.reduced?1:clip((t-s.exitAt)/len);
-  s.ride=track(q);
+  s.ride=s.inbound??track(q);
   s.sway=s.reduced?0:.418*sin(t*1.716)+.26*sin(t*2.686+.744)+sin(PI*q)*.54*sin(.619*s.ride);
   s.wind=s.reduced?0:1-ease(.19,1.816,t-s.flash);
   s.ribbon=.85+.245*sin(.648*s.angle);
@@ -53,7 +53,9 @@ function motion(o){
    view.yaw=yaw+7.46*h-.482*a*D;
    // Back away along the camera's horizontal sightline. The three-
    // quarter view remains balanced when the curve turns toward us.
-   s.finishX=R*(1-cos(a))+2.56*h*Math.tan(view.yaw/D)-.102*turn-.06*lift;
+   // The front shelf projects beyond the wheelbase on the exit bend.
+   // Lead the entire vehicle by its actual progress, including a skip.
+   s.finishX=R*(1-cos(a))+2.56*h*Math.tan(view.yaw/D)-.102*turn-.06*lift+.962*smooth(l/travel);
    s.liftLens=-.58*lift+.534*turn;
    view.setLens(0)
   }
@@ -176,31 +178,43 @@ function ribbons(o){
  });
  // Wicker and bread arrive from the counter on the last island.
  const X=-2.496,Z=-5.851;
- basket(tray,X,-.048,Z,1.063,0xb7703b,0x76442e,wood);
- shade.fade(X-.145,-.041,Z+.062,1.347,.866,core,.847);
- for(let j=-1;j<=1;j++)bread(tray,X+.466*j,.252,Z,.289,.441,.56,0xe6a448,0x9a4e2b,0xffdfac,.242*j,j);
+ const gift=deck('花车 · 蓝结面包篮',false,n=>{
+  n.setPosition(X,-.048,Z);n.setScale(.866,.866,.866)
+ });
+ gift.parcel=true;
+ W.breakfast.wicket(gift);
+ const mat=deck('花车 · 篮底',true);
+ mat.parcel=true;mat.fade(X-.077,-.041,Z+.062,1.108,.733,core,.781);
  for(let j=0;j<3;j++){
   const u=-1.025+j*.85,w=-5.432+.17*cos(j*PI);
   tray.turned(u,-.051,w,[[.211,0,beam],[.241,.157,core],[.289,.41,cool],[.319,.427,teal],[.341,.516,teal],
    [.272,.523,core],[0,.446,core]],15);
   shade.fade(u-.139,-.041,w+.16,.513,.462,core,.61);
-  const green=deck('花车 · 蓝铃 '+j,false,(n,t)=>{
+  const reply=v=>{
+   const b=v?.supply;
+   if(!b||j>=b.top)return 0;
+   const q=clip((b.progress+.683-.137*j)/1.29);
+   return sin(PI*q)*sin(q*4.67)
+  };
+  const green=deck('花车 · 蓝铃 '+j,false,(n,t,v)=>{
+   const call=reply(v);
    const open=k===2||k===4?j<s.lit?(s.reduced?1:ease(0,.676,t-s.at[j])):0:k===1?s.clean:s.gathered;
    const reach=k===2||k===4?.17+.83*open:.679+.321*open;
    n.setPosition(u,.447,w);
    n.setScale(.57+reach*.43,.389+.671*reach,.57+reach*.43);
-   n.setRotationFromEuler(-4+3.2*s.sway,12.66*j,7.712*cos(2.28*j)+s.sway*6.9-9.835*s.wind)
+   n.setRotationFromEuler(-4+3.2*s.sway,12.66*j,7.712*cos(2.28*j)+s.sway*6.9-9.835*s.wind+19.1*call)
   });
   green.tube([0,-.068,0],[0,.746,0],.033,.023,leaf,7);
   for(let h=0;h<4;h++)spray(green,0,.176*h,0,.352+.124*sin(j+h),j+h*2.41,.195+.117*h,h%2?leaf:light,-.611);
-  const bell=deck('花车 · 花苞 '+j,false,(n,t)=>{
+  const bell=deck('花车 · 花苞 '+j,false,(n,t,v)=>{
    const ready=(k===2||k===4)?j<s.lit:1;
    const a=ready?(s.reduced?1:ease(.032,.589,t-s.at[j])):0;
-   const f=.27+.73*a+.121*sin(PI*a);
+   const f=.27+.73*a+.121*sin(PI*a)+.241*abs(reply(v));
    n.setPosition(...green.tip);n.setScale(f,.761+.239*a,f);
    n.setRotationFromEuler(-6-5.18*s.wind,8*s.sway+7.422*j,1.873*s.sway)
   });
   green.tip=[u,1.21,w];
+  (s.blossoms??=[])[j]=green.tip;
   const sprout=green.animate;
   green.animate=(n,t,v)=>{
    sprout(n,t,v);
@@ -403,7 +417,7 @@ function drive(o){
 const END=10.472,BANK=-33.921,SPAN=6.888,N=8;
 function ocean(o){
  const {s,part,sun,shift,flax,sea,haze,mist,light}=o;
- const lamp=[-23.85,6.43+9.63*sun,-57.6,2.946];
+ const lamp=[-23.85,5.698+7.749*sun,-57.6,2.946];
  s.sea=SEA;s.openSea={sun:lamp,bank:[R,0,R,-1]};
  s.disturbance={x:0,z:0,t:-15};
  const cloud=part('风向 · 远云'),sunrise=part('海天 · 离岸的太阳',true);
@@ -412,40 +426,55 @@ function ocean(o){
  sunrise.ball(sx,sy,sz,r,r,r,(x,y,z)=>tint(mix(day,0xfffaec,.39+.36*y),1,.954),26,13);
  sunrise.patch(28,7,(u,v)=>[sx+v*14.731*cos(T*u),sy+v*14.731*sin(T*u),sz+3.2,
   tint(day,1,(1-smooth(v))**2*(.661-.228*sun))]);
- // Two paper-thin cloud banks sit well behind the towers and
+ // Far banks of cumulus sit well behind the towers and
  // in front of the upper vapour. Break up the horizon with low,
  // sunlit scallops and leave space around the crest of the bridge.
  const R0=random(4177);
- const ice=shift(0xffe9d5,0xfffff4),lower=shift(0xc8c9cf,0xc4dbea);
+ const ice=shift(0xffe9d5,0xfffff4),lower=shift(0xb5bacc,0x99c3de);
  for(const [x,y,z,w] of [[-42,13.23,-31,6.448],[-6,12.928,-55,5.46],[23,14,-48,8.131],[39,7.33,-33,6.35],[-39,12,27,3.68]]){
   for(let j=0;j<8;j++){
    const u=j/7,b=.28+.642*sin(PI*u),t=R0();
    cloud.ball(x+(u-.5)*3.61*w,y+w*.36*t,z+w*(t-.5),w*b*(.682+.523*t),w*b*(.431+.394*t),w*b*.673,
-    (a,b,c,l)=>mix(lower,ice,smooth(.41+.478*b-.239*a+.183*l+.145*value(2*a+4*x,b*4.04))),17,10)
+    (a,b,c,l)=>mix(lower,ice,smooth(.324+.53*b-.104*a+.321*l+.201*value(2*a+4*x,b*4.04))),14,8)
   }
  }
  const streamer=part('桥外 · 薄云',true);
  for(const [x,y,z,r,h] of [[-27.3,8.46,-51.82,10.43,.384],[-15.04,9.33,-54.91,6.49,.284],
   [-12.65,6.397,-54.16,13.23,.764],[1.5,7.419,-46.15,5.81,.212],[-43.1,5.719,-32.69,13.396,.398]]){
-  streamer.patch(59,6,(u,v)=>{
+  streamer.patch(41,4,(u,v)=>{
    const dx=(2*u-1),a=sin(PI*u),lift=.185*cos(5.45*u)+.084*sin(u*12.617);
    const f=.27+.791*value(x+u*8.67,y)+.309*value(x+22.4*u,y);
    const c=mix(shift(0xffd6b7,0xc9ebec),ice,.21+.71*v);
    return [x+dx*r,y+lift+h*a*f*(v*1.71-.464),z+.336*cos(u*3.268),
-    tint(c,1,a*(.36+.22*f)*sin(v*PI)**.47)]
+    tint(c,1,a*(.244+.193*f)*sin(v*PI)**.47)]
   })
  }
+ // Staggered island shoulders. Compute broad sky and sun values on
+ // each slope in world space. Keep the distant rock pale and legible
+ // through the arches. The upper surface closes at a single summit.
  const hazeBank=part('桥外 · 青山与古海岸');
+ const early=shift(0xf9d5af,0xffefca),blue=shift(0x597492,0x4c8392);
  for(const [x,z,r,h,lit] of [[-61.941,-8.046,13.286,4.451,.47],
- [-46.091,-49.938,12.072,9.94,.442],[-29.34,-59.16,20.327,6.883,.549],[-3.466,-61.36,22.41,10.122,.627],
- [29.25,-47.26,17.943,17.47,.463],[-61.649,24.62,13.226,6.441,.593]]){
-  const green=mix(0x296175,mix(haze,0x81b8b8,.61),lit);
-  hazeBank.patch(39,12,(u,v)=>{
+  [-46.091,-49.938,12.072,10.394,.442],[-29.34,-59.16,20.327,10.41,.549],[-3.466,-61.36,22.41,13.371,.627],
+  [29.25,-47.26,17.943,17.47,.463],[-61.649,24.62,13.226,6.441,.593],
+  [-17.84,-46.983,13.481,7.116,.29]]){
+  const green=mix(0x32677a,mix(haze,0x7cafa5,.61),lit);
+  hazeBank.patch(46,12,(u,v)=>{
    const a=T*u,t=v*PI/2,m=cos(t)*(1+.092*cos(5*a+.42)+.139*sin(2*a));
    const X=x+r*m*cos(a),Z=z+r*.631*m*sin(a);
-   const y=SEA-.812+h*sin(t)*(.766+.158*sin(.428*X+.138*Z)+.188*value(.253*X,.168*Z)+.132*sin(.731*X-.237*Z));
-   const c=mix(mix(green,mist,.087*(1-v)),light,(1-lit)*.346*v);
-   return [X,y,Z,tint(c,.943+.138*value(.367*X,.18*Z)-.067*sin(3*a+.133*v)*m)]
+   const f=.40*X+.138*Z,b=.611*X-.237*Z;
+   const slope=.921+.153*sin(f)+.152*(value(.253*X,.168*Z)-.5)+.081*sin(b);
+   const y=SEA-1.512+h*sin(t)*slope;
+   const dx=h*(.0612*cos(f)+.04949*cos(b))*sin(t)-.75*m*cos(a);
+   const dz=h*(.0211*cos(f)-.01919*cos(b))*sin(t)-.98*m*sin(a);
+   const facing=clip((.463+.278*dx+.629*dz)/hypot(dx,dz,1));
+   const wing=smooth((facing-.172)*1.418)*(.27+.73*sin(t));
+   const cool=mix(blue,green,.732);
+   const warm=mix(mix(green,light,.322),early,.304);
+   const ridge=mix(cool,warm,.129+.686*wing);
+   const distance=.066+.326*lit+.41*(1-smooth((y-SEA)/6.34));
+   const atmospheric=mix(ridge,mix(mist,0x97d1de,.48),distance);
+   return [X,y,Z,tint(atmospheric,.914+.12*value(.367*X,.18*Z)+.082*wing)]
   })
  }
  const water=part('花节 · 桥下潮水');
@@ -576,7 +605,7 @@ function hamlet(o){
   g.box(.183,-.362,2.711,1.799,.424,.847,chalk);
   mount(dest,g,x,y,z,ch,angle)
  }
- for(const [d,l,c]of [[13.47,6.27,1.223],[14.053,18.274,.947],[14.281,31.533,1.106],[19.723,-5.497,.899]]){
+ for(const [d,l,c]of [[15.913,6.897,1.137],[14.053,18.274,.947],[14.281,31.533,1.106],[19.723,-5.497,.899]]){
   cottage(village,...verge(d,l,.026),c,-PI*.5-l/R,0)
  }
  W.brushSurface(village,'felt',.39);
@@ -621,7 +650,7 @@ function hamlet(o){
  for(const dx of [-4.192,-7.042,-13.154])cypress(END-SPAN*N+dx,-.971,BANK+1.984,.823+R0()*.548);
  for(const dx of [2.35,5.527])cypress(END+dx,-1.424,BANK-2.149,.713+R0()*.288);
  const orange=part('海风 · 橘树');
- for(const [d,l,r]of [[8.12,16.456,.956],[8.685,24.191,.829],[11.723,-.347,.896],[-6.713,18.334,.671]]){
+ for(const [d,l,r]of [[8.12,16.456,.956],[8.685,24.191,.829],[13.843,-.832,.842],[-6.713,18.334,.671]]){
   const [x,y,z]=verge(d,l);
   orange.tube([x,y-.286,z],[x+.155,y+2.849*r,z],.196*r,.114*r,core,10);
   for(let i=0;i<7;i++){
@@ -693,7 +722,7 @@ function gardens(o){
   })
  }
  const umbra=part('风从树冠穿过',true);
- for(const [d,l,r] of [[8.12,16.456,.956],[8.685,24.191,.829],[11.723,-.347,.896]]){
+ for(const [d,l,r] of [[8.12,16.456,.956],[8.685,24.191,.829],[13.843,-.832,.842]]){
   const [X,Y,Z]=verge(d,l);
   for(let i=0;i<57;i++){
    const a=R0()*T,b=R0()**.613*r*2.343,f=.791+R0()*.651;
@@ -714,6 +743,6 @@ W.locations.flowercart=stage=>{
  return {parts:o.list.filter(g=>g.indices.length),summer:o.s,
   cells:Array.from({length:49},(_,i)=>[i%7-3,0,floor(i/7)-3]),
   sky:o.shift(0x3086ba,0x197ebc),fog:o.shift(0xabdbdf,0x9ce1ec),skySlope:3.51,sunTint:o.shift(0xffd395,0xffefb7),
-  pitch:16.91,aim:.935,yaw:21.41,distance:28.236,playPitch:77.812,scenicFov:q=>45.5+.056*q}
+  pitch:16.91,aim:.935,yaw:21.41,distance:28.236,playPitch:77.812,scenicFov:q=>49.154+.0197*q}
 };
 })(window.WindSpace);

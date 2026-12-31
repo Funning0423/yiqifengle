@@ -237,6 +237,53 @@ function bread(g,x,y,z,w,h,d,c,brown,cut,twist=0,seed=0){
  });
  mount(g,t,x,y,z,w,twist,h,d)
 }
+// One model follows the order, from the counter through the louvres
+// and onto the wagon. The bakehouse can still fill the liner separately.
+function wicket(g,loaves=true,liner=true){
+ if(liner){
+  basket(g,0,0,0,1,0xc27739,0x844828,0xf4ba72);
+  // Blue linen collar. A folded five-petal knot is visible from either
+  // side of the pass. It belongs to the basket, not the camera.
+  g.turned(0,0,0,[[.943,.377,0x285f62,.667],[.973,.421,0x64a7a3,.686],
+   [.983,.526,0x549694,.699],[.949,.539,0x357373,.674]],26);
+  for(const f of [-1,1]){
+   const x=.177*f,y=.453,z=.683*f;
+   for(const i of [-1,1]){
+    const q=x+.156*i;
+    g.panel([x,y,z],[q-.061,y-.189,z+f*.026],[q+.027*i,y-.251,z+f*.02],[x+.043*i,y,z+f*.023],0x308b91,0x7dc8bf)
+   }
+   for(let j=0;j<5;j++){
+    const a=T*j/5+.27;
+    g.ball(x+.114*cos(a),y+.114*sin(a),z+f*.031,.096,.092,.066,0x94d6e6,9,5)
+   }
+   g.ball(x,y,z+f*.081,.093,.086,.064,0xffbf38,10,6)
+  }
+  g.tube([-.106,1.436,-.061],[.106,1.436,-.061],.082,.082,0x347875,12);
+ }
+ if(loaves)for(let j=-1;j<=1;j++){
+  // Mini bâtards, sitting inside the oval liner. Score the shoulder
+  // in the dough itself. The cuts lie above the rim, not on its face.
+  const seed=j*.936,H=j===0?1.152:j<0?1.063:1.028;
+  const tilt=j*.126-.058;
+  const surface=(a,v)=>{
+   const x=sin(a),z=cos(a);
+   const side=abs(j),powder=.041*cos(4*a+.38*seed)*sin(PI*v);
+   const r=(1+powder)*Math.pow(max(0,sin(PI*v)),.312);
+   const h=.309+(H-.309)*v;
+   const forward=max(0,z),m=max(0,-z);
+   const angle=abs(z);
+   const delta=min(...[.486,.65,.805].map(u=>abs(v-u-.083*x+.013*cos(seed))));
+   const laceration=(1-ease(.017,.047,delta))*ease(.383,.857,angle);
+   const depth=1-.152*laceration;
+   const crust=clip(.18+.734*v+.13*cos(2*a)-.16*x+.207*cos(a)-.094*side);
+   const color=mix(mix(0x984321,0xffb958,crust),0xffefa4,.893*laceration);
+   return [.441*j+(h-.631)*tilt+(.232-side*.037)*r*x*depth,
+    h+.011*cos(seed)*v+.018*r*x, .04+j*.013+.041*v+.334*r*z*depth,
+    tint(color,1-.09*side+.037*sin(a*3+v*7)+.136*Math.pow(forward,7)*v+.115*m*v)]
+  };
+  g.patch(34,40,(u,v)=>surface(u*T,v))
+ }
+}
 function flower(g,x,y,z,w,hue,core,turn=0,a=.49,petals=6){
  for(let i=0;i<petals;i++){
   const u=T*i/petals+turn;
@@ -288,5 +335,5 @@ function pulse(o,target){
   return k===4?4340:k===3?3640:2980
  };
 }
-W.breakfast={morning,value,ease,mount,slab,bench,basket,bread,flower,spray,pulse};
+W.breakfast={wicket,morning,value,ease,mount,slab,bench,basket,bread,flower,spray,pulse};
 })(window.WindSpace);

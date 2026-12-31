@@ -5,7 +5,9 @@
 const {sin,cos,PI,hypot,exp,sqrt,min,max}=Math;
 const N=256,mask=N-1,pixels=N*N;
 function byte(v){return max(0,min(255,Math.round(v*255)))}
-function spectrum(){
+// Shared raw data, never a second render texture. Each tick of the
+ // existing shore control can integrate a small strip between gestures.
+ function *strips(){
  // Signed gradients of periodic, crossed capillary waves. The fourth
  // channel carries lower-frequency height for the actual basalt walls.
  const r=W.random(81791),waveX=[],waveZ=[],noise=[],phase=new Float32Array(N);
@@ -16,7 +18,7 @@ function spectrum(){
   waveX.push([u,v,k,h*u/d]);waveZ.push([u,v,k,h*v/d]);
   noise.push([Math.round(u*.497),Math.round(v*.459),Math.floor(N*r()),.149/(1+j*.237)]);
  }
- const field=terms=>{
+ function* field(terms){
   const raw=new Float32Array(pixels);
   for(const [dx,dz,offset,h] of terms){
    let i=0;
@@ -24,14 +26,17 @@ function spectrum(){
     let phi=z*dz+offset;
     for(let x=0;x<N;x++,phi+=dx,i++)raw[i]+=h*phase[phi&mask]
    }
+   yield;
   }
   return raw
  };
- const wx=field(waveX),wz=field(waveZ),stone=field(noise);
+ const wx=yield* field(waveX),wz=yield* field(waveZ),stone=yield* field(noise);
  // Push four refracted rays per texel through the surface into the
  // shallow shelf. Bilinear deposits preserve energy across wrap seams.
  const flux=new Float32Array(pixels),dst=new Uint8Array(pixels*4);
- for(let z=0;z<N*2;z++)for(let x=0;x<N*2;x++){
+ for(let z=0;z<N*2;z++){
+  if(!(z%12))yield;
+  for(let x=0;x<N*2;x++){
   const X=x>>1,Z=z>>1,ux=x&1,vz=z&1;
   const a=Z*N+X,b=Z*N+((X+ux)&mask),c=((Z+vz)&mask)*N+X,d=((Z+vz)&mask)*N+((X+ux)&mask);
   const u=x*.5+3.26*(wx[a]+wx[b]+wx[c]+wx[d]),v=z*.5+3.26*(wz[a]+wz[b]+wz[c]+wz[d]);
@@ -40,14 +45,30 @@ function spectrum(){
   flux[(iz&mask)*N+((ix+1)&mask)]+=fx*(1-fz);
   flux[((iz+1)&mask)*N+(ix&mask)]+=(1-fx)*fz;
   flux[((iz+1)&mask)*N+((ix+1)&mask)]+=fx*fz
+  }
  }
  for(let i=0;i<pixels;i++){
+  if(!(i%4096))yield;
   dst[i*4]=byte(.5+wx[i]*.776);dst[i*4+1]=byte(.5+wz[i]*.776);
   dst[i*4+2]=byte(1-exp(-.114*max(0,flux[i]-3.1)));dst[i*4+3]=byte(.5+stone[i]*.838)
  }
  return dst
 }
-let data;
+let data,tide=null;
+function advance(){
+ const s=(tide??=strips()).next();
+ if(s.done){data=s.value;tide=null}
+}
+function spectrum(){while(!data)advance();return data}
+W.tideAhead=present=>{
+ if(data)return;
+ if(!present){tide=null;return}
+ const end=performance.now()+2.4;
+ for(let i=0;i<6&&!data;i++){
+  advance();
+  if(performance.now()>=end)break
+ }
+};
 function lake(cc,own){
  const tex=own(new cc.Texture2D());
  tex.reset({width:N,height:N,format:cc.Texture2D.PixelFormat.RGBA8888});
@@ -225,6 +246,7 @@ function mirror(cc,view,water){
  return {show,capture,close,layer:poolLayer}
 }
 W.cavernMirror=mirror;
+W.waveSpectrum=lake;
 
 // Explicit damped surface wave equation on a 10 cm grid. The local
 // water column controls c^2, capped below the 2-D stability limit.

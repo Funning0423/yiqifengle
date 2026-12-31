@@ -1,7 +1,8 @@
+import type {NativeFeed} from './NativeFeed';
 import {gfx,Material,Mesh,MeshRenderer,Node,utils,Vec3} from 'cc';
 import type {BoardGesture} from '../world-r2/LevelBackground';
 
-type Actor={n:Node;cell:number;type:number};
+type Actor={n:Node;cell:number;type:number;id:number};
 type Fleck={cell:number;age:number;life:number;drop:boolean};
 const sat=(t:number)=>Math.min(1,Math.max(0,t));
 const {sin,cos,PI}=Math;
@@ -18,7 +19,7 @@ function slope(cc:number[][],i:number){
 /** One transparent, depth-tested world mesh. No UI layer, stop-watch,
  * camera or input handlers. Dirty during pose changes and brief glints. */
 export class CovePulse {
- private geo={positions:new Float32Array(2048*3),colors:new Float32Array(2048*4),indices16:new Uint16Array(7296),minPos:new Vec3(),maxPos:new Vec3()};
+ private geo={positions:new Float32Array(2048*3),colors:new Float32Array(2048*4),indices16:new Uint16Array(7360),minPos:new Vec3(),maxPos:new Vec3()};
  private mesh:Mesh;
  private mat=new Material();
  private draw:MeshRenderer;
@@ -30,11 +31,11 @@ export class CovePulse {
  private time=0;
  private dark=-1;
  dirty=true;
- constructor(private node:Node,private cc:number[][],private seats:number[][][],private actors:Actor[],private garden:boolean){
+ constructor(private node:Node,private cc:number[][],private seats:number[][][],private actors:Actor[],private garden:boolean,private feed?:NativeFeed){
   this.tangents=cc.map((_,i)=>slope(cc,i));
   const x=cc.map(c=>c[0]),z=cc.map(c=>c[2]),y=cc.map(c=>c[1]);
   this.geo.minPos.set(Math.min(...x)-.4,Math.min(...y)-.23,Math.min(...z)-.4);
-  this.geo.maxPos.set(Math.max(...x)+.4,Math.max(...y)+.45,Math.max(...z)+.4);
+  this.geo.maxPos.set(Math.max(...x)+.4,Math.max(...y)+.45,Math.max(...z)+.74);
   this.mat.initialize({effectName:'builtin-unlit',technique:1,defines:{USE_VERTEX_COLOR:true},states:{rasterizerState:{cullMode:gfx.CullMode.NONE}}});
   this.mesh=utils.MeshUtils.createDynamicMesh(0,this.geo,undefined,{
    maxSubMeshes:1,maxSubMeshVertices:this.geo.positions.length/3,maxSubMeshIndices:this.geo.indices16.length
@@ -51,6 +52,7 @@ export class CovePulse {
   this.contact(null);
   if(v.kind!=='clear'&&v.kind!=='drop')return;
   const drop=v.kind==='drop',before=v.beforeState?.board,after=v.afterState?.board;
+  if(drop&&this.feed?.active)return; // a moving corolla or crest replaces the old static sparks
   if(!Array.isArray(before)||!Array.isArray(after))return;
   const prior=new Set((drop?before:after).map(t=>t?.id));
   const list=drop?after:before;
@@ -76,8 +78,11 @@ export class CovePulse {
   const p=this.seats[i][t],v=n.position,s=sat(n.scale.x/p[7]);
   if(s<.018)return;
   const c=this.cc[i],u=v.x-p[0],w=v.z-p[2],slope=this.tangents[i];
+  // Do not extrapolate a receiving bed's tangent across the whole beach.
+  const carrier=this.feed?.birth(i,actor.id)?sat(1-(Math.hypot(u,w)-.045)/.12):1;
+  if(!carrier)return;
   const X=slope[0],Z=slope[1],h=u*X+w*Z;
-  const lift=sat((v.y-p[1]-h)*3.82),a=s*s*(1-lift*.9);
+  const lift=sat((v.y-p[1]-h)*3.82),a=carrier*s*s*(1-lift*.9);
   const x=c[0]+u+.014+lift*.015,z=c[2]+w+.017+lift*.021;
   const y=c[1]+h+(this.garden?.0075:.028)+X*(x-c[0]-u)+Z*(z-c[2]-w);
   const r=size[t]*(this.garden?.941:1)*(.69+.34*s+.13*lift);
@@ -91,6 +96,44 @@ export class CovePulse {
   for(let k=0;k<12;k++){
    const v=hub+1+2*k,j=hub+1+2*((k+1)%12);
    this.tri(hub,j,v);this.tri(v,j,j+1);this.tri(v,j+1,v+1);
+  }
+ }
+ // One twelve-vertex carrier per replenished column, within the existing
+ // dynamic mesh. Even with 49 shadows, two touch arcs and all 16 old
+ // clear flecks the upper bounds are 1,981 vertices and 7,326 indices.
+ private bearers(){
+  if(!this.feed?.active)return;
+  const u=this.feed.progress;
+  if(u<=0||u>=1)return;
+  let drawn=0;
+  for(const {cell,id,n,type} of this.actors){
+   const b=this.feed.birth(cell,id);
+   if(!b||!n.active||n.scale.x<.002||drawn&(1<<b.col))continue;
+   if(b.row!==(this.garden?b.depth-1:0))continue;
+   drawn|=1<<b.col;
+   const p=n.position,h=sat(n.scale.x/this.seats[cell][type][7]);
+   const alpha=sin(PI*u)**.68*(1-.44*this.dark),y=p.y+.014;
+   if(this.garden){
+    // A pair of folded leaves unwraps under the incoming fruit.
+    const reach=.072+.06*h,spread=.047+.018*h;
+    for(const side of [-1,1]){
+     const a=this.vert(p.x,y,p.z,0x4c9461,.90*alpha);
+     this.vert(p.x+side*.51*reach,y+.018,p.z-.63*spread,0x95ce69,alpha);
+     this.vert(p.x+side*.57*reach,y+.034,p.z+.21*spread,0xe6ed94,alpha);
+     this.vert(p.x+side*reach,y+.025,p.z+spread,0xf4fbc0,.76*alpha);
+     this.vert(p.x+side*.54*reach,y+.013,p.z+1.25*spread,0x629a46,alpha);
+     this.tri(a,a+1,a+2);this.tri(a+1,a+2,a+3);this.tri(a+2,a+3,a+4);this.tri(a,a+2,a+4);
+    }
+   }else{
+    // Break a translucent wake towards the shore, below the visible token.
+    for(let j=0;j<6;j++){
+     const k=j/5,d=2*k-1,x=p.x+d*(.055+.062*h);
+     const z=p.z+.009+.064*h+.024*d*d;
+     const a=this.vert(x,y+.013,z,0xf2ffff,(.98-.36*d*d)*alpha);
+     this.vert(x,y-.01,z+.083*(1-.7*d*d),0x63d6cd,.024*alpha);
+     if(j){this.tri(a-2,a-1,a);this.tri(a,a-1,a+1);}
+    }
+   }
   }
  }
  private arc(i:number,r:number,alpha:number,ink:number){
@@ -130,6 +173,7 @@ export class CovePulse {
   if(!this.dirty)return;
   this.dirty=false;this.dark=night;this.time+=Math.min(.1,dt);this.ni=this.nv=0;
   for(const a of this.actors)this.shadow(a);
+  this.bearers();
   const g=this.touch;
   if(g){
    const r=this.garden?.119:.13;

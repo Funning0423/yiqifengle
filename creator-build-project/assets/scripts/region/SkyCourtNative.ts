@@ -1,3 +1,5 @@
+import {NativeFeed} from './NativeFeed';
+import {reducedMotion} from '../ui/UiPrefs';
 import {GatherPieces,FirstBreeze} from './GatherPieces';
 import {SkyCourtGarden,courtRelief} from './SkyCourtGarden';
 import {TouchLift} from './TouchLift';
@@ -99,7 +101,8 @@ export function mountSkyCourt(rig:Node,cam:Camera,solids:any,fx:EffectAsset,text
    if(mainline)mat.initialize({effectName:'builtin-unlit',defines:{USE_TEXTURE:true,USE_VERTEX_COLOR:true}});
    else {mat.initialize({effectName:'builtin-standard',defines:{USE_ALBEDO_MAP:true,USE_VERTEX_COLOR:i>=6}});mat.setProperty('roughness',.48);}
    mat.setProperty('mainTexture',textures[i%6]);}
- if(mainline)garden=new SkyCourtGarden(deck,fx,mask,textures,themed?[]:mats,rise,Number(stage.slice(-2)));
+ const feed=mainline?new NativeFeed(reducedMotion):undefined;
+ if(mainline)garden=new SkyCourtGarden(deck,fx,mask,textures,themed?[]:mats,rise,Number(stage.slice(-2)),feed);
  for(let i=0;i<49;i++){const n=new Node('SkyCourtSlot-'+i),child=new Node('Relief');slots.push(n);n.active=false;n.layer=child.layer=deck.layer;deck.addChild(n);n.addChild(child);rs.push(child.addComponent(MeshRenderer));}
  // Same local coordinates as the source palette deck. The original animation moves
  // the camera, reliefs, contact shade and botanical obstacles together.
@@ -118,8 +121,9 @@ export function mountSkyCourt(rig:Node,cam:Camera,solids:any,fx:EffectAsset,text
     types[k]=v;cells[k]=cell;identity[k]=id;
     n.setPosition(x,d[0]+lift,z);n.setRotation(new Quat(d[1],d[2],d[3],d[4]));n.setScale(scale,scale,scale);n.active=scale>0;},
   off(k){if(slots[k].active||identity[k]>=0)revokeDraw();slots[k].active=false;identity[k]=types[k]=cells[k]=-1;},
+  cloud:(col,x,y,z,size)=>garden?.carry(col,x,y,z,size),clearClouds:()=>garden?.releaseClouds(),
   ring(i,r,e){const o=4*((i%7)+8*Math.floor(i/7));bytes[o]=Math.round(Math.min(1,r/1.4)*255);bytes[o+1]=Math.round(Math.min(1,e)*255);dirty=true;}
- },mainline);
+ },mainline,feed);
  // Source GLB node #63 is identity-TRS with no animation channel. Only its common
  // float-root parent (#77) translates/rotates in sky_ambient_loop. Never pin the world pose.
  const deckPose=()=>eqv(deck.position,[0,0,0])&&eqq(deck.rotation,[0,0,0,1])&&eqv(deck.scale,[1,1,1]);
