@@ -146,14 +146,9 @@ function rack(W,view,v,previous,inset,work){
  const layer={...cc,Node:LocalNode,Vec3:V,director:{getScene:()=>scene}};
  const virtual={node:{worldPosition:xyz(0,eye.y,0),worldRotation:{x:0,y:0,z:0,w:1}},fov:cam.fov,near:cam.near};
  const props=new W.Instruments(layer,virtual,v.region,view.eye.layer);
- const goals=v.targets.map(({key,remaining})=>{
-  const figure=key!=='deliveries'?null:['canal','cliffmarket'].includes(v.region)?W.boatGoal?.(v,previous):
-    ['starcape','bakehouse','cloudrail','steamer'].includes(v.region)?W.dispatchFigure(key,v):null;
-  return [key,previous?.goalsAfter?.[key]??remaining,figure]
- });
- const raised=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer'].includes(v.region);
- const bottom=inset-(raised?min(17,max(0,(inset-36)*.455)):0);
- props.layout({w:width,h:height,x:195,y:view.shelfRow,pitch:view.playPitch,shelf:view.shelf,px:39,py:45+inset,
+ const goals=W.playCounters.rowGoals(v,previous);
+ const {track,floorInset:bottom}=W.playCounters.railSpace(v,inset);
+ props.layout({track,w:width,h:height,x:195,y:view.shelfRow,pitch:view.playPitch,shelf:view.shelf,px:39,py:45+inset,
   inset:bottom,away:true,goals,moves:v.moves,tool:v.tool?.kind,charges:v.tool?.charges});
  const slots=[],hud=work.hud,local=[1,0,0,0,0,1,0,0,0,0,-1,0];
  reset(hud);
@@ -298,10 +293,10 @@ function feedScreen({W=globalThis.WindSpace,Wind,view,v,turn,witness,inset=0,hz=
  check(turn.ok&&turn.after?.stageId===v.stageId,'turn stage mismatch');
  out.seed=turn.before.seed;out.turn=turn.before.turn;
  const active=view.pantry;
- // No socket mutation: the mounted provider supplies only timing and pose.
+ // Use the actual inlet depth, travel length and release height too.
  // Keep a private state object so Batch.send/end cannot alter the live view.
  const probe={key:view.key,cells:view.cells,art:view.art,reduced:false,state:{},
-  pantry:active&&{timing:active.timing,flight:active.flight,animate(){}}};
+  pantry:active&&{route:active.route,timing:active.timing,flight:active.flight,animate(){}}};
  const orders=W.orderBatches(probe,turn.frames),cache=new Map();
  const cam=view.cam.camera,eye=camera(view),work=shared??=workspace();
  let previous;

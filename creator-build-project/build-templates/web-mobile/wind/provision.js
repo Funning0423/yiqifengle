@@ -108,7 +108,7 @@ class Batch{
   if(!this.live)return;
   this.progress=t;
   if(!this.voiced&&this.index===0&&this.top&&t>=.079&&
-    (this.key==='bakehouse'||this.key==='flowercart'||this.key==='boatlift'||this.key==='springsteps')){
+    (this.key==='bakehouse'||this.key==='flowercart'||this.key==='boatlift'||this.key==='springsteps'||this.key==='flowerclock'||this.key==='firclock')){
    this.voiced=true;
    if(typeof window!=='undefined')window.__windHost?.sceneAccent?.(this.key,this.source?clip(this.mean/5.5,-.443,.443):this.key==='flowercart'?-.137:this.loaves?-.361:.267)
   }
@@ -224,6 +224,11 @@ W.arrivingOrder=(view,s)=>{
  }
  if(!choice.length)return;
  const order=new Batch(view,choice,0);
+ if(view.key==='flowerclock'&&view.art.summer.caught){
+  const {slot,pos}=view.art.summer.caught;
+  const first=choice.find(x=>x.to===slot);
+  if(first)order.entries.get(first.id).spring=pos;
+ }
  if(view.key==='springsteps'&&view.art.summer.carriedSeed){
   const water=view.art.summer,drop=water.carriedSeed;
   water.carriedSeed=null;

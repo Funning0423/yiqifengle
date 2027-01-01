@@ -49,4 +49,6 @@ module.exports = [
   ['playhouse', '木偶剧场', '剧场', 5, ['darkroom'], '纸做的帆'],
   ['boatlift', '云舟水梯', '水梯', 5, ['playhouse'], '把小船举起来'],
   ['springsteps', '白玉泉阶', '泉阶', 5, ['boatlift'], '花开的时候'],
+  ['flowerclock', '湖岸花钟', '花钟', 5, ['springsteps'], '写在叶子上的信'],
+  ['firclock', '枞林报时屋', '报时屋', 5, ['flowerclock'], '有花香的回信'],
 ].map(([id,name,short,count,requires,memento])=>({id,name,short,count,requires,memento}));

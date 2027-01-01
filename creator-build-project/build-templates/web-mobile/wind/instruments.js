@@ -167,7 +167,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds'||k==='deliveriesLetter'||k==='deliveriesPaper')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -266,6 +266,32 @@ class Instruments {
   const n=this.node(parent,key),r=n.addComponent(this.cc.MeshRenderer);
   r.mesh=this.mesh(key,make);r.setSharedMaterial(mat,0);
   n.setPosition(x,y,z);n.setScale(scale,scale,scale);return n
+ }
+ // A short move within this very room keeps the physical instruments.
+ // Park every carrier first. Never keep input, animation or layout state
+ // from a completed board. A change of site destroys the whole assembly.
+ stow(){
+  this.root.active=false;
+  this.data=null;
+  for(const a of this.slots.values()){
+   a.base.active=false;
+   a.born=a.size=0;
+   a.armed=a.down=false;
+   a.factor=1;
+   a.icon.setScale(a.iconSize,a.iconSize,a.iconSize);
+   a.number?.setScale(1,1,1)
+  }
+ }
+ prepare(id,key,count){
+  const a=this.slots.get(id);
+  if(!a||a.key!==key){
+   this.slot(id,key,count).base.active=false;
+   return
+  }
+  // Buffer only. Creator needs an active renderer for the actual swap.
+  if(count==null)return;
+  const tag=count===0&&!['sand','rainVeil','sunSeed'].includes(key)?'tick':String(count);
+  if(tag!==a.value)this.mesh('Amount-'+tag,()=>numeral(count,tag==='tick'))
  }
  slot(id,key,count){
   const has=count!=null,wide=has&&['sand','rainVeil','sunSeed'].includes(key)?false:has;
@@ -379,6 +405,23 @@ class Instruments {
   this.buffers.clear();this.slots.clear()
  }
 }
+// A narrow display crops a different strip of the design view. The
+// hit layer, the carved counters and the occlusion test use these same
+// anchors. Resolve a single delivery before building its 3D miniature.
+function goalKey(s,key,frame){
+ if(key!=='deliveries')return key;
+ if(s.region==='canal'||s.region==='cliffmarket')return W.boatGoal?.(s,frame)??key;
+ return W.dispatchFigure?.(key,s,frame)??key
+}
+function rowGoals(s,frame){
+ return s.targets.map(({key,remaining})=>[key,frame?.goalsAfter?.[key]??remaining,goalKey(s,key,frame)])
+}
+function railSpace(s,inset){
+  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
+  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region);
+  return {room,track,floorInset:inset-room}
+}
+W.playCounters=Object.freeze({goalKey,rowGoals,railSpace});
 W.Instruments=Instruments;
 W.goalFigure=piece;
 W.reliefNumber=numeral;

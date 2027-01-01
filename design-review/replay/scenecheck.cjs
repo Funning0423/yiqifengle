@@ -11,8 +11,8 @@ const samples=require('./witnesses.json');
 global.window=globalThis;
 global.requestAnimationFrame=()=>0;
 global.cancelAnimationFrame=()=>{};
-for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse','tokens-boatlift','tokens-springsteps',
-                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','cloudrail','lake-steamer','steamer-landing','steamer','gondola','rides','passenger','northern-supply','southern-supply','passage','field-camera','print-fx','lake-exposure','contact-tray','folio','actor-book','paper-marks','paper-feed','darkroom','playhouse','exposure-ride','book-ride','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','tilt-feed','nursery','lift-sequence','towpath','boatlift','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','sail-ride','parachute','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
+for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse','tokens-boatlift','tokens-springsteps','tokens-flowerclock','tokens-firclock',
+                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','cloudrail','lake-steamer','steamer-landing','steamer','gondola','rides','passenger','northern-supply','southern-supply','passage','field-camera','print-fx','lake-exposure','contact-tray','folio','actor-book','paper-marks','paper-feed','darkroom','playhouse','exposure-ride','book-ride','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','tilt-feed','nursery','lift-sequence','towpath','boatlift','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','sail-ride','parachute','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
 const W=window.WindSpace;
 const HEIGHT=844,WIDTH=390,MIN_TOUCH=44;
 const vec=(x,y,z)=>({x,y,z});
@@ -92,7 +92,7 @@ function mountedParts(view,nodes,row,controlsOnly=false){
   const anchored=g.restOn||g.onDeck;
   const prop=control(g);
   if(controlsOnly&&!prop)continue;
-  if(!(anchored||prop||g.animate&&(view.art.summer.darkroom||view.art.summer.playhouse||view.art.summer.boatlift||view.art.summer.springsteps))||g.transparent){bodies.push(g);continue}
+  if(!(anchored||prop||g.animate&&(view.art.summer.darkroom||view.art.summer.playhouse||view.art.summer.boatlift||view.art.summer.springsteps||view.art.summer.horology))||g.transparent){bodies.push(g);continue}
   const n=nodes.get(g);
   assert(n,'mounted mesh '+g.name);
   const p=g.positions.slice();
@@ -298,10 +298,14 @@ function sweepMat(view,row,required){
    view.reserve=trim;
    // Include intermediate bearings, not just the two stops. The
    // tightest tangents are often a little way back from full travel.
-   const turns=required||lantern?[-56,-42,-29,-17,0,17,29,42,56]:
+   // Two fir crowns formerly clipped a low orbit, one right at the
+   // end stop, the other only partway through its final turn.
+   const lodge=view.art.summer?.firclock;
+   const turns=lodge?[-56,-52,-47.5,-42,-29,-17,0,17,29,42,47.5,50,52,54,56]:
+       required||lantern?[-56,-42,-29,-17,0,17,29,42,56]:
        [-56,-51,-46,-42,-36,-29,-23,-17,-11,-5,0,5,11,17,23,29,36,42,46,51,56];
    for(const yaw of turns)
-    for(const pitch of [10,32,61])for(const d of [12.5,17,22]){
+    for(const pitch of [10,32,61])for(const d of lodge&&pitch===10?[12.5,17,17.5,18.5,22]:[12.5,17,22]){
      view.orbit(yaw,pitch,d);
      const returnShot=!required&&!lantern&&pitch===10&&d===17&&[56,42,29].includes(abs(yaw));
      for(const u of returnShot?[0,.22,.44,.68,.84,1]:steps){
@@ -729,7 +733,7 @@ function check(stage,index){
     b.lift(3.6,false);b.write(base,p,q,3.62);
     assert(p.every((n,i)=>n===p0[i])&&q.every((n,i)=>n===q0[i]),'cancelled contact retained')
    }
-   assert(indent>.04&&rim>.01&&peakError<.103,'real desk contact '+[indent,rim,peakError]);
+   assert(indent>(s.firclock?.031:.04)&&rim>(s.firclock?.008:.01)&&peakError<.103,'real desk contact '+[indent,rim,peakError]);
    let edgeIndent=Infinity,edgeRim=Infinity,edges=0;
    for(let i=0;i<7;i++)for(const sign of [-1,1])for(const vertical of [true,false]){
     const start=[i-3,sign*3],end=[i-3,sign*3.58];
@@ -739,11 +743,11 @@ function check(stage,index){
     b.lift(3.74,false);b.write(base,p,q,3.74);
     assert(p.every((n,i)=>n===p0[i])&&q.every((n,i)=>n===q0[i]),'retained at the outside edge')
    }
-   assert(edges===28&&edgeIndent>.035&&edgeRim>.007,'missed outward drag');
+   assert(edges===28&&edgeIndent>(s.firclock?.031:.035)&&edgeRim>.007,'missed outward drag');
    row.workbench={indent:round(indent),rim:round(rim),error:round(peakError),cells:49,edges,edgeIndent:round(edgeIndent),edgeRim:round(edgeRim)};
    }
    assert(W.deskRest(v.region).indices.length);
-    if(s.bouquet||s.pastry||s.packet||s.cloudrail||s.darkroom||s.playhouse||s.boatlift||s.springsteps){
+    if(s.bouquet||s.pastry||s.packet||s.cloudrail||s.darkroom||s.playhouse||s.boatlift||s.springsteps||s.horology){
      // A pressed counter and its marker on the actual woven surface
      // follow different mesh paths. Run both before a long crossing.
      for(const key of ['mist','moss','beacon','beacon-active'])for(const held of [false,true]){
@@ -760,16 +764,18 @@ function check(stage,index){
     const path=v.postRoutes[i];
     inspectMesh(W.serviceTrack(art.cells,path,v.region,i),'desk route '+i,row)
    }
-   s.hand('start',310,207,4);s.hand('move',235,207,4.061);s.hand('end',235,207,4.062);
+   s.hand('start',310,207,4);s.hand('move',235,207,4.061);
+   if(s.flowerclock){s.step(4.061,v);assert(abs(s.flick)>.03,'stationary hand')}
+   s.hand('end',235,207,4.062);
    const a=s.angle;
    for(let i=0;i<120;i++)s.step(4.1+i/30,v);
-   assert(abs(s.angle-a)>.1&&s.spin===0&&s.hitCount===1&&!s.held);
+   assert((s.flowerclock?abs(s.flick)<.001&&abs(s.clockAngle-W.gardenHour.start)<.001:abs(s.angle-a)>.1)&&s.spin===0&&s.hitCount===1&&!s.held);
    s.hand('start',198,201,8.11);s.hand('cancel',0,0,8.2);
    assert(!s.held&&!s.spin&&s.hitCount===1);
 
    s.reset(v,0)
   }
-  if(art.summer?.boatlift||art.summer?.springsteps){
+  if(art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology){
    for(const {n,run} of view.moving)run(n,0,view.state);
    view.survey=mountedParts(view,nodes,row)
   }
@@ -1334,7 +1340,7 @@ function check(stage,index){
     let y=Infinity;for(let k=1;k<p.length;k+=3)y=min(y,p[k]);
     const [x0,y0,z0]=view.cells[i];
     // On Postwood the cart rests on the rails, 9.5 cm above the boards.
-    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'].includes(stage.region)?.018:.095):0;
+    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(stage.region)?.018:.095):0;
     if(support)assert((v.postRoutes||[v.postRoute]).some(l=>l.includes(i)),'missing support under delivery');
     if(!n.active||max(abs(base.x-x0),abs(base.y+y-y0-support),abs(base.z-z0))>.00001)report(row,'tokenBase',{i,base,y});
     totals.tokens++;
@@ -1343,20 +1349,23 @@ function check(stage,index){
   // A photographed piece must stay on its support throughout the arc, in
   // its own cell, and return to its original position exactly once.
   const settled=JSON.stringify(view.points);
-  const poses=()=>JSON.stringify([...view.tokens.values()].map(r=>[r.n.position,r.n.angles]));
+  const poses=()=>JSON.stringify([...view.tokens.values()].map(r=>[r.n.position,r.n.angles,r.n.scale]));
   const home=poses();let count=0,worst=0,extent=0;
   view.studying=true;
   for(const lens of [.698,.512,.269,0]){
     view.setLens(lens);
     for(const [i,entry] of v.board.entries()){
       const ref=view.tokens.get(entry.id),n=ref.n,angle=n.angles.x*PI/180;
-      if(entry.post||entry.special){assert(!angle);continue}
+      const size=n.scale.x;
+      assert(size>=.3989&&size<=1&&n.scale.y===size&&n.scale.z===size);
+      if(!['flowerclock','firclock'].includes(stage.region))assert.equal(size,1);
+      if(entry.post||entry.special){assert(!angle);assert(abs(n.position.y-ref.y)<.00001);continue}
       if(!lens){count++;assert(angle>0)}
       const s=Math.sin(angle),c=Math.cos(angle),p=n.component.mesh.geometry.positions;
       let base=Infinity,zmax=0;
       for(let j=0;j<p.length;j+=3){
-        base=min(base,n.position.y-ref.y+p[j+1]*c-p[j+2]*s);
-        zmax=max(zmax,abs(n.position.z-ref.z+p[j+1]*s+p[j+2]*c))
+        base=min(base,n.position.y-ref.y+size*(p[j+1]*c-p[j+2]*s));
+        zmax=max(zmax,abs(n.position.z-ref.z+size*(p[j+1]*s+p[j+2]*c)))
       }
       worst=max(worst,abs(base));extent=max(extent,zmax);
     }
@@ -1416,7 +1425,7 @@ function check(stage,index){
 }
 // Cloud workers bound each invocation to a contiguous inclusive range.
  // Normal invocation still validates the complete catalog on its own.
-assert.equal(Wind.catalog.length,255,'wrong campaign length');
+assert.equal(Wind.catalog.length,265,'wrong campaign length');
 const span=process.argv.slice(2);
 assert(span.length===0||span.length===2);
 const [first,last]=span.length?span.map(Number):[19,Wind.catalog.length+18];

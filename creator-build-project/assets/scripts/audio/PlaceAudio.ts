@@ -1,9 +1,9 @@
 // The audible surface is the part of the set the moving piece touches.
 // The distant environment is independent (e.g. warm stone beside a spring).
 export type Field = 'wash'|'ocean'|'dock'|'lake'|'brook'|'birds'|'insects'|'wind'|'mountain'|'falls'|'sail'|'kilnfire'|'floatlap';
-export type Surface = 'sand'|'leaf'|'snow'|'cloud'|'stone'|'wood'|'water'|'ice'|'paper'|'cloth'|'glass'|'wetwood'|'clay'|'moss'|'wicker'|'wetclay'|'chartcloth'|'flour'|'willow'|'porcelain'|'pontoon'|'enamel'|'floorboard'|'quay'|'spring';
-export type Drive = 'wheel'|'scope'|'rollingPin'|'cartWheel'|'signalArm'|'tiller'|'focusRack'|'stringBar'|'ratchet'|'lilyPad';
-export type Accent = 'loaf'|'bouquet'|'clasp'|'paddle'|'shutter'|'toe'|'gate'|'trickle';
+export type Surface = 'sand'|'leaf'|'snow'|'cloud'|'stone'|'wood'|'water'|'ice'|'paper'|'cloth'|'glass'|'wetwood'|'clay'|'moss'|'wicker'|'wetclay'|'chartcloth'|'flour'|'willow'|'porcelain'|'pontoon'|'enamel'|'floorboard'|'quay'|'spring'|'seedbed'|'felt';
+export type Drive = 'wheel'|'scope'|'rollingPin'|'cartWheel'|'signalArm'|'tiller'|'focusRack'|'stringBar'|'ratchet'|'lilyPad'|'pawl'|'pineChain';
+export type Accent = 'loaf'|'bouquet'|'clasp'|'paddle'|'shutter'|'toe'|'gate'|'trickle'|'dewcap'|'bellows';
 // Only these mounted sets have a finger-driven prop. A separate, short
 // accent is reserved for a visible action and never fired by ambience.
 export const PROPS:Partial<Record<string,{drive:Drive;level:number;accent?:Accent}>>={
@@ -12,6 +12,8 @@ export const PROPS:Partial<Record<string,{drive:Drive;level:number;accent?:Accen
  bakehouse:{drive:'rollingPin',level:.132,accent:'loaf'},
  cloudrail:{drive:'signalArm',level:.124,accent:'clasp'},
  darkroom:{drive:'focusRack',level:.112,accent:'shutter'},
+ flowerclock:{drive:'pawl',level:.106,accent:'dewcap'},
+ firclock:{drive:'pineChain',level:.091,accent:'bellows'},
  boatlift:{drive:'ratchet',level:.128,accent:'gate'},
  springsteps:{drive:'lilyPad',level:.138,accent:'trickle'},
  playhouse:{drive:'stringBar',level:.128,accent:'toe'},
@@ -75,6 +77,8 @@ export const PLACES:Record<string,Voice>={
  flowercart:voice('willow','meadow',[['ocean',.076,2180,.923],['wind',.086,2550]],'sway',['finch','wren'],.997),
  cloudrail:voice('porcelain','meadow',[['mountain',.069,2280],['wind',.054,2270],['birds',.031,3640]],'roll',['wren'],.856),
  darkroom:voice('enamel','lakeside',[['floatlap',.081,1840,.966],['birds',.026,2290]],'drop',[],.857),
+ flowerclock:voice('seedbed','lakeside',[['lake',.09,3360,.981],['birds',.046,3810,.96],['insects',.046,2980,.951]],'sway',['finch'],1.019,.042),
+ firclock:voice('felt','meadow',[['mountain',.039,916,.86],['birds',.023,1786,.92]],'clock',['wing'],.91,.067),
  boatlift:voice('quay','lakeside',[['floatlap',.129,3610,.929],['dock',.096,2260],['mountain',.033,1960]],'wheel',['waterbird'],.961,.048),
  springsteps:voice('spring','meadow',[['brook',.162,4830,1.047],['wind',.039,2190,.923],['falls',.084,2950,.896]],'drop',['wren'],1.071,.089),
  playhouse:voice('floorboard','island',[['wind',.028,934],['floatlap',.047,1170,.942]],'crinkle',[],.878,.035),

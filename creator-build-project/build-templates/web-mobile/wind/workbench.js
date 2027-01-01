@@ -4,12 +4,26 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
+const clocks=site=>site==='flowerclock'||site==='firclock';
 const nursery=site=>site==='boatlift'||site==='springsteps';
 const paperStage=site=>site==='darkroom'||site==='playhouse';
-W.atDesk=site=>nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
-W.dispatchFigure=(k,v)=>{
- if(k!=='deliveries'||(v?.postRoutes?.length??(v?.postRoute?.length?1:0))!==1)return k;
- return nursery(v.region)?'deliveriesSeeds':v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':alpine(v.region)?'deliveriesFlowers':k
+W.atDesk=site=>clocks(site)||nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
+// Keep the two-lane variant keyed to the original route. A lone second
+// parcel after the first dock is not a new one-route mission.
+function cargoRole(site,count,second=false){
+ if(paperStage(site))return second?'deliveriesPaper':null;
+ if(site==='flowerclock')return second||count===1?'deliveriesLetter':null;
+ if(count!==1)return null;
+ return nursery(site)?'deliveriesSeeds':site==='starcape'?'deliveriesScope':site==='bakehouse'?'deliveriesLoaf':alpine(site)?'deliveriesFlowers':null
+}
+W.cargoRole=cargoRole;
+W.dispatchFigure=(k,v,frame)=>{
+ if(k!=='deliveries')return k;
+ const lanes=v?.postRoutes,board=frame?.after||v?.board;
+ const n=v?.initialGoals?.deliveries??lanes?.length??(v?.postRoute?.length?1:0);
+ const second=lanes?.length===2&&Array.isArray(board)&&
+    !lanes[0].some(i=>board[i]?.post==='cart')&&lanes[1].some(i=>board[i]?.post==='cart');
+ return cargoRole(v?.region,n,second)??k
 };
 function mount(g,m,x,y,z,r,turn=0,up=r){
  const start=g.positions.length/3,a=cos(turn),b=sin(turn),p=m.positions;
@@ -174,7 +188,43 @@ function marking(key,site,held){
  }
  return g
 }
+// Low, open inlays leave the piece's main silhouette readable.
+function inlay(site,key,held){
+ const g=new Shape,plant=site==='flowerclock';
+ if(key==='mist'||key==='moss'){
+  if(plant)return W.beadDew(held);
+  // Curled shavings. Sawdust stays in the corners of the felt.
+  for(let j=0;j<(held?4:7);j++){
+   const a=T*j/(held?4:7)+.317,rad=held?.15:.37;
+   const x=rad*cos(a),z=rad*sin(a);
+   g.patch(12,3,(u,v)=>{
+    const b=u*PI*1.817-1.65;
+    const r=.086+.058*u,h=r*sin(b);
+    return [x+.12*cos(a)*(v-.5)-cos(b)*r*sin(a),.094+.611*h,
+     z+.12*sin(a)*(v-.5)+cos(b)*r*cos(a),mix(0xbe6630,0xffdd90,v*.54+.43*u)]
+   })
+  }
+  return g
+ }
+ const y=held?.163:.041,r=held?.341:.441;
+ if(plant){
+  for(let j=0;j<8;j++){
+   const a=j*PI*.25+.11;
+   g.ball(r*cos(a),y,r*sin(a),.111,.052,.107,j%2?0xfff6c3:0xffbb35,8,5)
+  }
+  if(held)g.ball(0,y,0,.238,.103,.244,0xdc5c37,12,7)
+ }else{
+  for(let d of [-1,1]){
+   g.box(d*r,y,0,.101,.104,.822,0x914429);g.box(0,y,r*d,.861,.097,.101,0xedab55);
+   g.ball(r*d,y+.05,-r,.074,.053,.071,0xffeaa9,9,5);
+   if(held)g.box(d*.163,y-.032,0,.279,.086,.532,0x317468)
+  }
+  if(held)g.ball(.006,y+.061,.036,.096,.061,.098,0xffc74e,10,5)
+ }
+ return g
+}
 W.deskMark=(key,site,held=false)=>{
+ if(clocks(site))return inlay(site,key,held);
  if(nursery(site))return W.nursery.mark(site,key,held);
  if(paperStage(site))return W.paperMarks.mark(site,key,held);
  if(alpine(site))return stationMark(key,site,held);
@@ -222,6 +272,8 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(site==='flowerclock')return W.hourMail.packet(scope?1:0);
+ if(site==='firclock')return W.woodBird.travellingCone();
  if(nursery(site))return W.nursery.load(scope);
  if(paperStage(site))return W.studioPaper.small(scope?1:0);
  if(alpine(site)){
@@ -262,6 +314,16 @@ W.deskDispatch=(site,scope=false)=>{
  return g
 };
 W.deskBox=site=>{
+ if(site==='flowerclock')return W.nursery.crate('springsteps');
+ if(site==='firclock'){
+  const g=new Shape;
+  W.breakfast.slab(g,0,0,0,.821,.328,.809,.083,0x7f3f23,0xbc7540,0x724029,.031,4);
+  for(let d of [-1,1]){
+   g.box(d*.303,.326,0,.073,.065,.819,0x774233);
+   g.box(0,.319,d*.373,.831,.067,.069,0xffcd74)
+  }
+  g.ball(0,.349,.218,.083,.04,.067,0xffe491,8,5);return g
+ }
  if(nursery(site))return W.nursery.crate(site);
  if(paperStage(site))return W.paperMarks.box(site==='playhouse');
  const g=new Shape();
@@ -299,6 +361,31 @@ W.deskTrack=(site,cells,list,lane=0)=>{
  for(let j=1;j<list.length;j++){
   const [x,y,z]=cells[list[j-1]],[X,Y,Z]=cells[list[j]];
   const dx=X-x,dz=Z-z,p=(u,v,h)=>[x+u*dx+v*dz,y+h,z+u*dz-v*dx];
+  if(clocks(site)){
+   const colour=lane?0xb54c25:site==='flowerclock'?0x1d6556:0x673134;
+   const light=lane?0xffbc52:0xffeac2;
+   if(site==='flowerclock'){
+    g.tube(p(0,0,.044),p(1,0,.044),.027,.028,colour,8);
+    for(const d of [-1,1]){
+     g.patch(6,3,(u,v)=>{
+      const w=sin(u*PI);
+      return [...p(.658-.334*u,d*(.166*u+.14*(v-.5)*w),.043+.023*w),mix(colour,light,v**4)]
+     })
+    }
+   }else{
+    const rope=lane?0xc37e3a:0xa46742,glint=lane?0xffcb66:0xf3d4a1;
+    for(let i=0;i<2;i++){
+     g.patch(16,6,(u,v)=>{
+      const a=T*u,b=T*v;
+      return [...p(.25+i*.5+(.27+.03*cos(b))*cos(a),(.086+.027*cos(b))*sin(a),.046+.026*sin(b)),
+       mix(rope,glint,.464+.293*sin(b)-.192*cos(a))]
+     })
+    }
+   }
+   for(let d of [-1,1])g.tube(p(.398,.116*d,.088),p(.556,0,.084),.023,.019,colour,7);
+   if(j===list.length-1)g.turned(...p(1,.041,.017),[[0,.006,colour],[.16,0,colour],[.152,.066,light],[.106,.063,colour],[0,.059,colour]],14);
+   continue
+  }
   if(nursery(site)){
    const lift=site==='boatlift',colour=lane?0xa54926:0x1a5d65,light=lane?0xffdc83:0xa3e1da;
    if(lift){
@@ -364,7 +451,44 @@ W.deskTrack=(site,cells,list,lane=0)=>{
  }
  return g
 };
+// The numbers and cargo are separate small meshes. The upper face
+// below their feet stays level, even on the folded edges of the leaf.
+function gardenLeaf(){
+ const g=new Shape;
+ const point=(u,v,back=false)=>{
+  const x=(u-.5)*2.187,side=2*v-1,width=.511*pow(max(0,sin(PI*u)),.526);
+  const z=width*side+.079*sin(T*u)*.441-.172*(1-u)**8;
+  const y=.153-.067*side*side+.061*(1-u)**5-.051*back+.012*sin(PI*v);
+  const tone=mix(0x285741,0x548047,.681*(1-v)+.279*cos(u*.867));
+  const sun=.919+.075*sin(PI*u)+.067*cos(PI*(.097+v))+.171*pow(1-u,4);
+  return [x,y,z,tint(tone,back?.713:sun)]
+ };
+ g.patch(26,10,(u,v)=>point(u,v));
+ g.patch(26,4,(u,v)=>point(u,v,true));
+ for(let e=0;e<2;e++)g.patch(26,1,(u,v)=>point(u,e,v));
+ g.tube([1.154,.079,-.066],[.763,.169,.039],.043,.013,0x8caa52,8);
+ g.tube([-1.037,.211,-.115],[-.842,.158,.018],.008,.023,0x92b550,7);
+ g.ball(-.912,.215,-.042,.064,.066,.067,0x9ed9b5,10,6);
+ g.ball(-.924,.266,-.061,.021,.022,.022,0xfffbee,7,4);
+ return g
+}
+function clockBlock(){
+ const g=new Shape;
+ W.breakfast.slab(g,0,0,0,2.026,.162,.899,.161,0x77442c,0x764129,0x482a24,.04,6);
+ // The same brass wedges which fasten the clock. Etched end grain,
+ // no outline around the face or the projected numeral.
+ for(let d of [-1,1]){
+  g.ball(d*.914,.168,.038,.047,.031,.049,0xe2ab59,9,5);
+  for(let j=0;j<3;j++)g.patch(9,1,(u,v)=>{
+   const a=PI*(u-.5);
+   return [d*(.812+.052*j+.091*cos(a)),.164+.001*j,.261*sin(a)+.018*v,
+    tint(0xa8603a,.783+.101*cos(a))]
+  })
+ }
+ return g
+}
 W.deskRest=site=>{
+ if(clocks(site))return site==='flowerclock'?gardenLeaf():clockBlock();
  const g=new Shape(),kiln=site==='kilnyard';
  const a=morningSite(site)?0x664133:kiln?0x614033:0x264366,
   b=site==='boatlift'?0x315b59:site==='springsteps'?0x30797b:site==='playhouse'?0x6d3931:site==='darkroom'?0x346773:alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,

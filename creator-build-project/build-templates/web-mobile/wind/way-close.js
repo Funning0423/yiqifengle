@@ -461,7 +461,17 @@ class SecondBatch extends Bridge{
 // The little seed sack is still on its deck (or islet) after the pivot.
 function junction(key,k){
  const lock=key==='boatlift';
- const [eye,focus,fov,ms,leg]= (lock?[
+ const [eye,focus,fov,ms,leg]= (key==='flowerclock'?[
+  [[-2.15,4.081,-.813],[.03,1.176,-7.728],42.523,1324,'one-more-bud'],
+  [[2.04,3.29,-.19],[.99,.68,-5.437],38.354,1366,'dew-before-noon'],
+  [[-3.21,5.532,2.139],[.975,1.12,-9.53],43.126,1601,'water-and-flowers'],
+  [[1.51,4.972,-2.644],[2.825,2.09,-7.12],41.462,1814,'stamp-the-letter']
+ ]:key==='firclock'?[
+  [[2.139,2.937,-1.341],[.486,1.012,-6.46],45.09,1247,'under-the-ledge'],
+  [[-2.331,1.878,-1.636],[-1.114,.827,-6.274],41.12,1379,'pull-the-rope'],
+  [[-.376,1.864,-.992],[-.149,1.473,-7.12],39.521,1472,'the-third-window'],
+  [[-.737,2.137,-.982],[-1.663,1.19,-6.71],42.245,1797,'save-the-cone']
+ ]:lock?[
   [[-4.911,6.759,6.683],[.261,1.933,-13.374],39.44,1077,'watch-the-wheel'],
   [[4.422,3.739,.915],[3.052,1.198,-11.476],38.437,1221,'reset-the-locks'],
   [[-4.89,4.513,4.226],[-.285,.421,-7.541],42.19,1254,'under-the-sails'],
@@ -507,7 +517,11 @@ class Waterside extends Bridge{
    if(s.boatlift&&s.k===3)s.whistle=v.clock;
    if(s.springsteps&&s.k===2)s.source(W.springRock.bowls[0],s.beckon[0],s.beckon[2],v.clock)
   }
-  await this.move(v,'downstream',Math.ceil(.681*p.ms),t=>this.sight(v,p,end,t));
+  let line=v.lineUp?.(this.next);
+  await this.move(v,'downstream',Math.ceil(.681*p.ms),t=>{
+   this.sight(v,p,end,t);
+   if(line&&!this.fast&&line.next().done)line=null
+  });
   v.setLens(0)
  }
  note(){
@@ -518,7 +532,7 @@ class Waterside extends Bridge{
 }
 W.waterRoute={junction};
 W.roundTheBend=(v,s)=>{
- if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps')&&s.ordinal===v.art.summer.k+2)
+ if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps'||s.region==='flowerclock'||s.region==='firclock')&&s.ordinal===v.art.summer.k+2)
   return new Waterside(v,s);
  if(s.region==='bakehouse'&&v.key===s.region)return new SecondBatch(v);
  if(v.key!==s.region)return null;

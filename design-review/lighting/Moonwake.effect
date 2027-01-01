@@ -168,7 +168,11 @@ CCProgram wake-fs %{
     }
     if(island.w<0.){
       float day=tide.y;
+      // The garden supplies actual signed water depth. A wave runs up
+      // the sloping bank, then leaves gaps in the fine rim between stones.
+      bool shallows=island.w < -1.5;
       float d=strand.r*12.-1.6;
+      if(shallows) d+=2.*(world.y-island.x);
       float beach=1.-smoothstep(.096,7.71,d+.31*small.b);
       float crest=d-.24-.104*sin(1.98*t+1.17*p.x+.686*p.y)-.261*ripple.b;
       float back=crest-.468-.181*cos(2.71*t+.785*p.y);
@@ -185,6 +189,15 @@ CCProgram wake-fs %{
       float sun=pow(glint,51.)*.16+pow(glint,1158.)*.612+pow(glint,3168.)*.817;
       float fleck=smoothstep(.12,.57,ripple.b+.8*small.b);
       tone+=vec3(1.,.934,.731)*(sun*(.314+.972*fleck)+fleck*(.076+.194*fresnel))*strand.b*reach;
+      if(shallows) {
+        float shallowsToLake=smoothstep(-.024,.785,d+.076*small.b);
+        float silt=sat(.085+.671*strand.g+.355*small.b+.184*ripple.b);
+        vec3 gravel=mix(vec3(.508,.537,.325),vec3(.824,.854,.587),silt);
+        tone=mix(gravel,tone,.063+.937*shallowsToLake);
+        float edge=.117+.054*sin(1.63*t+1.277*p.x+.46*p.y)+.115*ripple.b;
+        float curl=1.-smoothstep(.014,.114,abs(d-edge));
+        froth=sat(.834*curl+.156*froth)*smoothstep(.115,.722,silt+.21);
+      }
       tone=mix(tone,vec3(.867,1.,.954),sat(froth*diff+.561*ring));
       return vec4(mix(tone,haze,smoothstep(38.,86.,dist)*.768),1.);
     }

@@ -398,7 +398,7 @@ function supportedHand(a:Pattern){
  };
  for(const buf of [core,depth]){soften(buf,1);soften(buf,2)}
  const ambient=core.slice();
- soften(ambient,3);soften(ambient,4);
+ soften(ambient,3);soften(ambient,4);soften(ambient,4);
  const sample=(buf:Float32Array,i:number,x:number,y:number)=>
   linear(linear(buf[i],buf[i+1],x),linear(buf[i+width],buf[i+width+1],x),y);
  return (u:number,s:number,d:number)=>{
@@ -409,7 +409,7 @@ function supportedHand(a:Pattern){
   const clearance=max(0,sample(depth,i,x-j,y-k)/max(c,.0001)-d-1.35);
   const gap=linear(10,clearance,smooth(c/.064));
   const edge=smooth((s+15)/26)*smooth((177-s)/15)*smooth((u+65)/16)*smooth((52-u)/15);
-  return edge*(.357*c/(1+gap*gap*.0077)+.237*b/(1+gap*gap*.0011))
+  return edge*(.329*c/(1+gap*gap*.0077)+.29*b/(1+gap*gap*.0011))
  }
 }
 

@@ -2,7 +2,7 @@ export = WindCampaign;
 export as namespace WindCampaign;
 
 declare namespace WindCampaign {
-  type Region = 'coast'|'snow'|'rail'|'cloud'|'spring'|'fjord'|'oasis'|'harbor'|'mossgarden'|'falls'|'summit'|'paddy'|'lagoon'|'clocktown'|'lavender'|'mirrorice'|'bamboo'|'postwood'|'windcourt'|'canal'|'bistro'|'citrus'|'library'|'glassbay'|'riverlight'|'dawnvale'|'saltmirror'|'cliffmarket'|'bluegrotto'|'atoll'|'kitehouse'|'airfield'|'millrace'|'glasshouse'|'whitesail'|'reedbank'|'glowwood'|'kilnyard'|'starcape'|'bakehouse'|'flowercart'|'cloudrail'|'steamer'|'darkroom'|'playhouse'|'boatlift'|'springsteps';
+  type Region = 'coast'|'snow'|'rail'|'cloud'|'spring'|'fjord'|'oasis'|'harbor'|'mossgarden'|'falls'|'summit'|'paddy'|'lagoon'|'clocktown'|'lavender'|'mirrorice'|'bamboo'|'postwood'|'windcourt'|'canal'|'bistro'|'citrus'|'library'|'glassbay'|'riverlight'|'dawnvale'|'saltmirror'|'cliffmarket'|'bluegrotto'|'atoll'|'kitehouse'|'airfield'|'millrace'|'glasshouse'|'whitesail'|'reedbank'|'glowwood'|'kilnyard'|'starcape'|'bakehouse'|'flowercart'|'cloudrail'|'steamer'|'darkroom'|'playhouse'|'boatlift'|'springsteps'|'flowerclock'|'firclock';
   type Status = 'playing'|'won'|'lost';
   type Special = 'row'|'column'|'bomb'|'color'|null;
   type GoalKey = 'parcels'|'deliveries'|'beacons'|'chimes'|'roots'|'moss'|'lines'|'specials'|'type0'|'type1'|'type2'|'type3'|'type4'|'type5';
@@ -93,6 +93,7 @@ declare namespace WindCampaign {
     readonly stageId:string; readonly name:string; readonly region:Region; readonly regionName:string;
     readonly ordinal:number; readonly number:number; readonly attemptId:string;
     readonly status:Status; readonly seed:number; readonly turn:number; readonly trial:boolean;
+    readonly petals?:number;
     readonly board:readonly Tile[]; readonly moves:number; readonly totalMoves:number; readonly score:number;
     readonly goals:Goals; readonly initialGoals:Goals; readonly targets:readonly Objective[];
     readonly roots:readonly (readonly [number,number])[]; readonly moss:readonly number[];

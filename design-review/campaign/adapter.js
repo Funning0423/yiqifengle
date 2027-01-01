@@ -444,6 +444,7 @@ function create(options) {
       regionComplete:done,claimed:claimed(s.region),chestOpened:data.openedChests.includes(s.id),
       canClaim:(won&&!!data.records[s.id]&&!data.openedChests.includes(s.id))||(done&&!claimed(s.region)),
       nextStageId:next&&next.id,precondition:gate(s).precondition});
+    if(s.region==='flowerclock'||s.region==='firclock')view.petals=live.engine.petals||0;
     delete view.frames;
     return freeze(view);
   }

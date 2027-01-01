@@ -6,7 +6,7 @@
 const A=require('node:assert/strict');
 const local=require('node:fs').existsSync(__dirname+'/../client/wind/landscape.js'),lib=local?'../client/wind/':'./';
 global.window=global;
-for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','way-close','studio']){
+for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','way-close','tokens-flowerclock','tokens-firclock','tokens-boatlift','azurite','starcape','glowwood','provision','service-pieces','charms','instruments','studio']){
  require(lib+name+'.js')
 }
 const W=global.WindSpace;
@@ -36,14 +36,24 @@ function game(region,ordinal,won){
 }
 async function passage(key){
  const lock=key==='boatlift',stash=lock?'水梯 · 上一程的花种':'泉 · 收好的种袋';
+ const library=require(local?'../campaign/campaign.js':'./campaign.js');
+ const trial=library.create({trial:true});
+ const board=ordinal=>{
+  const id=library.catalog.find(l=>l.region===key&&l.ordinal===ordinal).id;
+  A(trial.enter(id).ok,id);
+  return trial.snapshot()
+ };
  const stage=game(key,1,false),art=W.locations[key](stage),s=art.summer,eye=new Node('TravelLens'),nodes=[];
  const cc={Node,Vec3,Material:class extends Node{initialize(){}},gfx:{CullMode:{NONE:0}},
   director:{getScene(){return {addChild(n){nodes.push(n)}}},once(_,fn){fn()}},Director:{EVENT_AFTER_DRAW:1}};
  const actors=[lock?'水梯 · 走出小剧场的船':'泉 · 漂走的小花托 0',stash];
- if(!lock)actors.push('泉 · 漂走的小花托 1','泉 · 漂走的小花托 2');
+ if(key==='flowerclock')actors.splice(0,2,'花钟 · 窗前的燕尾邮斗','花钟 · 第一封信');
+ else if(key==='firclock')actors.splice(0,2,'窗台收到的邮斗','报时屋 · 备用松果');
+ else if(!lock)actors.push('泉 · 漂走的小花托 1','泉 · 漂走的小花托 2');
  const actions=actors.map(name=>art.parts.find(g=>g.name===name).animate);
  const state={},root={},cam={},times=[];
- const v=Object.assign(Object.create(W.ChapterSpace.prototype),{cc,key,art,root,eye,cam,state,reduced:false,clock:10,
+ const v=Object.assign(new W.ChapterSpace(cc,key),{cc,key,art,root,eye,cam,state,reduced:false,clock:10,
+  mesh(shape){A(shape.positions.length>0);return {key:shape.name}},
   playPitch:art.playPitch,studying:false,sync(t){A.deepEqual(t,[])},reserve:0});
  function read(){
   const row=[...xyz(eye.worldPosition),...xyz(eye.forward),cam.fov];
@@ -74,7 +84,15 @@ async function passage(key){
   rows.push({first,last,steps});return true
  };
  for(let k=0;k<4;k++){
-  const next=game(key,k+2,false),won=game(key,k+1,true);
+  const next=board(k+2),won=game(key,k+1,true);
+  // A camera fixture still has to traverse the preparation yields.
+  // Feed it real successive boards and a retired stock of mesh handles.
+  const old=board(k+1);
+  v.stock=old.board.filter(Boolean).map(t=>{
+   const mesh=t.post?{}:v.slot(t,[],true);
+   return {getComponent(){return {mesh}}}
+  });
+  const retired=new Set(v.stock);A.equal(retired.size,49);
   const {yaw,pitch,distance,aim}=art;
   Object.assign(v,{yaw,pitch,distance,aim,celebrating:true});
   v.updateState(won);s.reset(won,v.clock);s.begin(v.clock);
@@ -88,6 +106,10 @@ async function passage(key){
   A.equal(s.handover,1);
   const before=rows.at(-1).last;
   await ride.arrive(v);
+  A.equal(v.stock.length,49);
+  A.equal(new Set(v.stock).size,49);
+  A(v.stock.every(n=>retired.has(n)));
+  for(const [,name]of v.trimKeys(next))A(v.meshes.has(name),key+' '+name);
   A.equal(s.k,k+1);A.equal(s.handover,0);A.equal(art,v.art);A.equal(v.root,root);
   A.equal(state.status,'playing');A.equal(state.turn,0);A.deepEqual(state.docked,[]);
   const after=rows.at(-1);
@@ -101,4 +123,4 @@ async function passage(key){
  return {key,legs,times,samples:rows.reduce((a,x)=>a+x.steps+1,0)}
 }
 module.exports=passage;
-if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps','flowerclock','firclock'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});

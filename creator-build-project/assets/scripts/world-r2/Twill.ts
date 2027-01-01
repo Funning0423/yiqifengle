@@ -48,6 +48,46 @@ const profile=[
  [433,34.45,2],[434,34,1],[435,31.8,1],[434.2,27,4],[428,23,4]
 ];
 const N=28,R=profile.length,V=N*R,T=2*PI;
+// Refine the existing ring cage, never the tracked bones. Smooth the
+// sleeve head and the bend along the grain using the cubic uniform
+// spline stencil at knots and halfway along each section. The knot
+// stencil is weighted for nonuniform ring spacing. Stop before the cuff
+// begins to touch the apron. No allocations on a pose update.
+function woven(P:Float32Array,C:Float32Array,I:Uint16Array,soften:boolean){
+ const first=2,last=26;
+ const size=soften?R+last-first:R,arm=size*N;
+ if(!soften)return {P,C,I,arm,cap:13,refresh:(_i:number)=>{}};
+ const vertices=new Float32Array(arm*6),colors=new Float32Array(arm*8);
+ const faces=new Uint16Array((size-1)*N*12);
+ const table:number[]=[];
+ let count=0;
+ for(let i=0;i<R;i++){
+  const f=i>first&&i<last?1:0;
+  const r=f?(profile[i][0]-profile[i-1][0])/(profile[i+1][0]-profile[i-1][0]):0;
+  if(f)table.push((i-1)*N,(1-r)/3,2/3,r/3,0);
+  else table.push(i*N,1,0,0,0);
+  if(i>=first&&i<last)table.push((i-1)*N,1/48,23/48,23/48,1/48)
+ }
+ for(const base of [0,arm])for(let k=0;k<arm-N;k++){
+  const a=k+base,b=(k+1)%N?a+1:a-N+1;
+  faces[count++]=a;faces[count++]=b;faces[count++]=b+N;
+  faces[count++]=a;faces[count++]=b+N;faces[count++]=a+N
+ }
+ const pass=(src:Float32Array,dst:Float32Array,dim:number,side:number)=>{
+  const block=dim*N;
+  for(let i=0;i<size;i++){
+   const slot=i*5,start=(table[slot]+side*V)*dim;
+   const a=table[slot+1],b=table[slot+2],c=table[slot+3],d=table[slot+4];
+   let out=(side*arm+i*N)*dim;
+   if(a===1){for(let j=start;j<start+block;j++)dst[out++]=src[j]}
+   else for(let j=start;j<start+block;j++){
+    dst[out++]=a*src[j]+b*src[j+block]+c*src[j+2*block]+d*src[j+3*block]
+   }
+  }
+ };
+ return {P:vertices,C:colors,I:faces,arm,cap:13+13-first,
+  refresh:(side:number)=>{pass(P,vertices,3,side);pass(C,colors,4,side)}}
+}
 type Arm={u:Node,e:Node,h:Node,a:Vec3,b:Vec3,c:Vec3,side:number};
 export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){ 
  const soften=(globalThis as any).__windApricot===true;
@@ -59,12 +99,14 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
  if(arms.some(a=>!a.u||!a.h||!a.e))throw Error('B limb chain');
  const n=new Node('向日葵色 · 连肩衣袖');n.active=false;n.layer=body.node.layer;visual.addChild(n);
  const P=new Float32Array(6*V),C=new Float32Array(8*V),I=new Uint16Array((R-1)*12*N);
- const data={positions:P,colors:C,indices16:I,minPos:new Vec3(-1.1,-.2,-1),maxPos:new Vec3(1.1,2.15,1.2)};
  let t=0;
  for(let base of [0,V])for(let i=0;i<R-1;i++)for(let j=0;j<N;j++){
   const a=base+i*N+j,b=base+i*N+(j+1)%N;
   I[t++]=a;I[t++]=b;I[t++]=b+N;I[t++]=a;I[t++]=b+N;I[t++]=a+N
  }
+ const clothShape=woven(P,C,I,soften);
+ const data={positions:clothShape.P,colors:clothShape.C,indices16:clothShape.I,
+  minPos:new Vec3(-1.1,-.2,-1),maxPos:new Vec3(1.1,2.15,1.2)};
  const centers=new Float32Array(R*3),ct=new Float32Array(N),st=new Float32Array(N),gather=new Float32Array(N);
  for(let i=0;i<N;i++){const a=i*T/N;ct[i]=cos(a);st[i]=sin(a);gather[i]=.039*sin(a*7+.6)+.023*cos(a*4)}
  // The mesh lives in actor coordinates. Camera motion, lighting changes
@@ -115,6 +157,15 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
   const fz=(c.z-b.z)/.190-(b.z-a.z)/.248;
   const turn=hypot(fx,fy,fz),pinch=soften?smooth((turn-.29)/.83):0;
   const inv=pinch?1/turn:0;
+  // On a deep reach the inside of a quadratic elbow has a smaller
+  // radius than the cloth itself. Roll it over an arc tangent to both
+  // bones, before applying the folds. Keep the transported basis of the
+  // whole chain unchanged, including the wrist.
+  const wrap=soften?smooth((turn-1.047)/.31):0;
+  const sh=wrap?min(.904,turn*.5):0,ch=sqrt(1-sh*sh);
+  const run=wrap?max(72,58*sh/ch):66;
+  const radius=wrap?run*ch/sh:0,half=wrap?Math.asin(sh):0;
+  const back=wrap?max(0,radius*(1/ch-1)-40)*.001:0;
   let xx=side,xy=0,xz=0;
   for(let j=0;j<R;j++){
    const [d,r,detail]=profile[j],at=j*3;
@@ -124,6 +175,42 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
    let dot=tx*xx+ty*xy+tz*xz;
    xx-=tx*dot;xy-=ty*dot;xz-=tz*dot;l=1/max(.000001,hypot(xx,xy,xz));xx*=l;xy*=l;xz*=l;
    const yx=ty*xz-tz*xy,yy=tz*xx-tx*xz,yz=tx*xy-ty*xx;
+   // The inner shoulder crosses the torso before the grain reaches
+   // the upper arm. Take the seam direction over a wider span than a
+   // single ring. Rotate that section alone, without passing any twist
+   // into the forearm, hand contact, cuff or the next ring.
+   let hx=0,hy=0,hz=0,nx=0,ny=0,nz=0;
+   const curve=wrap>0&&d>128&&d<361;
+   let px=centers[at],py=centers[at+1],pz=centers[at+2],easeBack=0;
+   if(curve){
+    const s=d-248,rel=min(1,max(-1,s/run));
+    const ang=half*rel,cs=cos(ang),sn=sin(ang);
+    const mid=radius*sn/(2*ch),wide=radius*(1/ch-cs)/(2*sh);
+    const u=(s<=-run?s:s>=run?0:mid-wide)/248;
+    const v=(s>=run?s:s<=-run?0:mid+wide)/190;
+    px+=wrap*(b.x+u*(b.x-a.x)+v*(c.x-b.x)-px);
+    py+=wrap*(b.y+u*(b.y-a.y)+v*(c.y-b.y)-py);
+    pz+=wrap*(b.z+u*(b.z-a.z)+v*(c.z-b.z)-pz);
+    const l0=wrap*(cs/(2*ch)-sn/(2*sh))/.248;
+    const l1=wrap*(cs/(2*ch)+sn/(2*sh))/.190;
+    hx=tx*(1-wrap)+l0*(b.x-a.x)+l1*(c.x-b.x);
+    hy=ty*(1-wrap)+l0*(b.y-a.y)+l1*(c.y-b.y);
+    hz=tz*(1-wrap)+l0*(b.z-a.z)+l1*(c.z-b.z);
+    easeBack=back*wrap*(1-rel*rel)*(1-rel*rel)
+   }
+   if(soften&&d>=-42&&d<112){
+    const m=3*(j-3),k=3*(j+3);
+    const w=smooth((d+55)/65)*smooth((112-d)/64)*(.24+.76*smooth((d-10)/25));
+    const sx=centers[k]-centers[m],sy=centers[k+1]-centers[m+1],sz=centers[k+2]-centers[m+2];
+    const spread=w/max(.001,hypot(sx,sy,sz));
+    hx=tx*(1-w)+sx*spread;hy=ty*(1-w)+sy*spread;hz=tz*(1-w)+sz*spread;
+   }
+   if(curve||soften&&d>=-42&&d<112){
+    const r0=1/max(.001,hypot(hx,hy,hz));hx*=r0;hy*=r0;hz*=r0;
+    const frame=1/(1+hx*tx+hy*ty+hz*tz);
+    nx=(tx+hx)*frame;ny=(ty+hy)*frame;nz=(tz+hz)*frame
+   }
+   const shoulder=soften?1-smooth((d+13)/132):0;
    const pleats=detail?0:.17+.82*smooth((d-310)/86)+.38*(1-smooth((d+5)/62));
    const cap=1-smooth((d+66)/65),under=smooth((d-366)/35)*(1-smooth((d-399)/8));
    // A short rolled return to the cuff keeps its inner lip clear of
@@ -134,20 +221,28 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
    // cuff can otherwise nick the waist on the last left-support frame.
    const curl=waist?waist*(.0136*smooth((d-292)/73)*smooth((416-d)/20)+
     .0034*smooth((d-395)/24)*smooth((438-d)/6)):0;
+   // At a deep bend give the shallow gathers room to flatten on
+   // the inner arc. The outside remains rounded over the elbow.
+   const gatherEase=curve?wrap*smooth((d-161)/30)*smooth((316-d)/28):0;
+   const weave=r+(45.35+.53*(1-smooth(abs(d-248)/63))-r)*gatherEase;
    for(let i=0;i<N;i++){
     const k=base+j*N+i,o=3*k,g=4*k;
-    const dx=xx*ct[i]+yx*st[i],dy=xy*ct[i]+yy*st[i],dz=xz*ct[i]+yz*st[i];
-    const shoulder=soften?1-smooth((d+13)/132):0;
+    let dx=xx*ct[i]+yx*st[i],dy=xy*ct[i]+yy*st[i],dz=xz*ct[i]+yz*st[i];
+    if(curve||soften&&d>=-42&&d<112){
+     const correction=dx*hx+dy*hy+dz*hz;
+     dx-=nx*correction;dy-=ny*correction;dz-=nz*correction
+    }
     // The outside remains taut. Make two shallow staggered ridges on
     // either side of a soft inner fold. The seam itself keeps its radius.
-    let relief=0,shade=0;
+    const outward=easeBack?max(0,-(dx*fx+dy*fy+dz*fz)*inv):0;
+    let relief=easeBack*outward*outward,shade=0;
     if(pinch&&d>=156&&d<=306){
      const inner=pinch*smooth(((dx*fx+dy*fy+dz*fz)*inv+.14)/1.08);
      const line=d-235+15*dz+side*dx*11;
      const valley=1-smooth(abs(line)/22);
      const ledge=1-smooth(abs(line+24)/19);
      const hem=1-smooth(abs(line-30)/25);
-     relief=inner*(.00165*ledge+.00108*hem-.00238*valley);
+     relief+=inner*(1-0.73*wrap)*(.00165*ledge+.00108*hem-.00238*valley);
      shade=inner*(.043*ledge+.032*hem-.094*valley);
     }
     if(soften&&!detail&&d>=306&&d<401){
@@ -158,8 +253,25 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
      relief+=outer*(.00141*ridge-.00177*valley);
      shade+=outer*(.034*ridge-.048*valley);
     }
-    const rad=relief+r*.001*(1+gather[i]*pleats-shoulder*(.049+.109*smooth(side*dx)+.045*smooth(dy)));
-    P[o]=centers[at]+dx*rad;P[o+1]=centers[at+1]+dy*rad;P[o+2]=centers[at+2]+dz*rad;
+    if(shoulder){
+     // An eased seam runs on the bias. Shade only the inner valley.
+     const cross=d-7.4+10.7*side*dx+14.3*dz;
+     const ridge=1-smooth(abs(cross+8.8)/18.4);
+     const inset=1-smooth(abs(cross-9.2)/16.2);
+     const patch=shoulder*smooth(.47+side*dx+.46*dy);
+     relief+=patch*(.00094*ridge-.00086*inset);
+     shade+=patch*(.016*ridge-.022*inset)
+    }
+    const rad=relief+weave*.001*(1+gather[i]*pleats-shoulder*(.049+.109*smooth(side*dx)+.045*smooth(dy)));
+    P[o]=px+dx*rad;P[o+1]=py+dy*rad;P[o+2]=pz+dz*rad;
+    // The transport basis is shared by every ring down to the wrist.
+    // Adjust the cap itself so a shoulder edit can't turn the cuff.
+    if(soften&&d<112){
+     const set=1-smooth((d+26)/138),front=smooth(((b.z-a.z)/.248-.19)/.59);
+     P[o]-=side*(.0023+.003*front)*set;
+     P[o+1]+=(.0002+.0021*front)*set;
+     P[o+2]-=.0036*front*set;
+    }
     if(curl)P[o]+=side*curl*(.58+.42*smooth(.31-dx*side));
     if(pressure){
      const load=-dy*rad-depth;
@@ -171,14 +283,32 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
     // Keep the outside round when she bends to sit or reach the handle.
     const fold=d<174||d>279?0:(1-smooth(abs(d-220+18*side*dx-13*dz)/34))*smooth(.42-side*dx);
     const k0=seam*(.814+.157*light+.132*smooth((light+.06)*5)+.061*smooth((light-.55)*4)-.058*under+(soften?shade:-.032*fold)-(j===32?.044:0));
-    pigment(k0*(1-shoulder*.28)+.927*shoulder*.28,C,g);if(detail===3){C[g+1]=.848;C[g+2]=.534}
+    // Blend under the shoulder instead of applying a second, brighter
+    // band to the same cotton. Seam light matches the bodice falloff.
+    const capLight=.71*dy-.37*dx+.32*dz;
+    const cloth=.82+.13*capLight+.108*smooth((capLight+.09)*4);
+    const unroll=soften?1-smooth((d+3)/144):0;
+    const root=.53*cloth+.47*(.927+.036*dy-.014*dx);
+    // A raised upper arm turns the underside of the shoulder cap into
+    // the bodice. Fade the sky term as the cotton approaches the socket.
+    // Measure across the joint, so the colour rolls off without forming
+    // a circular band or following the viewer.
+    const innerCap=unroll?smooth((.006-side*(P[o]-a.x))/.046):0;
+    // At the back of the cap the cloth turns towards the window.
+    // Roll the diffuse transition around the shoulder joint, in rig
+    // space, so it also follows a raised or lowered sleeve.
+    const rim=innerCap ? .024*smooth((a.z-P[o+2]-.004)/.027) : 0;
+    const sleeveShade=innerCap*smooth(.89+dy)*(.073+.017*side-rim);
+    const k1=k0+unroll*(root-k0+.38*shade-sleeveShade);
+    pigment(k1,C,g);if(detail===3){C[g+1]=.848;C[g+2]=.534}
     C[g+3]=1;
    }
   }
+  if(soften)clothShape.refresh(base?1:0);
   return true
  };
  const update=()=>{const right=paint(arms[0],0),left=paint(arms[1],V);return right||left};update();
- const mesh=utils.MeshUtils.createDynamicMesh(0,data,undefined,{maxSubMeshes:1,maxSubMeshVertices:2*V,maxSubMeshIndices:I.length});
+ const mesh=utils.MeshUtils.createDynamicMesh(0,data,undefined,{maxSubMeshes:1,maxSubMeshVertices:2*clothShape.arm,maxSubMeshIndices:clothShape.I.length});
  const r=n.addComponent(MeshRenderer);r.mesh=mesh;
  const mat=new Material();mat.initialize({effectName:'builtin-unlit',defines:{USE_VERTEX_COLOR:true},states:{rasterizerState:{cullMode:gfx.CullMode.NONE}}});
  r.setSharedMaterial(mat,0);body.setSharedMaterial(mat,0);

@@ -152,6 +152,11 @@ var Homebound=(function(){
   }
   function effects(session,wave,out){
     var e=session.engine;
+    // Cumulative real clears. A fork owns this primitive, and resuming
+    // rebuilds it from accepted actions. No persisted timer or second
+    // reward path. Preview, invalid drags and animation never touch it.
+    var site=session.stage.region;
+    if(site==='flowerclock'||site==='firclock')e.petals=(e.petals||0)+1;
     (wave.postHits||[]).forEach(function(h){
       if(h.kind==='box')out.events.push({kind:h.after?'parcel-loosened':'parcel-opened',index:h.index,remaining:h.after});
     });

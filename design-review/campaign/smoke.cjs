@@ -97,6 +97,10 @@ function checkFrames(result,action){
     }
     assert.equal(frame.scoreAfter,score);
   }
+  if(before.region==='flowerclock'||before.region==='firclock'){
+    assert(Number.isSafeInteger(before.petals)&&before.petals>=0);
+    assert.equal(after.petals,before.petals+clears,'clock follows real clears');
+  }else assert(!Object.hasOwn(after,'petals'),'clock state leaked into other locations');
   if(before.region==='windcourt'){
     assert.equal(spring,before.roots.length&&!after.roots.length?1:0);
     assert.equal(gust,spring);
@@ -140,8 +144,8 @@ function smoke(){
   const {storage,untouched}=fixture(),create=()=>Wind.create({storage});
   const s=Wind.catalog[0],w=routes[0].witness[0];
   let game=create();
-  assert.equal(game.list().length,255);
-  assert.equal(game.list().at(-1).id,'r51-springsteps-05');
+  assert.equal(game.list().length,265);
+  assert.equal(game.list().at(-1).id,'r53-firclock-05');
   assert.equal(game.enter('r06-coast-02').reason,'locked');
   assert.equal(game.enter('r09-spring-01').reason,'locked');
   assert.equal(storage.getItem(keys.campaign),null);

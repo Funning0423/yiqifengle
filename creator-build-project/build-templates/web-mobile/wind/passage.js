@@ -731,7 +731,9 @@ W.connectJourney=(view,s)=>{
   if(view.key==='steamer'&&s.region==='darkroom')return W.ferryPhoto(view,s.region);
   if(view.key==='darkroom'&&s.region==='playhouse')return W.openBook(view,s.region);
   if(view.key==='playhouse'&&s.region==='boatlift')return W.passSail(view,s.region);
-  if(view.key==='boatlift'&&s.region==='springsteps')return W.followSeed(view,s.region,s)
+  if(view.key==='boatlift'&&s.region==='springsteps')return W.followSeed(view,s.region,s);
+  if(view.key==='springsteps'&&s.region==='flowerclock')return W.followTuft(view,s);
+  if(view.key==='flowerclock'&&s.region==='firclock')return W.followLetter(view,s.region)
  }
  return W.riding?.(view,s)??null
 };

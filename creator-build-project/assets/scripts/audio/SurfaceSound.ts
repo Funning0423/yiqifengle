@@ -18,6 +18,8 @@ const materials:Record<Surface,Course>={
  flour:['soft',.296,.007,258,643,.032],
  porcelain:['wood',.43,.008,967,2471,.048],
  enamel:['water',.172,.0031,612,1718,.056],
+ seedbed:['grain',.558,.0093,452,1308,.021],
+ felt:['thread',.163,.0035,234,762,.027],
  quay:['grain',.379,.0064,463,1183,.024],
  spring:['water',.212,.0052,766,1651,.032],
  floorboard:['wood',.233,.0019,276,1163,.037],
@@ -85,11 +87,42 @@ class Block {
 export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
  const [type,tone,specks,f1,f2,fade]=materials[surface];
  const k=1+rank*.084,b=new Block(drag?.889:type==='glass'?.776:.453,79193+f1*7283+rank*1237);
+ if(surface==='seedbed'||surface==='felt'){
+  const earth=surface==='seedbed';
+  if(drag){
+   if(earth){
+    // Uneven releases as a finger leaves each tuft.
+    b.noise(.002,.882,.257,.394,.041,18);
+    for(let i=0;i<17;i++){
+     const t=.031+i*.047+.03*b.random();
+     b.noise(t,.057,.134,.41,.009,7.5);
+     b.ping(t+.009,336+456*b.random(),.029,.009,-.128,.006)
+    }
+   }else{
+    b.noise(.009,.868,.212,.142,.123,4.7);
+    for(let i=0;i<8;i++)b.noise(.039+.098*i,.181,.134,.167,.064,9.3)
+   }
+   return b.finish(earth?.317:.264,true)
+  }
+  if(earth){
+   b.noise(.001,.093,.414,.413,.004,21);
+   b.ping(.009,f1*k,.211,fade,-.28);
+   b.ping(.023,f2*k,.089,.016,-.221);
+   b.noise(.04,.152,.211,.217,.031,17);
+   b.drop(.063,.783*k,.071)
+  }else{
+   b.ping(.007,f1*k,.396,fade,-.167,.005);
+   b.ping(.006,f2*k,.082,.012,-.316);
+   b.noise(.002,.126,.36,.178,.009,7);
+   b.noise(.023,.126,.223,.089,.026,32)
+  }
+  return b.finish(earth?.378:.336)
+ }
  if(drag){
   // Quiet bed with irregular fibres, granular steps and little air pockets.
   // The gesture controls pressure and speed independently of this waveform.
   let lp=0,slow=0,tick=0,grain=0,dc=0,soft=0,body=0;
-  const cut:Record<Surface,number>={sand:.69,leaf:.53,snow:.43,moss:.241,water:.271,stone:.311,clay:.285,wetclay:.148,chartcloth:.188,flour:.261,porcelain:.252,pontoon:.132,enamel:.119,floorboard:.176,quay:.229,spring:.236,willow:.244,wood:.19,wetwood:.175,wicker:.311,cloth:.353,paper:.68,glass:.334,cloud:.111,ice:.589};
+  const cut:Record<Surface,number>={sand:.69,leaf:.53,snow:.43,moss:.241,water:.271,stone:.311,clay:.285,wetclay:.148,chartcloth:.188,flour:.261,porcelain:.252,pontoon:.132,enamel:.119,floorboard:.176,quay:.229,spring:.236,seedbed:.29,felt:.14,willow:.244,wood:.19,wetwood:.175,wicker:.311,cloth:.353,paper:.68,glass:.334,cloud:.111,ice:.589};
   for(let i=0;i<b.data.length;i++){
    const t=i/rate,n=b.random()*2-1;
    lp+=tone*(n-lp);slow+=.08*tone*(lp-slow);
@@ -370,7 +403,7 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
    else {b.ping(t,f1*(.87+b.random()*.49),.395,fade*.753,.05);b.noise(t,.051,.375,tone)}
   }
  }
- if(surface==='spring'||surface==='quay')return b.finish(surface==='spring'?.414:.366);
+ if(surface==='spring'||surface==='quay')return b.finish(surface==='spring'?.396:.366);
  if(surface==='enamel'||surface==='floorboard')return b.finish(.334);
  if(surface==='porcelain'||surface==='pontoon')return b.finish(surface==='porcelain'?.328:.366);
  if(surface==='flour'||surface==='willow')return b.finish(surface==='flour'?.31:.322);
@@ -457,6 +490,25 @@ function rolling(cart:boolean):Float32Array {
 // Each one-shot follows a committed motion, independent of a match.
 export function accent(kind:Accent):Float32Array {
  const b=new Block(.712,kind==='loaf'?7823:1283);
+ if(kind==='dewcap'){
+  b.noise(.007,.169,.372,.54,.022,11.8);
+  b.knock(.014,1.412,.091);
+  b.ping(.037,1551,.048,.029,-.227);
+  b.drop(.114,.926,.127);
+  b.noise(.13,.207,.07,.156,.042,7);
+  return b.finish(.249)
+ }
+ if(kind==='bellows'){
+  // Slipping leather, the first pipe inhaling and its wooden stop.
+  b.knock(.004,.862,.114);
+  b.noise(.012,.308,.315,.177,.073,6);
+  b.ping(.074,688,.092,.086,-.093,.031);
+  b.ping(.078,1415,.021,.04,-.092,.03);
+  b.noise(.29,.196,.254,.112,.036,19);
+  b.ping(.345,584,.073,.061,-.116,.024);
+  b.knock(.581,.683,.079);
+  return b.finish(.218)
+ }
  if(kind==='gate'){
   // The rack releases the tray, wood on oak, then the little slip of water.
   b.noise(.001,.118,.43,.314,.007,18);
@@ -540,6 +592,24 @@ export function accent(kind:Accent):Float32Array {
 
 // The caller supplies actual angular speed, including any run-down.
 export function bearing(kind:Drive):Float32Array {
+ if(kind==='pawl'||kind==='pineChain'){
+  const dial=kind==='pawl',b=new Block(1.211,dial?784451:77801);
+  const count=dial?10:15;
+  b.noise(.003,1.2,.187,dial?.347:.136,.053,dial?13:7);
+  for(let j=0;j<count;j++){
+   const t=(1.172*j+.19*b.random())/count+.004;
+   b.noise(t,dial?.091:.058,.22,dial?.568:.33,.006,13);
+   if(dial){
+    b.knock(t+.007,1.26+.267*b.random(),.068);
+    b.ping(t+.011,1362+345*b.random(),.027,.018,-.16)
+   }else{
+    b.ping(t+.009,372+38*b.random(),.113,.026,-.087);
+    b.ping(t+.011,1836+1274*b.random(),.039,.026,-.126);
+    b.ping(t+.024,822+349*b.random(),.047,.013,.068)
+   }
+  }
+  return b.finish(dial?.28:.267,true)
+ }
  if(kind==='ratchet'){
   const b=new Block(1.164,761173);
   for(let i=0;i<11;i++){

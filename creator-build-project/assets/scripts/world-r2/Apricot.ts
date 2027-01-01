@@ -30,9 +30,12 @@ function relief(x:number,y:number){
  const nose=6.08*spot(x/8.55,(y-64.1)/7.24)+2.48*spot((u-6.38)/3.47,(y-61.8)/3.68)
              -.79*spot((u-5.9)/2.9,(y-59.85)/1.63)-.49*spot(x/8,(y-56.3)/2.68);
  const eyes=-6.2*spot((u-32)/22,(y-90.4)/15.2)+3.23*spot((u-31)/22,(y-108.5)/9.85)
-             +.81*spot((u-35)/20,(y-77)/4.44)-.58*spot((u-33)/19,(y-105)/3.45);
- const cheek=4.59*spot((u-38)/20.7,(y-68.6)/14.9)+1.72*spot((u-52)/12.2,(y-73.5)/15.8)
-             -1.79*spot((u-41.4)/17.66,(y-45)/13.36)-.86*spot((u-16)/6.5,(y-46.5)/5);
+             +.568*spot((u-35)/20,(y-77.5)/6.24)-.58*spot((u-33)/19,(y-105)/3.45);
+ // The cheek rises from the nose toward the temple. Sweep a longer
+ // oval over the maxilla so the lamp does not catch a level ridge.
+ const ridge=64.623+.312*(u-32);
+ const cheek=3.767*spot((u-38)/20.58,(y-ridge)/21.4)+1.763*spot((u-52)/13.5,(y-74)/17.2)
+             -1.36*spot((u-41.4)/18.73,(y-45)/14.5)-.86*spot((u-16)/6.5,(y-46.5)/5);
  const lips=3.24*spot(x/20,(y-45)/10.8)+2.19*spot((u-3.63)/8.39,(y-46.73)/3.37)
              +2.65*spot(x/11.7,(y-41.1)/3.66)-1.01*spot(x/10.4,(y-44.32)/1.58);
  const chin=-.42*spot(x/14,(y-35.7)/4.62)+1.59*spot(x/17,(y-28.3)/6.23);
@@ -40,7 +43,28 @@ function relief(x:number,y:number){
 }
 type Curve=(y:number,k:number,profile:number[][])=>number;
 export function makeApricot(S:new()=>Surface,curve:Curve,head:Node){
- const part=(y:number,k:number)=>curve(y,k,contour);
+ // Give the underside of the chin a rounded pole. Width and depth
+ // leave the pole in the square root of height and join the original
+ // contour with the same derivative, before reaching the lips.
+ const pole=15.389,cut=22.78,span=cut-pole;
+ const edge=[0,1,2,3].map(k=>curve(cut,k,contour));
+ const slope=[0,1,2,3].map(k=>(curve(cut+.011,k,contour)-curve(cut-.011,k,contour))/.022);
+ const chin=(y:number,k:number)=>{
+  const z=sat((y-pole)/span),t=k===2?z:sqrt(z),f=1-t;
+  const a=k===2?37.06:0,d=k===2?4.48:k===1?20.209:41.6;
+  const tangent=span*(k===2?1:2)*slope[k];
+  return a+(edge[k]-a)*t*t*(3-2*t)+t*f*(f*d-t*tangent)
+ };
+ // Blend only the malar rings. The eyelids, tear line, lip seam and
+ // nose are placed on this very same surface, including during blinks.
+ const part=(y:number,k:number)=>{
+  if(y<cut)return chin(y,k);
+  const c=curve(y,k,contour);
+  const a=smooth((y-42)/14)*smooth((90-y)/16);
+  if(a<=0)return c;
+  return c+a*(.244*(curve(y-4,k,contour)+curve(y+4,k,contour)-2*c)
+             +.084*(curve(y-8,k,contour)+curve(y+8,k,contour)-2*c))
+ };
  const elevation=(x:number,y:number)=>{
   const w=part(y,1);
   return part(y,2)+part(y,3)*sqrt(max(0,1-x*x/(w*w)))+relief(x,y);
@@ -58,10 +82,10 @@ export function makeApricot(S:new()=>Surface,curve:Curve,head:Node){
   let k=wash(foundation,0xbb6961, .45*brow+.196*ear+.245*temple+.243*jaw);
   if(c<=.01)return k;
   const cheek=spot((u-41.3)/26.41,(y-68.41)/20.3);
-  k=wash(k,0xf58375,.281*cheek+.063*spot((u-53)/22,(y-61)/23)+.34*spot(x/10.6,(y-64)/7.41));
+  k=wash(k,0xf58375,.281*cheek+.063*spot((u-53)/22,(y-61)/23)+.222*spot(x/11.45,(y-64)/7.79));
   k=wash(k,0xffe9cc,.163*spot((u-23)/12,(y-67)/12)+.176*spot(x/21,(y-48)/13)+.23*spot(x/17,(y-26)/8));
   k=wash(k,0xb46360,.244*spot((u-31)/23,(y-102)/12.37)+.116*spot((u-32)/19,(y-79)/3.69)
-      +.152*spot((u-9.7)/5.7,(y-69)/13)+.245*spot(x/9,(y-59.8)/3.09)+.127*spot(x/12,(y-36.6)/3.5));
+      +.132*spot((u-9.7)/5.7,(y-69)/13)+.162*spot(x/7.91,(y-59.8)/3.382)+.127*spot(x/12,(y-36.6)/3.5));
   if(u>14&&u<50){
    const a=(u-32)/17,e=1-a*a,h=94.1+a+1.94*a*a+11.37*max(0,e)**.67;
    k=wash(k,0xc97769,.145*sat(e)*spot(0,(y-h)/2.38));
@@ -73,11 +97,22 @@ export function makeApricot(S:new()=>Surface,curve:Curve,head:Node){
  }
  // Concentrate topology in the visible face, particularly the nose and
  // lips. Keep the crown and back coarse enough for the mobile renderer.
- g.patch(nx,ny,(u,v)=>{
+ // Sample by arc length around the turn under the chin. Reallocate
+ // the rows beneath the hat, keeping the eyes and lips on their old grid.
+ const jawline=[15.42,15.562,15.844,16.273,16.822,17.545,18.401,19.402,20.485,21.547,22.446,23.219,23.956,24.641,25.28,25.914,26.604,27.397,28.314,29.38,30.483];
+ let width=0,axisZ=0,depth=0;
+ g.patch(nx,ny,(u,v,i)=>{
   const az=(u-.5)*tau,theta=az-.48*sin(az),c=cos(theta);
-  const y=15.42+185.58*(v*.56+.44*v**3.45),x=part(y,1)*sin(theta);
-  return [x,y,part(y,2)+part(y,3)*c+smooth(c*2.3)*relief(x,y),skin(x,y,c)];
+  const row=Math.round(v*ny),borrowed=jawline.length-14;
+  const u1=(row-borrowed+borrowed*smooth((row-68)/22))/ny;
+  const y=row<jawline.length?jawline[row]:15.42+185.58*(u1*.56+.44*u1**3.45);
+  if(!i){width=part(y,1);axisZ=part(y,2);depth=part(y,3)}
+  const x=width*sin(theta);
+  return [x,y,axisZ+depth*c+smooth(c*2.3)*relief(x,y),skin(x,y,c)];
  });
+ // The first ring sits in front of the neck. Cap its underside for a
+ // view from knee height. Reuse its rim including the endpoint seam.
+ for(let i=1;i<nx-1;i++)g.indices.push(0,i+1,i);
  const count=(nx+1)*(ny+1);
  for(const side of [-1,1]){
   // Sweep the helix from the rear attachment into a shallow concha.

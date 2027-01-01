@@ -470,6 +470,26 @@
         "boatlift"
       ],
       "memento": "花开的时候"
+    },
+    {
+      "id": "flowerclock",
+      "name": "湖岸花钟",
+      "short": "花钟",
+      "count": 5,
+      "requires": [
+        "springsteps"
+      ],
+      "memento": "写在叶子上的信"
+    },
+    {
+      "id": "firclock",
+      "name": "枞林报时屋",
+      "short": "报时屋",
+      "count": 5,
+      "requires": [
+        "flowerclock"
+      ],
+      "memento": "有花香的回信"
     }
   ],
   "stages": [
@@ -13392,6 +13412,559 @@
       "tool": null,
       "note": "白花先醒。红花晚了一点点。风停下来，等它把最后一片花瓣也打开。",
       "failHint": "送两只陶盆到小洲，接通三股水，找石榴花。"
+    },
+    {
+      "id": "r52-flowerclock-01",
+      "region": "flowerclock",
+      "ordinal": 1,
+      "name": "有一朵在等我",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        9112,
+        9101,
+        9117
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 10,
+          "type3": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "小种子坐在红针尖上。一朵花开了，接着是两朵、三朵。",
+      "failHint": "找红郁金香和小蜜蜂。"
+    },
+    {
+      "id": "r52-flowerclock-02",
+      "region": "flowerclock",
+      "ordinal": 2,
+      "name": "摸一摸清晨",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        9151,
+        9153,
+        9154
+      ],
+      "config": {
+        "moves": 20,
+        "goals": {
+          "moss": 11,
+          "type4": 10
+        },
+        "roots": [],
+        "moss": [
+          9,
+          10,
+          11,
+          15,
+          19,
+          22,
+          26,
+          30,
+          31,
+          32,
+          38
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我用花铲轻轻一翻，把天上掉下来的种子种好。",
+      "failHint": "拨开露雾，找蓝花铲。"
+    },
+    {
+      "id": "r52-flowerclock-03",
+      "region": "flowerclock",
+      "ordinal": 3,
+      "name": "影子会走路",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9211,
+        9205,
+        9203
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "chimes": 2,
+          "type5": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          10,
+          26,
+          30
+        ],
+        "starters": [
+          {
+            "index": 25,
+            "special": "row"
+          }
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 15,
+            "mate": 19,
+            "hits": 2
+          },
+          {
+            "index": 19,
+            "mate": 15,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "太阳没走，树也没走。花影怎么先到了山那边？",
+      "failHint": "点亮三簇花，摇响花铃，找苜蓿。"
+    },
+    {
+      "id": "r52-flowerclock-04",
+      "region": "flowerclock",
+      "ordinal": 4,
+      "name": "折一封叶子",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9252,
+        9251,
+        9253
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "parcels": 3,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 12,
+              "layers": 1
+            },
+            {
+              "index": 22,
+              "layers": 2
+            },
+            {
+              "index": 36,
+              "layers": 1
+            }
+          ],
+          "routes": [
+            [
+              39,
+              32,
+              25,
+              24,
+              23,
+              16,
+              17,
+              10,
+              3
+            ]
+          ],
+          "route": [
+            39,
+            32,
+            25,
+            24,
+            23,
+            16,
+            17,
+            10,
+            3
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "小小的信不用贴邮票。蜜蜂在上面摁了一枚圆印子。",
+      "failHint": "送一封叶信，打开木匣，找小白蝶。"
+    },
+    {
+      "id": "r52-flowerclock-05",
+      "region": "flowerclock",
+      "ordinal": 5,
+      "name": "山那边的邮差",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "story",
+      "seedBank": [
+        9306,
+        9308,
+        9310
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "chimes": 2
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          11,
+          31,
+          17
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              36,
+              29,
+              30,
+              23,
+              16,
+              15,
+              8,
+              1
+            ],
+            [
+              40,
+              33,
+              26,
+              25,
+              18,
+              19,
+              12,
+              5
+            ]
+          ],
+          "route": [
+            36,
+            29,
+            30,
+            23,
+            16,
+            15,
+            8,
+            1
+          ]
+        }
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 22,
+            "mate": 24,
+            "hits": 2
+          },
+          {
+            "index": 24,
+            "mate": 22,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "我轻轻拉了一下细绳。远处的小窗里，露出一片红胸脯。",
+      "failHint": "送两封叶信，摇响花铃，点亮三簇花。"
+    },
+    {
+      "id": "r53-firclock-01",
+      "region": "firclock",
+      "ordinal": 1,
+      "name": "请进，小叶子",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        9357,
+        9370,
+        9351
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type4": 11,
+          "type3": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "门开了，叶子比我先到。它把湖边的香气也捎来了。",
+      "failHint": "找白羽毛和小杉树。"
+    },
+    {
+      "id": "r53-firclock-02",
+      "region": "firclock",
+      "ordinal": 2,
+      "name": "松木的味道",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        9402,
+        9427,
+        9416
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "moss": 10,
+          "parcels": 2,
+          "type0": 11
+        },
+        "roots": [],
+        "moss": [
+          8,
+          16,
+          24,
+          32,
+          40,
+          12,
+          18,
+          30,
+          36,
+          38
+        ],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 22,
+              "layers": 1
+            },
+            {
+              "index": 26,
+              "layers": 1
+            }
+          ],
+          "routes": [],
+          "route": []
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我从木屑里捡出一对松果。一只胖，一只瘦。",
+      "failHint": "拂掉木屑，打开木匣，找松果。"
+    },
+    {
+      "id": "r53-firclock-03",
+      "region": "firclock",
+      "ordinal": 3,
+      "name": "第三扇窗",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9484,
+        9481,
+        9457
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "chimes": 2,
+          "type5": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          22,
+          24,
+          26
+        ],
+        "starters": [
+          {
+            "index": 32,
+            "special": "column"
+          }
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 10,
+            "mate": 38,
+            "hits": 2
+          },
+          {
+            "index": 38,
+            "mate": 10,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "左边的窗说咕，右边的窗说咕。中间的小窗开了，一个小脑袋探出来。",
+      "failHint": "推开三扇窗，摇响两只铃，找发条匙。"
+    },
+    {
+      "id": "r53-firclock-04",
+      "region": "firclock",
+      "ordinal": 4,
+      "name": "借一点风",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9502,
+        9504,
+        9501
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "chimes": 2,
+          "type1": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              36,
+              29,
+              30,
+              31,
+              24,
+              17,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            36,
+            29,
+            30,
+            31,
+            24,
+            17,
+            18,
+            11,
+            4
+          ]
+        }
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 19,
+            "mate": 33,
+            "hits": 3
+          },
+          {
+            "index": 33,
+            "mate": 19,
+            "hits": 3
+          }
+        ]
+      },
+      "tool": null,
+      "note": "松果一点一点落下去，屋子轻轻吸了一口气。",
+      "failHint": "把松果送到链头，摇响铃，找红胸鸟。"
+    },
+    {
+      "id": "r53-firclock-05",
+      "region": "firclock",
+      "ordinal": 5,
+      "name": "装着夕阳的回信",
+      "contentRevision": "wind-hour-1",
+      "intendedBand": "story",
+      "seedBank": [
+        9560,
+        9551,
+        9553
+      ],
+      "config": {
+        "moves": 28,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type2": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          23,
+          17,
+          25
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              30,
+              29,
+              22,
+              15,
+              16,
+              9,
+              2
+            ],
+            [
+              39,
+              32,
+              33,
+              26,
+              19,
+              12,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            30,
+            29,
+            22,
+            15,
+            16,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "叶子信里多了一片花瓣。我把它举到窗前，整座湖都变成了金色。",
+      "failHint": "送两只松果，推开三扇窗，找油灯。"
     }
   ]
 }

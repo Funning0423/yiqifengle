@@ -95,6 +95,28 @@ function crown(g,x,y,z,w,h,r,seed,lo,hi,detail=false){
   return [x+c*rim*w+.084*w*v,y+(v+.181*plumes*equator)*h,z+s*rim*r,tint(colour,.945+.057*plumes+.052*p)]
  })
 }
+// Uneven drooping fans of the firs below the eaves. Each shoot starts
+// underneath the next layer. A few broad gaps admit the sky and light.
+function spruce(g,x,y,z,h,seed){
+ const low=mix(0x174949,0x1b5f50,.49+.417*sin(seed*2.16));
+ const high=mix(0x679345,0xa4ba67,.415+.326*cos(seed));
+ const bend=h*.033*sin(seed*2.41);
+ g.tube([x,y-.124*h,z],[x+bend*.625,y+.734*h,z],.024*h,.012*h,0x68482c,6);
+ for(let i=0;i<5;i++){
+  const m=.173+i*.142+.026*cos(seed+i*2.36);
+  const r=h*(.205-.031*i)*(.941+.122*sin(seed+1.74*i));
+  const top=i===4?1.014:.321+m;
+  const rot=seed+i*2.115;
+  g.patch(16,4,(u,v)=>{
+   const a=T*u+rot,c=cos(a),s=sin(a);
+   const curl=.17*sin(7*a+rot)+.106*cos(4*a-2*rot)+.096*sin(3*a+seed);
+   const w=r*pow(1.-v,.916)*(1.+curl+.093*sin(2*a+4.56*v));
+   const f=clip(.289+.196*i/4+.299*sin(v*PI)-.328*c+.43*curl+.041*s);
+   const k=m+(top-m)*v-.271*curl*w/h;
+   return [x+bend*k+c*w,y+h*k,z+.937*s*w,mix(low,high,f*f)]
+  })
+ }
+}
 function copse(g,x,y,z,h,seed,slender=false,detail=false){
  const r=h*(slender?.107:.329);
  const lo=mix(0x194d52,0x2d695a,.387+.323*cos(seed*2.714)),
@@ -131,5 +153,5 @@ function copse(g,x,y,z,h,seed,slender=false,detail=false){
   }
  }
 }
-W.valleyAir=Object.freeze({mountains,crown,copse});
+W.valleyAir=Object.freeze({mountains,crown,copse,spruce});
 })(window.WindSpace);

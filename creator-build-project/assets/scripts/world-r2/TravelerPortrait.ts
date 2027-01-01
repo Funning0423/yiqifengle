@@ -180,9 +180,24 @@ function gaze(open:number,focus=0):Surface{
  * regular surface builder so a normal session allocates no extra arrays. */
 class Fiber extends Surface {
  normals:number[]=[];
- patch(nx:number,ny:number,sample:(u:number,v:number,i:number,j:number)=>V){
+ patch(nx:number,ny:number,sample:(u:number,v:number,i:number,j:number)=>V,bendAt=0){
   const p=this.positions,off=p.length,stride=3*(nx+1);
   super.patch(nx,ny,sample);
+  // Ease each lock around its return before taking the growth tangent.
+  // The temple, the parting and the crown retain their original traces.
+  if(bendAt>0){
+   for(let col=0;col<stride;col++){
+    for(let n=0;n<4;n++){
+     const start=off+col+(bendAt-6)*stride;
+     let prev=p[start];
+     for(let j=1;j<=11;j++){
+      const k=start+j*stride,a=p[k];
+      const q=.244*blend((6-abs(6-j))*.39);
+      p[k]=a+q*(prev+p[k+stride]-2*a);prev=a
+     }
+    }
+   }
+  }
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
    const k=off+j*stride+3*i,a=k-(j?stride:0),b=k+(j<ny?stride:0);
    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],d=Math.hypot(x,y,z);
@@ -194,7 +209,7 @@ class Fiber extends Surface {
 /** A tucked under bob, with a single soft sweep off the part.
  * The two continuous return curves turn below the nape and under the
  * fringe so they have a silhouette from both sides, including under the hat. */
-function breezeBob(g:Surface){
+function breezeBob(g:Fiber){
  const shade=rgb(0x101427),dye=rgb(0x333a56),pearl=rgb(0x858da5),edge=rgb(0x817999);
  function silk(a:number,h:number,s:number,u:number,t:number,catchLight=1){
   const day=.5+.5*cos(a+.56),under=blend((45-h)/29),canopy=blend((h-132)/38);
@@ -256,7 +271,7 @@ function breezeBob(g:Surface){
   const gleam=wavelet*ridge*ridge*(.088*bend+.069*ell((h-48-3*ridge)/11,0));
   const light=mix(tint,pearl,gleam);
   return [x,h+under,z,mul(light,(1-.19*back)*(1-.112*sideLight*part))];
- });
+ },52);
  // The fringe sweeps over a close-fitting indigo crown. It must
  // cover the skin at both temples even as the hair sways under the hat.
  g.patch(94,16,(u,v)=>{
@@ -546,7 +561,7 @@ export function fitTraveler(visual:Node,passenger=false){
  if(study){owned.push(study.mesh);add('光里的面颊',study.mesh).setSharedMaterial(study.skinMaterial,0);}
  else complexion(face);
  const hair=study?new Fiber():new Surface();
- boater(face,trial);if(study)breezeBob(hair);else locks(hair);
+ boater(face,trial);if(hair instanceof Fiber)breezeBob(hair);else locks(hair);
  add('脸颊与草帽',mesh(face));
  const cut=add('短发',mesh(hair));
  if(study)cut.setSharedMaterial(study.hairMaterial,0);
@@ -567,10 +582,9 @@ export function fitTraveler(visual:Node,passenger=false){
  let t=0,blinkAt=3.68,phase=0,last=-1,amount=0,look=0,seat=0,attention=0;
  const lastP=h.worldPosition.clone(),diff=new Vec3(),facing=new Vec3();
  let chin=0;
- const step=()=>{
+ const sample=(dt:number)=>{
   if(!isValid(crown,true)){dispose();return;}
   if(!h.activeInHierarchy)return;
-  const dt=Math.min(.068,director.getDeltaTime());
   if(dt<=0)return;
   t+=dt;
   const u=(t-blinkAt)/.176;
@@ -616,8 +630,21 @@ export function fitTraveler(visual:Node,passenger=false){
   study?.update(night,exterior);
   lighting(night,exterior);
  };
+ const step=()=>sample(Math.min(.068,director.getDeltaTime()));
+ // A paused fitting may replay the actual sitting controller from rest.
+ // No angle, face, expression or hair pose is supplied by the camera.
+ const inspect=trial&&!passenger&&/(?:^|[?&])qfHooks=1(?:&|$)/.test((globalThis as any).location?.search||'');
+ if(inspect)(crown as any).studySeat=(frame:number)=>{
+  if(!director.isPaused()||!Number.isInteger(frame)||frame<1||frame>780||
+    !(globalThis as any).__windCabin?.home||(globalThis as any).__windCabin?.responding)throw Error('pause the seated fitting first');
+  t=seat=amount=look=attention=chin=phase=0;
+  blinkAt=3.68;joy=.125;expressed=last=-1;lastP.set(h.worldPosition);
+  for(let j=0;j<frame;j++)sample(1/60);
+  return {frame,seat,lid:last,smile:expressed}
+ };
  let closed=false;
  const dispose=()=>{
+  if(inspect)delete (crown as any).studySeat;
   if(closed)return;closed=true;director.off(Director.EVENT_AFTER_UPDATE,step);
   for(const m of owned)if(isValid(m,true))m.destroy();
   if(study&&isValid(study.skinMaterial,true))study.skinMaterial.destroy();

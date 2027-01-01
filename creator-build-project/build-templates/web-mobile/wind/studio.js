@@ -326,7 +326,7 @@ function restProfile(p,angle){
  for(let i=0,j=0;i<p.length;i+=3){points[j++]=p[i+1];points[j++]=p[i+2]}
  return {points,angle,t:-1}
 }
-function setRest(ref,h,t){
+function setRest(ref,h,t,scale){
  if(h.t!==t){
   h.t=t;h.deg=t*h.angle;
   if(!t){h.lift=h.depth=0}
@@ -337,7 +337,7 @@ function setRest(ref,h,t){
     const y=p[i],z=p[i+1],q=y*sn+z*cs;
     base=min(base,y*cs-z*sn);front=max(front,q);back=min(back,q)
    }
-   h.lift=-base;h.depth=-.5*(front+back);
+   h.lift=-base*scale;h.depth=-.5*(front+back)*scale;
   }
  }
  ref.n.setPosition(ref.x,ref.y+h.lift,ref.z+h.depth);
@@ -361,7 +361,7 @@ const carved={
  airfield:[33,28,16,29,7,23],millrace:[26,31,17,20,9,20],
  glasshouse:[11,8,17,22,13,17],whitesail:[5,8,10,7,17,13],reedbank:[9,7,13,12,5,12],glowwood:[2,10,11,7,3,5],kilnyard:[3,14,7,4,6,6],starcape:[5,9,6,4,9,8],
  bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13],cloudrail:[13,8,7,8,11,5],steamer:[10,6,12,10,12,7],darkroom:[8,5,6,9,8,11],playhouse:[11,5,7,9,6,12],
- boatlift:[10,7,9,6,8,5],springsteps:[6,11,8,10,4,7]};
+ boatlift:[10,7,9,6,8,5],springsteps:[6,11,8,10,4,7],flowerclock:[3,9,6,8,6,11],firclock:[9,6,8,8,3,7]};
 
 // Project the local, *solid* triangles down the direction of the window.
 // The silhouettes live in a single scene-owned 192 x 96 atlas. No extra
@@ -420,11 +420,31 @@ function shadeProof(shape,slot,rgba,n=48){
   rgba[r+3]=Math.round(255*edge*(.179*blur[i]+.821*raw[i]))
  }
 }
+// Bake one contact silhouette per advance during the earned departure.
+// Skip can use the partially filled atlas. The next board consumes it
+// once and owns the GPU texture. An abandoned stop holds no cache.
+function softPage(key){
+ const n=48;
+ let pixels=new Uint8Array(n*n*32),cursor=0;
+ return {
+  get count(){return cursor},
+  advance(){
+   if(pixels&&cursor<7){
+    shadeProof(cursor<6?W.gem(cursor,null,key):null,cursor,pixels,n);cursor++
+   }
+   return !pixels||cursor===7
+  },
+  take(site){
+   if(site!==key||!pixels)return;
+   while(!this.advance()){}
+   const page=pixels;pixels=null;return page
+  },
+  close(){pixels=null}
+ }
+}
 function stageShade(view){
  const {cc,cells}=view,n=48,total=cells.length;
- const rgba=new Uint8Array(n*n*4*8);
- for(let k=0;k<6;k++)shadeProof(W.gem(k,null,view.key),k,rgba,n);
- shadeProof(null,6,rgba,n);
+ const rgba=view.landingMeshes?.contacts?.take(view.key)??softPage(view.key).take(view.key);
  const tex=view.own(new cc.Texture2D());
  tex.reset({width:n*4,height:n*2,format:cc.Texture2D.PixelFormat.RGBA8888});
  tex.setFilters(cc.Texture2D.Filter.LINEAR,cc.Texture2D.Filter.LINEAR);
@@ -544,7 +564,7 @@ function skyDome(art,palette){
   const g=new Shape(),sky=art.sky??0x4b9ee2,fog=art.fog??palette[1];
   // The canal ridges extend 88.2 units from the world origin. The
   // previous 84-unit shell clipped them into a pair of hard wedges.
-  const radius=art.summer?.boatlift||art.summer?.springsteps?94:84;
+  const radius=art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology?94:84;
   g.patch(50,30,(u,v)=>{
    let a=u*TAU,b=(v-.5)*PI,r=radius*cos(b);
    let lit=clip((art.lakeMirror?abs(sin(b)):sin(b))*(art.skySlope??1.85)),col=mix(fog,sky,Math.sqrt(lit));
@@ -600,7 +620,7 @@ function skyline(art,aim){
    // the rolling stock and boat are built at their own origin, then
    // carried by a moving parent behind the last rank of the board.
    // Treating e.g. the whistle as a tree at (0,0) forced a 40° lens.
-   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse||art.summer?.boatlift||art.summer?.springsteps)&&(body.onDeck||body.restOn))return;
+   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse||art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology)&&(body.onDeck||body.restOn))return;
    const p=body.positions;
    for(let i=0;i<p.length;i+=3){
     const y=p[i+1],w=p[i+2],z=w-aim;
@@ -642,7 +662,7 @@ function chapterWater(cc,own,art,reduced){
 }
 function reserveBank(cc,art){
  const site=art.summer,scene=cc.director?.getScene?.();
- if(!(site?.springsteps||site?.boatlift)||!scene||!cc.Material||!cc.EffectAsset)return;
+ if(!(site?.springsteps||site?.boatlift||site?.horology)||!scene||!cc.Material||!cc.EffectAsset)return;
  const visible=scene.getComponentsInChildren(cc.Camera)
   .filter(cam=>cam.enabled&&cam.node.activeInHierarchy).reduce((mask,cam)=>mask|cam.visibility,0);
  const layer=[15,14,13,12].map(bit=>1<<bit).find(bit=>!(bit&visible));
@@ -688,24 +708,27 @@ function reserveBank(cc,art){
 }
 function bankPigment(valley,site,g){
  if(!valley||g.farMountain||g.transparent||g.cove||g.pigment)return null;
+ if(site?.cutWood&&g.timber)return site.cutWood;
+ if(site?.greenFelt&&g.baize)return site.greenFelt;
  return g.sailprint&&site.paperLight?site.paperLight:valley
 }
-function tideMeshes(cc,art,budget=5242880,earned=false){
+function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
+ const contacts=earned&&cc.Texture2D&&art.summer?.hand&&carved[nextKey]?softPage(nextKey):null;
  const made=new Map(),dry=new Map(),parts=art.parts;
- const light=art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':art.summer?.springsteps?'springsteps':art.summer?.boatlift?'boatlift':null;
+ const light=art.summer?.horology?'horology':art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':art.summer?.springsteps?'springsteps':art.summer?.boatlift?'boatlift':null;
  const horizon=light?skyline(art,art.aim??-3.6):null;
- const tray=light?rackScan(art,art.playPitch??74.5,light==='darkroom'?234:light==='boatlift'||light==='springsteps'?218:254):null;
+ const tray=light?rackScan(art,art.playPitch??74.5,art.summer?.flowerclock?240:light==='darkroom'?234:light==='boatlift'||light==='springsteps'||light==='horology'?218:254):null;
  let mapped=!light,height=!tray,dome=null;
  let ended=false,index=0,bytes=0,warmed=0;
  const bank=earned?reserveBank(cc,art):null;
  return {
-  art,cc,
+  art,cc,contacts,
   get length(){return made.size},
   get readyNodes(){return dry.size},
   get warmed(){return warmed},
   pigments(view){return bank?.take(view)},
   get bytes(){return bytes},
-  get complete(){return ended||mapped&&height&&index>=parts.length&&(!light||!!dome)},
+  get complete(){return ended||mapped&&height&&index>=parts.length&&(!light||!!dome)&&(!contacts||contacts.count===7)},
   horizon,tray,get dome(){return dome},
   advance(){
    if(ended)return;
@@ -723,6 +746,7 @@ function tideMeshes(cc,art,budget=5242880,earned=false){
     if(performance.now()-at>3.51)return
    }
    if(bank&&(!bank.prepare()||performance.now()-at>=3.5))return;
+   if(contacts&&contacts.count<7&&(!contacts.advance()||performance.now()-at>=3.5))return;
    while(index<parts.length){
     const g=parts[index++];
     if(!g.positions?.length||g.positions.length>65535*3||made.has(g))continue;
@@ -762,7 +786,7 @@ function tideMeshes(cc,art,budget=5242880,earned=false){
    if(ended)return;
    ended=true;
    for(const n of dry.values())if(n.isValid!==false)n.destroy();
-   dry.clear();bank?.close();
+   dry.clear();bank?.close();contacts?.close();
    for(const m of made.values())if(m.isValid!==false)m.destroy();
    made.clear();dome=null
   }
@@ -784,7 +808,7 @@ function nextStop(cc,row){
    if(jobs){
     do{build()}while(jobs&&performance.now()-at<3.7);
    }else{
-    rack??=tideMeshes(cc,art,11*1024*1024,true);
+    rack??=tideMeshes(cc,art,11*1024*1024,true,row.region);
     rack.advance()
    }
    peak=max(peak,performance.now()-at);
@@ -795,7 +819,7 @@ function nextStop(cc,row){
    const ready=!!art;
    while(jobs)build();
    const delivery={art,rack,stats:{ticks,steps,ready,peak:Math.round(peak*10)/10,
-    count:rack?.length??0,nodes:rack?.readyNodes??0,warmed:rack?.warmed??0,total:art.parts.length,bytes:rack?.bytes??0}};
+    pools:rack?.contacts?.count??0,count:rack?.length??0,nodes:rack?.readyNodes??0,warmed:rack?.warmed??0,total:art.parts.length,bytes:rack?.bytes??0}};
    rack=art=null;
    return delivery
   },
@@ -956,7 +980,9 @@ class ChapterSpace{
   // Leave a clear opening above row one. The rack is a lintel over the
   // moving feeder, with the same projected size as before. Do not move
   // targets when the feeder opens or when a second cascade starts.
-  this.shelfRow=key==='rail'?286:key==='playhouse'?254:key==='boatlift'||key==='springsteps'?218:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
+  // On the lake, leave the full sweep of both oars above the
+  // counters, and the whole first row's touch height below them.
+  this.shelfRow=key==='bluegrotto'?279:key==='rail'?286:key==='playhouse'?254:key==='flowerclock'?240:key==='boatlift'||key==='springsteps'||key==='firclock'?218:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
   const lip=max(...this.cells.slice(0,7).map(p=>p[1]));
   this.shelf=max(lip+2.217,this.shelfHeight(art));
   this.setLens(0);
@@ -1019,7 +1045,7 @@ class ChapterSpace{
   // Do not clamp the mountain lens from 31.74 or 28.919 to 22
   // on the first pointer move (or the first frame of an arrival).
   const s=this.art.summer;
-  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse||s?.boatlift||s?.springsteps?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
+  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse||s?.boatlift||s?.springsteps||s?.horology?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
   this.yaw=clip(yaw,-56,56);this.pitch=clip(pitch,10,61);this.distance=clip(distance,12.5,limit);
   this.setLens(0);this.returnModel?.()
  }
@@ -1057,6 +1083,8 @@ class ChapterSpace{
    // Keep the arrival lens at its original height, even at orbit entry.
    const bankView=this.studying&&this.art.summer;
    const sideTilt=bankView?.boatlift?15.31+6.62*smooth((32-this.distance)/10)+13.03*smooth((abs(this.yaw)-14)/21):
+     bankView?.firclock?14.18+10.76*smooth((abs(this.yaw)-7)/23):
+     bankView?.flowerclock?11.831+14.32*smooth((abs(this.yaw)-16)/23):
      bankView?.springsteps?10+14.41*smooth((abs(this.yaw)-24.7)/17):
      this.art.summer?.cloudrail?14.31+25.8*smooth((-this.yaw-16)/31)+14.977*smooth((this.yaw-22)/31):
      this.art.summer?.packet?11.021+9.32*smooth((-this.yaw-32)/23):0;
@@ -1100,6 +1128,10 @@ class ChapterSpace{
   let d=(1-x)*this.distance+x*f/49.58;
   let target=aim*(1-x)-1.48*x,lateral=0,focusY=.52*(1-x)+1.852*bend;
   if(grove)focusY+=1.249*grove*(1-x);
+  // Aim down the diagonal between the pool and the clock window, but
+  // keep the meadow centred. No lateral offset in play or side view.
+  if(this.art.summer?.flowerclock&&x<1&&abs(this.yaw)<32)
+   lateral+=target*Math.tan(yaw)*(1-smooth((abs(this.yaw)-11)/21))*(1-x);
   if(reed){lateral+=(this.art.summer.trackX||0)*(1-x);focusY-=.304*bend}
   // These are world-space tracks for the final moment at the workbench.
   // Always resolve to the same exact centre at the play end of the move.
@@ -1183,8 +1215,18 @@ class ChapterSpace{
    this.reflection.show(v.x,v.y,v.z,fov,at,pitch/RAD)
   }
   if(this.studying&&this.rest.size){
-   const progress=smooth(clip((.86-x)/.81));
-   for(const f of this.tokens.values()){const h=this.rest.get(f.key);if(h)setRest(f,h,progress)}
+   const dial=bankView?.flowerclock||bankView?.firclock;
+   const progress=dial?smooth(1-x):smooth(clip((.86-x)/.81));
+   // The flower lawn and the clock workshop can be viewed nearly edge-on.
+   // Fold to miniature scale as we leave the playing camera. Keep the feet
+   // planted and each object rigid, including the taller delivery parcels.
+   for(const f of this.tokens.values()){
+    const h=this.rest.get(f.key);
+    const miniature=bankView?.flowerclock?(h ? .645 : .399):(h ? .675 : .439);
+    const scale=dial?1-(1-miniature)*progress:1;
+    if(dial)f.n.setScale(scale,scale,scale);
+    if(h)setRest(f,h,progress,scale)
+   }
   }
   if(t>=1)this.mapBoard();
  }
@@ -1209,6 +1251,10 @@ class ChapterSpace{
     for(let [s,t] of area){let a=abs(s-u),b=abs(t-v);tight=min(tight,(a*a+b*b)/(a+b))}
     area.push([u,v]);
   }
+  if(this.art.summer?.bindCentre){
+   const [x,y,z]=W.flowerHill.pin;
+   this.art.summer.bindCentre(...px(x,y-.162,z))
+  }
   this.points=area;this.hitSize=tight;
  }
  near(x,y){
@@ -1218,10 +1264,9 @@ class ChapterSpace{
   return idx;
  }
 
- slot(tile,pool=this.stock){
+ slot(tile,pool=this.stock,prepare=false){
   const blue=(this.key==='canal'||this.key==='cliffmarket')&&tile.post==='cart'&&tile.id===this.blueId;
-  const second=(this.key==='darkroom'||this.key==='playhouse')&&tile.id===this.blueId;
-  const scope=tile.post==='cart'&&(second||(this.key==='starcape'||this.key==='bakehouse'||this.key==='cloudrail'||this.key==='steamer'||this.key==='boatlift'||this.key==='springsteps')&&this.state.initialGoals?.deliveries===1);
+  const scope=tile.post==='cart'&&!!W.cargoRole(this.key,this.state.initialGoals?.deliveries,tile.id===this.blueId);
   const k=keyOf(tile)+(blue?':blue':scope?':scope':'');
   const mesh=this.cache('tile '+k,()=>{
    const g=tile.post?localPost(blue||scope?{...tile,blue,scope}:tile,this.key):W.gem(tile.type,tile.special,this.key),p=g.positions;
@@ -1232,6 +1277,7 @@ class ChapterSpace{
    if(tilt&&!tile.special&&!tile.post)this.rest.set(k,restProfile(p,tilt));
    return g
   });
+  if(prepare)return mesh;
   let n=pool.pop();
   if(!n){
    n=this.draw('Token '+tile.id,mesh,this.pawnLight||this.solid);
@@ -1299,14 +1345,18 @@ class ChapterSpace{
    f.star.setRotationFromEuler(0,108*u,0)
   }
  }
- trims(v){
-  const pieces=v.piecesAfter??v.regionPieces??[];
-  if(this.strands||pieces.some(t=>t.mate!=null))this.tieBells(pieces);
+ trimKeys(v){
   let names=[...[...(v.rootsAfter??v.roots??[])].map(([i,l])=>[i,(this.key==='windcourt'?'seal':'root')+l]),
-    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
+    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
     ...(v.piecesAfter??v.regionPieces??[]).filter(t=>!t.done).map(t=>[t.index,'bell'+max(1,t.hits-t.progress)])];
   let b=('beaconTargetAfter' in v)?v.beaconTargetAfter:v.beaconTarget;
   if(b&&b.index>=0&&b.index<49)names.push([b.index,'beacon'+(b.type??6)]);
+  return names
+ }
+ trims(v){
+  const pieces=v.piecesAfter??v.regionPieces??[];
+  if(this.strands||pieces.some(t=>t.mate!=null))this.tieBells(pieces);
+  const names=this.trimKeys(v);
   names.forEach(([i,name],j)=>{
    let n=this.ornaments[j],m=this.cache(name,()=>mark(name,this.key));
    if(!n){n=this.ornaments[j]=this.draw('Obstacle',m)}
@@ -1508,12 +1558,45 @@ class ChapterSpace{
   })
  }
  updateState(s){
+  if(this.art.summer?.horology&&Number.isInteger(s.petals))this.state.hit=s.petals;
   Object.assign(this.state,{turn:s.turn,status:s.status,phase:s.scene.phase,goals:s.goals,tool:!!s.tool?.kind,initialGoals:s.initialGoals,reduced:this.reduced});
+ }
+ // Use the short move within a single place to line up the already
+ // hidden tokens. Do not touch a live renderer, or dequeue or create
+ // board nodes during the trip. Skipping is safe at any yield point.
+ *lineUp(next){
+  const cc=this.cc;
+  const available=new Map();
+  for(const n of this.stock){
+   const m=n.getComponent(cc.MeshRenderer).mesh;
+   if(!available.has(m))available.set(m,[]);
+   available.get(m).push(n)
+  }
+  const order=[];
+  for(const t of next.board)if(t){
+   if(t.post){order.push(null);continue}
+   const k='tile '+keyOf(t);
+   let mesh=this.meshes.get(k);
+   if(!mesh){mesh=this.slot(t,this.stock,true);yield}
+   order.push(available.get(mesh)?.pop())
+  }
+  const free=[];
+  for(const v of available.values())free.push(...v);
+  if(this.stock.length>=order.length){
+   for(let i=0;i<order.length;i++)if(!order[i])order[i]=free.pop();
+   this.stock.length=0;
+   this.stock.push(...free,...order.reverse())
+  }
+  for(const [,name] of this.trimKeys(next)){
+   if(!this.meshes.has(name)){
+    this.cache(name,()=>mark(name,this.key));yield
+   }
+  }
  }
  turnAtBank(next){
   const land=this.art,s=land.summer;
-  if(next.region!==this.key||!s||(!s.boatlift&&!s.springsteps)||s.k+2!==next.ordinal)
-   throw Error('水岸的关卡顺序不一致');
+  if(next.region!==this.key||!s||(!s.boatlift&&!s.springsteps&&!s.horology)||s.k+2!==next.ordinal)
+   throw Error('景点的关卡顺序不一致');
   // Only per-board cues retire. Tokens use the existing stock. Reset
   // both ends of a chime and all lanes before indexing the next board.
   for(const {cord,star} of this.strands||[]){cord.destroy();star.destroy()}
@@ -1538,13 +1621,13 @@ class ChapterSpace{
     if(this.reduced||fast){this.clock=1.79;for(const {n,run} of this.moving)run(n,this.clock,this.state)}
     else if(!await this.tween((1.79-this.clock)*1000,()=>{}))return false;
   }
-  if(this.key==='canal'||this.key==='cliffmarket'||this.key==='darkroom'||this.key==='playhouse')this.blueId=s.board[s.postRoutes?.[1]?.find(i=>s.board[i]?.post==='cart')]?.id;
+  if(this.key==='canal'||this.key==='cliffmarket'||this.key==='darkroom'||this.key==='playhouse'||this.key==='flowerclock')this.blueId=s.board[s.postRoutes?.[1]?.find(i=>s.board[i]?.post==='cart')]?.id;
   this.sync(s.board);this.trims(s);
   if(!this.tracks){
    const lanes=s.postRoutes||[s.postRoute];
    this.tracks=lanes.filter(l=>l?.length).map((lane,index)=>{
      const shape=W.serviceTrack?.(this.cells,lane,this.key,index)??mailTrack(this.cells,lane);
-     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='boatlift'?'闸绳':this.key==='springsteps'?'水脉':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
+     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='boatlift'?'闸绳':this.key==='springsteps'?'水脉':this.key==='flowerclock'?'花径':this.key==='firclock'?'钟链':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
    });
   }
   this.showRoutes(s.board);
