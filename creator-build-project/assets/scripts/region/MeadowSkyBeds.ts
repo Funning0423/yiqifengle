@@ -137,6 +137,7 @@ function shadeMesh(seats:Seat[]) {
 }
 export class MainlandBeds {
   private readonly paint=new Material();
+  get foliageInk():Material{return this.paint;}
   private readonly shade=new Material();
   private meshes=new Map<string,Mesh>();
   private pins=new Map<number,Pin>();
@@ -240,4 +241,3 @@ export class MainlandBeds {
     for(const m of this.meshes.values())m.destroy();this.meshes.clear();
   }
 }
-

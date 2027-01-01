@@ -33,7 +33,9 @@ const settings={
  starcape:['station','cave',0x265774,0xf6c871,0x304762],bakehouse:['bread','shade',0xffe8b5,0xbc6635,0x9a4434],
  flowercart:['blossom','shade',0xfff4cd,0xe87655,0x588667],
  cloudrail:['station','cloud',0xffdf9a,0x297282,0xc26137],
- steamer:['canvas','sea',0xffead0,0x378188,0xb65030]
+ steamer:['canvas','sea',0xffead0,0x378188,0xb65030],
+ darkroom:['prints','bellows',0xffbc57,0x31646a,0xc07a45],
+ playhouse:['velvet','stars',0xffcf69,0x25696b,0x903e35]
 };
 function line(g,a,b,d,c,n=9){g.tube(a,b,d,d,c,n)}
 function bend(g,fn,count,w,h,n=8){
@@ -298,7 +300,63 @@ function pannier({g,loose,a,b,c,seed}){
  }
 }
 
-const farm={bread:pannier,books:post,station:post,mill:post,shade:sail,canvas:sail,cloud:stone,sea:stone,cave:stone};
+// The print rack and the velvet wings pass physically between the
+// two viewpoints. Each shift uses the same surface on both sides.
+function proof({g,loose,kind,seed,a,b,c}){
+ const {mount}=W.breakfast;
+ if(kind==='bellows'){
+  g.box(0,0,0,2.047,3.635,.107,0x5b312d);
+  for(let j=-7;j<=7;j++){
+   const x=j*.127;
+   g.patch(6,11,(u,v)=>{
+    const t=.112*sin(PI*u),y=v*3.547-1.773;
+    return [x+.128*(u-.5),y,.054+t,tint(0x724332,.71+t*3.122+.166*(u-.5)+.079*v)]
+   })
+  }
+  for(const d of [-1,1]){
+   g.box(d*.999,0,.047,.143,3.647,.344,b);
+   g.box(d*1.044,0,.237,.054,3.648,.037,c);
+   loose.box(1.001*d,.294,.279,.176,.728,.063,0xba7239);
+   for(const q of [-1,1])loose.ball(d,.286+q*.24,.328,.039,.039,.032,a,10,6)
+  }
+  return
+ }
+ if(kind==='prints'){
+  g.box(0,0,-.064,2.816,3.682,.118,0xe8cba1);
+  for(let k=-1;k<=1;k++){
+   const x=.497*sin(k*7.13+seed);
+   mount(g,W.contactBook.centred((k+1+seed)%2),x,k*1.214,.066,.794);
+   loose.tube([x-.561,k*1.214+.514,.297],[x-.511,k*1.214+.722,.299],.063,.064,b,8);
+   loose.ball(x-.553,k*1.214+.603,.375,.041,.048,.036,a,10,6)
+  }
+  return
+ }
+ const velvet=kind==='velvet';
+ const profile=(u,v)=>{
+  const x=2.768*u-1.384,t=T*(u*5+.07*sin(v*4.622)),y=3.648*(v-.5);
+  return [x,y,.19*cos(t)+.042*cos(t*2),tint(velvet?b:c,.782+.174*cos(t-.817)+.047*cos(2*t)+.151*v)]
+ };
+ g.patch(66,31,profile);
+ for(let d of [-1,1]){
+  for(let j=0;j<26;j++)line(g,profile(d===1?0:1,j/26).slice(0,3),profile(d===1?0:1,(j+1)/26).slice(0,3),.037,a)
+ }
+ if(velvet){
+  for(let j=0;j<3;j++){
+   const p=i=>[i/26*2.632-1.316,.214*j+.423-.506*sin(i*PI/26),.332];
+   for(let i=0;i<26;i++)line(loose,p(i),p(i+1),.026,a)
+  }
+  loose.turned(.007,-.724,.385,[[.241,0,wood],[.113,.306,a],[.064,.468,oat],[.071,.744,a]],14)
+ }else{
+  const pin=new Shape;
+  W.playhouseBird.star(pin);
+  for(let i=-1;i<=1;i++){
+   const y=.541-i*i*.714;
+   line(g,[i*.754,1.816,.286],[i*.754,y,.286],.013,a);
+   W.contactBook.vertical(loose,pin,i*.754,y,.36,i?.427:.686)
+  }
+ }
+}
+const farm={prints:proof,velvet:proof,stars:proof,bellows:proof,bread:pannier,books:post,station:post,mill:post,shade:sail,canvas:sail,cloud:stone,sea:stone,cave:stone};
 function piece(key,number,ordinal){
  const choice=settings[key];if(!choice)return null;
  const seed=(number*971+ordinal*2617)%571,R=random(73017+seed);

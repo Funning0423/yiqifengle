@@ -3,15 +3,21 @@
 // interaction and a short sample of aimless play to detect automatic wins.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const useTide=!!(process.env.WIND_WINDWARD||process.env.WIND_TIDEWAY);
-const waterSet=process.env.WIND_WINDWARD==='mountain'?'wind-mountain-1':process.env.WIND_WINDWARD==='dawn'?'wind-dawn-1':process.env.WIND_WINDWARD==='firing'?'wind-firing-1':process.env.WIND_WINDWARD==='glowwood'?'wind-glowwood-1':process.env.WIND_WINDWARD==='reedbank'?'wind-reedbank-1':process.env.WIND_WINDWARD==='rainlight'?'wind-rainlight-1':process.env.WIND_WINDWARD==='airmail'?'wind-airmail-1':process.env.WIND_WINDWARD?'wind-windward-1':'wind-tideway-1';
+const waterSet=process.env.WIND_WINDWARD==='theatre'?'wind-theatre-1':process.env.WIND_WINDWARD==='mountain'?'wind-mountain-1':process.env.WIND_WINDWARD==='dawn'?'wind-dawn-1':process.env.WIND_WINDWARD==='firing'?'wind-firing-1':process.env.WIND_WINDWARD==='glowwood'?'wind-glowwood-1':process.env.WIND_WINDWARD==='reedbank'?'wind-reedbank-1':process.env.WIND_WINDWARD==='rainlight'?'wind-rainlight-1':process.env.WIND_WINDWARD==='airmail'?'wind-airmail-1':process.env.WIND_WINDWARD?'wind-windward-1':'wind-tideway-1';
 if(process.argv[2]==='--export'){
  const {bundle,rows}=require('./build.cjs');
  const authored=rows.filter(s=>s.contentRevision==='wind-passage-1');
  assert.equal(authored[0].id,'r16-paddy-01');
  const stops=useTide?rows.filter(s=>s.contentRevision===waterSet):process.env.WIND_HIGHWIND?rows.filter(s=>s.contentRevision==='wind-highwind-1'):process.env.WIND_BREEZES?rows.filter(s=>s.contentRevision==='wind-breezes-1'):process.env.WIND_ALBUM?rows.filter(s=>s.contentRevision==='wind-album-1'):process.env.WIND_INVITATION?rows.filter(s=>s.contentRevision==='wind-invitation-1'):process.env.WIND_HOMECOMING?rows.filter(s=>s.contentRevision==='wind-homebound-1'):authored;
+ // Historical worlds have scattered hand-picked openings, e.g. oasis
+ // 08 uses 8307 within the later studio's nominal block. Reserve the
+ // whole existing bank, including cold-save variants, before sampling.
+ const reserved=useTide?new Set(rows.filter(s=>!stops.includes(s)).flatMap(s=>s.seedBank)):new Set();
  for(const s of stops){
    for(let k=0;k<(useTide||process.env.WIND_HIGHWIND||process.env.WIND_BREEZES||process.env.WIND_ALBUM?48:process.env.WIND_INVITATION?46:process.env.WIND_HOMECOMING?36:10);k++)s.seedBank.push(useTide||process.env.WIND_HIGHWIND||process.env.WIND_BREEZES||process.env.WIND_ALBUM?s.seedBank[0]+k:101+k+(process.env.WIND_INVITATION?50:process.env.WIND_HOMECOMING?43:13)*(s.ordinal-1));
-  s.seedBank=[...new Set(s.seedBank)];
+  s.seedBank=[...new Set(s.seedBank)].filter(seed=>!reserved.has(seed));
+  assert(s.seedBank.length>=3,'Empty candidate range '+s.id);
+  if(useTide)for(const seed of s.seedBank)reserved.add(seed);
  }
  fs.writeFileSync(process.argv[3],bundle(fs.readFileSync(__dirname+'/adapter.js','utf8')));
  process.exit(0);

@@ -4,7 +4,7 @@
 // a continuous face must hide the far camera at the midpoint.
 const A=require('node:assert/strict'),local=require('node:fs').existsSync(__dirname+'/../client/wind/landscape.js'),lib=local?'../client/wind/':'./';
 global.window=global;
-for(const file of ['landscape','workbench','breakfast','provision','southern-supply','cloudrail','lake-steamer','steamer-landing','steamer','skiff-propulsion','pilot','gondola','rides','waygoods','waylands','passage','way-platform','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways'])require(lib+file+'.js');
+for(const file of ['landscape','souvenirs','tokens-playhouse','workbench','breakfast','folio','provision','southern-supply','cloudrail','lake-steamer','steamer-landing','steamer','skiff-propulsion','pilot','gondola','rides','waygoods','waylands','passage','way-platform','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways'])require(lib+file+'.js');
 const W=WindSpace;
 const {sin,cos,abs,PI,max,min,hypot,tan,floor,ceil}=Math;
 const {chapters}=require(local?'../campaign/catalog.json':'./catalog.json');

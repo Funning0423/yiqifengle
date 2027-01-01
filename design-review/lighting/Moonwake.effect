@@ -12,6 +12,7 @@ CCEffect %{
         disk: { value: [-19, 6.65, -60, 2.54] }
         island: { value: [1.49, -14.73, 4.196, 3.884] }
         echo: { value: [0, 0, 0, 0] }
+        mirrorLens: { value: [0, 0, 0, 0] }
 }%
 CCProgram cape-wind %{
   uniform Sea {
@@ -19,6 +20,7 @@ CCProgram cape-wind %{
     vec4 disk;
     vec4 island;
     vec4 echo;
+    vec4 mirrorLens;
   };
   // Phase is the same in the vertex and fragment programs. The shallow
   // arc around the ledge breaks in a different direction from the swell.
@@ -56,8 +58,15 @@ CCProgram wake-vs %{
       p.y+=.042*echo.w*cos(7.3*crest)*exp(-abs(crest)*3.57)*(1.-smoothstep(.2,1.51,dt));
     }
     world=vec4(p.xyz,surf);
-    projected=cc_matViewProj*p;
-    return projected;
+    vec4 clip=cc_matViewProj*p;
+    projected=clip;
+    // Two cameras can see this surface in the same frame. Address
+    // the reflected ray in the mirror's frustum, even on a 3:2 plate.
+    if (mirrorLens.y>0.) {
+      vec2 focal=abs(vec2(cc_matProj[0][0],cc_matProj[1][1]));
+      projected.xy*=mirrorLens.xy/max(focal,vec2(.001));
+    }
+    return clip;
   }
 }%
 CCProgram wake-fs %{
@@ -108,6 +117,7 @@ CCProgram wake-fs %{
     if(island.w<0.)sky=mix(vec3(.68,.92,.91),vec3(.214,.588,.77),sat(1.19*ray.y));
     vec2 uv=projected.xy/projected.w*.5+.5;
     float alive=(1.-smoothstep(.51,.799,tide.z))*smoothstep(.001,.076,min(uv.y,1.-uv.y));
+    if(mirrorLens.y>0.)alive*=1.-smoothstep(.496,.551,abs(uv.x-.5));
     float windowLight=0.;
     if(alive>.004){
       vec2 w=vec2(uv.x,1.-uv.y)+slope*vec2(.436,.57)*(.528+eye.y*.51);

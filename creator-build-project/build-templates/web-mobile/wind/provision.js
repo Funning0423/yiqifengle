@@ -65,7 +65,7 @@ class Batch{
    for(const [j,b] of lane.entries()){
     const dock=gate>=0,cell=v.cells[b.to],start=dock?v.cells[gate]:top;
     const k={col:c,type:b.type,to:b.to,id:b.id,gate,j,n:lane.length,step,
-     x:cell[0],y:cell[1],z:cell[2],depth:start[2],edge:dock?start[2]+.45*step:top[2]-.86*step,
+     x:cell[0],y:cell[1],z:cell[2],depth:start[2],edge:dock?start[2]+.45*step:top[2]-(W.paperFeed?.paths[v.key]?.reach??.86)*step,
      under:dock,full};
     this.entries.set(b.id,k);
     if(dock){
@@ -169,24 +169,26 @@ function deliver(b,k,f,t,p,q,press){
  const move=b.source?.flight??(b.key==='bakehouse'?breadFlight:flowerFlight);
  // One arc becomes the continuation of a column. All tokens in a lane
  // share one distance clock, including the stack from -1, -8, -15 ...
- const span=2.66+.04*abs(k.col-3),run=span+k.n-.14;
- const delay=.011*Math.min(3,k.order)+.015*abs(k.col-3);
+ const route=W.paperFeed?.paths[b.key],lip=route?.reach??.86;
+ const span=route?.span??2.66+.04*abs(k.col-3),run=span+(k.n-1)+lip;
+ const delay=.011*Math.min(3,route?k.col:k.order)+.015*abs(k.col-3);
  const u=clip((t-delay)/(.834-delay));
  const progress=smooth(u);
  const d=run*progress-k.j;
  // Non-planar planks and curved pools need the actual cell distance.
- const reach=.86+(k.n-1-k.j),tailProgress=clip((d-span)/reach);
+ const reach=lip+(k.n-1-k.j),tailProgress=clip((d-span)/reach);
  const hand=clip(d/span);
  const show=ramp(0,.49,d+.04*(k.j===0));
  const arc=d<span;
  const tail=clip((t-.834)/.166);
  const spring=sin(tail*PI),squash=.081*sin(2*tail*PI)*(1-tail);
  const scale=max(.001,show*(.588+.412*ramp(.032,1,hand)));
- const pose=arc?move(b,k,hand,d):[k.x,k.y+(1-tailProgress)*.082+.032*spring,mix(k.edge,k.z,tailProgress),0,0,0];
+ const pose=arc?move(b,k,hand,d):[k.x,k.y+(1-tailProgress)*(route?.release??.082)+.032*spring,mix(k.edge,k.z,tailProgress),0,0,0];
  const [x,h,z,rx,ry,rz]=pose;
  f.n.setPosition(x,h,z);
  f.n.setScale(scale*(1+squash),scale*(1-squash),scale*(1+squash));
  f.n.setRotationFromEuler(rx,ry,rz);
+ if(arc)b.source?.grip?.(k,d,pose,scale)
 }
 // Only the first one to three real pieces on the unobstructed lip
 // introduce a new order. All the other tokens keep the game's quick

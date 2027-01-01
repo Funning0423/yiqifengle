@@ -27,7 +27,7 @@ function* prepare(o){
  s.shipFrame=t=>{
   const u=s.reduced?0:t;
   const q=k===4&&s.exitAt>=0?s.reduced?1:clip((t-s.exitAt)/duration):0;
-  const l=s.into??travel(q);
+  const l=s.exposure?s.exposure().l:s.into??travel(q);
   const x=M+l,z=N-.03*l*l/(10+l)+.023*sin(.83*u),y=water+.026*sin(1.397*u)+.011*sin(2.137*u);
   return {x,y,z,pitch:.0045*sin(1.401*u)-.011*ease(.532,.723,q),roll:.014*sin(1.76*u),leave:q}
  };
@@ -85,7 +85,7 @@ function* prepare(o){
  const reset=s.reset,step=s.step,begin=s.begin,hand=s.pulse;
  s.reset=(v,t)=>{
   reset(v,t);s.lamps=s.paddleAngle=s.engine=s.steam=0;
-  s.disturbance.t=-18;s.speed=0;s.into=null;s.chuff=false;s.greeted=false;
+  s.disturbance.t=-18;s.speed=0;s.into=null;s.exposure=null;s.chuff=false;s.greeted=false;
   s.outcome=-1
  };
  s.reset({},0);
@@ -101,7 +101,7 @@ function* prepare(o){
   s.steam=s.reduced?0:1-ease(.193,1.274,t-s.flash);
   // Idle blades do not propel a moored boat. When the brass wheel
   // turns, the keeper feathers the drive through the first quarter.
-  s.speed=s.reduced?0:(travel(a+.0001)-travel(a-.0001))/(.0002*duration);
+  s.speed=s.reduced?0:s.exposure?s.exposure().speed:(travel(a+.0001)-travel(a-.0001))/(.0002*duration);
   s.paddleAngle=.08+.182*sin(s.angle)+(boat.x-M)*1.151/1.42;
   s.engine=s.reduced?0:clip(s.speed/6.34);
   s.outcome=q;
@@ -315,6 +315,7 @@ function fir(g,p,h,shade,light,seed){
    mix(shade,light,clip(t-.317*cos(a-.223)+.069*sin(a*2)))]
  })
 }
+W.lakeHouses=Object.freeze({boathouses,fir});
 function* lake(o){
  const {part,shift,s,light}=o;
  const rs=random(245613),src=shift(0xffe3ba,0xffedcf);

@@ -52,16 +52,22 @@ function seaCloud(){
   return ch(16)*65536+ch(8)*256+ch(0)
  };
  function puff(x:number,y:number,z:number,w:number,h:number,seed:number,tall=false){
-  const N=22,M=12;
+  const N=tall?26:22,M=tall?14:12;
   for(let j=0;j<=M;j++){
    const lat=(j/M-.5)*PI,s=sin(lat),v=cos(lat);
    for(let i=0;i<=N;i++){
     const a=i/N*2*PI,dx=cos(a)*v,dz=sin(a)*v;
     const warp=1+.047*cos(dx*4.72+seed)*sin(dz*3.9+s*2.9)+.028*cos(5.3*dx-5.74*dz);
-    const X=x+(tall?2.12:0)+w*dx*warp,Y=y-(tall?9.02:0)+h*(s+.031*v*sin(4*a+seed))*warp,Z=z+.744*w*dz*warp;
-    const f=.283*dx-.051*dz+.414*s;
+    // Flatten only the rain base. A bank of overlapping billows has a
+    // sunward edge, a receding underside and a thin downwind tail.
+    const lower=tall&&s<0?s*(.77+.18*s):s;
+    const lean=tall?.082*max(0,s)*h:0;
+    const X=x+(tall?2.12:0)+w*dx*warp+lean;
+    const Y=y-(tall?9.02:0)+h*(lower+.035*v*sin(4*a+seed))*warp;
+    const Z=z+(tall?.64:.744)*w*dz*warp;
+    const f=tall?.14*dx-.058*dz+.334*s+.014*sin(7*dx+seed):.283*dx-.051*dz+.414*s;
     const q=sat(.457+f+(Y-y+(tall?9.02:0))*.012+(!tall?(y-19)*.028:0));
-    const lo=tall?0x8abcde:0x92b7da;
+    const lo=tall?0x98bfda:0x92b7da;
     const c=blend(lo,0xfffdf1,q*q*(3-2*q));
     const k=g.point(X,Y,Z,c,1);
     if(i*j){g.tri(k-N-2,k-1,k);g.tri(k-N-2,k,k-N-1)}
@@ -82,10 +88,20 @@ function seaCloud(){
  puff(-19.27,17.08,-94.63,4.37,3.36,7);
  puff(-11.418,15.545,-95,5.516,1.57,2);
  puff(-4.36,15.45,-105.78,2.43,1.21,4);
- puff(6.34,37.46,-123.61,7.77,1.37,3,true);
- puff(8.046,39.397,-121.72,2.29,1.96,5,true);
- puff(4.735,38.129,-121.18,2.64,2.212,4,true);
- puff(2.131,37.63,-121.96,1.846,1.42,3,true);
+ // Keep the smaller bank clear of the sails. No single wide oval
+ // between the viewer and the lobes. The lower wisps break in front.
+ puff(5.83,37.107,-127.42,6.528,.74,1,true);
+ puff(9.612,37.179,-125.72,4.714,.941,2,true);
+ puff(8.733,38.051,-124.87,2.987,1.916,5,true);
+ puff(6.582,39.256,-124.54,3.367,3.248,4,true);
+ puff(3.072,38.154,-123.993,2.46,2.196,3,true);
+ puff(1.135,37.455,-122.942,1.678,1.184,7,true);
+ puff(-.586,37.146,-123.1,1.61,.613,3,true);
+ puff(8.924,37.423,-121.867,1.973,.927,3,true);
+ puff(5.286,37.492,-121.737,1.576,1.056,7,true);
+ puff(3.397,36.486,-123.008,2.185,.39,2,true);
+ puff(13.792,36.799,-126.32,1.632,.407,4,true);
+ puff(16.654,37.456,-131.03,1.399,.318,2,true);
  return g
 }
 

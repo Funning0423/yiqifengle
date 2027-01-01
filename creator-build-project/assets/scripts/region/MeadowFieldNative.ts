@@ -12,7 +12,7 @@ import {MeadowFieldMotion,type FieldGesture} from './MeadowFieldMotion';
 import {kitProject} from '../ui/BoardKit';
 import {MainlandBeds} from './MeadowSkyBeds';
 import {fieldGrid as legacyGrid,fieldLens as legacyLens,nativeMeadow,mainlineMeadow,fieldDressing} from './MeadowFieldProjection';
-import {dressStock} from './StageKeepsakes';
+import {dressStock,meadowMoon} from './StageKeepsakes';
 import {receiverNames,fieldCentres as legacyCentres,cropPoses as cropsAt} from './MeadowFieldData';
 import type {NativeBoardPresentation} from '../world-r2/LevelBackground';
 const B='meadow_native_review';
@@ -148,6 +148,9 @@ export function mountField(stage:string,rig:Node,land:Node,cam:Camera,crops:Pref
   return {centre,width,rotation:poses[0].slice(3,7)};
  }),owner):null;
  if(beds)disposers.push(()=>beds.dispose());
+ // The six donors share one material. Keep the contact shadows
+ // independent, and let only the foliage catch the same moonlight.
+ const light=themed&&beds?meadowMoon([types[0].sharedMaterials[0]!,beds.foliageInk]):null;
  function acceptMorph(n:Node,i:number,names:string[],flower:boolean){const r=renderer(n),m=r.mesh!.struct.morph;
   if(!m||m.targetNames?.join('|')!==names.join('|')||m.subMeshMorphs.length!==1||m.subMeshMorphs[0]?.targets.length!==names.length)throw Error('imported morph mismatch: '+n.name);
   // The host is intentionally inactive here. Cocos creates its target arrays in
@@ -225,7 +228,7 @@ export function mountField(stage:string,rig:Node,land:Node,cam:Camera,crops:Pref
  const revoke=()=>{generation++;selected.invalidate();};
  const on=(bus:any,k:any,f:any)=>{bus.on(k,f);disposers.push(()=>bus.off(k,f));};
  if(events){on(events,'render-camera-begin',(c:unknown)=>selected.begin(c));on(events,'render-camera-end',(c:unknown)=>selected.end(c));on(director,Director.EVENT_BEFORE_DRAW,()=>selected.start());on(director,Director.EVENT_AFTER_DRAW,()=>selected.finish());disposers.push(proof.watchGame(revoke));}
- function tick(dt:number){if(!dead&&shown&&!paused){motion?.tick(dt);verge.step(dt);furrows?.turf?.tick(dt);}if(!dead&&shown)furrows?.tick(bloom?.progress??1);}
+ function tick(dt:number){if(!dead&&shown&&!paused){motion?.tick(dt);verge.step(dt);furrows?.turf?.tick(dt);}if(!dead&&shown){light?.();furrows?.tick(bloom?.progress??1);}}
  const matches=(s:any)=>{const a=raw?.();return !!a&&s.provider===(mainline?'mainline-v33':'regional-r05')&&a.provider===s.provider&&a.active?.stageId===stage&&s.active?.stageId===stage&&a.active.attemptId===s.active.attemptId&&s.state===a.state&&!a.hidden&&!s.hidden&&!a.readOnly&&!s.readOnly&&(s.visual?.token??null)===(a.visual?.token??null);};
  const presentedDraw=()=>!dead&&selected.inspect();
  const presentation:NativeBoardPresentation & {gesture(g:FieldGesture|null):void}={

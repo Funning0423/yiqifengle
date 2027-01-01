@@ -1,9 +1,9 @@
 // The audible surface is the part of the set the moving piece touches.
 // The distant environment is independent (e.g. warm stone beside a spring).
 export type Field = 'wash'|'ocean'|'dock'|'lake'|'brook'|'birds'|'insects'|'wind'|'mountain'|'falls'|'sail'|'kilnfire'|'floatlap';
-export type Surface = 'sand'|'leaf'|'snow'|'cloud'|'stone'|'wood'|'water'|'ice'|'paper'|'cloth'|'glass'|'wetwood'|'clay'|'moss'|'wicker'|'wetclay'|'chartcloth'|'flour'|'willow'|'porcelain'|'pontoon';
-export type Drive = 'wheel'|'scope'|'rollingPin'|'cartWheel'|'signalArm'|'tiller';
-export type Accent = 'loaf'|'bouquet'|'clasp'|'paddle';
+export type Surface = 'sand'|'leaf'|'snow'|'cloud'|'stone'|'wood'|'water'|'ice'|'paper'|'cloth'|'glass'|'wetwood'|'clay'|'moss'|'wicker'|'wetclay'|'chartcloth'|'flour'|'willow'|'porcelain'|'pontoon'|'enamel'|'floorboard';
+export type Drive = 'wheel'|'scope'|'rollingPin'|'cartWheel'|'signalArm'|'tiller'|'focusRack'|'stringBar';
+export type Accent = 'loaf'|'bouquet'|'clasp'|'paddle'|'shutter'|'toe';
 // Only these mounted sets have a finger-driven prop. A separate, short
 // accent is reserved for a visible action and never fired by ambience.
 export const PROPS:Partial<Record<string,{drive:Drive;level:number;accent?:Accent}>>={
@@ -11,6 +11,8 @@ export const PROPS:Partial<Record<string,{drive:Drive;level:number;accent?:Accen
  starcape:{drive:'scope',level:.142},
  bakehouse:{drive:'rollingPin',level:.132,accent:'loaf'},
  cloudrail:{drive:'signalArm',level:.124,accent:'clasp'},
+ darkroom:{drive:'focusRack',level:.112,accent:'shutter'},
+ playhouse:{drive:'stringBar',level:.128,accent:'toe'},
  steamer:{drive:'tiller',level:.152,accent:'paddle'},
  flowercart:{drive:'cartWheel',level:.143,accent:'bouquet'},
 };
@@ -70,6 +72,8 @@ export const PLACES:Record<string,Voice>={
  bakehouse:voice('flour','island',[['kilnfire',.087,2640,.918],['dock',.018,755,.903],['wind',.006,738,.968]],'hearth',[],.926),
  flowercart:voice('willow','meadow',[['ocean',.076,2180,.923],['wind',.086,2550]],'sway',['finch','wren'],.997),
  cloudrail:voice('porcelain','meadow',[['mountain',.069,2280],['wind',.054,2270],['birds',.031,3640]],'roll',['wren'],.856),
+ darkroom:voice('enamel','lakeside',[['floatlap',.081,1840,.966],['birds',.026,2290]],'drop',[],.857),
+ playhouse:voice('floorboard','island',[['wind',.028,934],['floatlap',.047,1170,.942]],'crinkle',[],.878,.035),
  steamer:voice('pontoon','lakeside',[['floatlap',.163,4490,.973],['dock',.057,2130,1.036]],'ripple',['waterbird'],.943),
  glowwood:voice('moss','meadow',[['brook',.118,2930,.92],['insects',.198,4700,.943],['wind',.052,1750,.897]],'drop',['wing','wren'],.911,.153),
  reedbank:voice('wicker','lakeside',[['lake',.165,4510,1.058],['insects',.081,3670],['wind',.078,2010]],'reed',['heron','wing'],1.036,.097),

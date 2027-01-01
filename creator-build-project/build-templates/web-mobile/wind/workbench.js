@@ -4,7 +4,8 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
-W.atDesk=site=>site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
+const paperStage=site=>site==='darkroom'||site==='playhouse';
+W.atDesk=site=>paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
 W.dispatchFigure=(k,v)=>{
  if(k!=='deliveries'||(v?.postRoutes?.length??(v?.postRoute?.length?1:0))!==1)return k;
  return v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':alpine(v.region)?'deliveriesFlowers':k
@@ -173,6 +174,7 @@ function marking(key,site,held){
  return g
 }
 W.deskMark=(key,site,held=false)=>{
+ if(paperStage(site))return W.paperMarks.mark(site,key,held);
  if(alpine(site))return stationMark(key,site,held);
  if(morningSite(site))return marking(key,site,held);
  const kiln=site==='kilnyard',g=new Shape();
@@ -218,6 +220,7 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(paperStage(site))return W.studioPaper.small(scope?1:0);
  if(alpine(site)){
   const g=new Shape,small=site==='cloudrail'?(scope?.658:.858):(scope?.657:.864);
   mount(g,W.bridgeCargo(scope),0,0,0,small);return g
@@ -256,6 +259,7 @@ W.deskDispatch=(site,scope=false)=>{
  return g
 };
 W.deskBox=site=>{
+ if(paperStage(site))return W.paperMarks.box(site==='playhouse');
  const g=new Shape();
  if(alpine(site)){
   const wood=site==='cloudrail'?0x995335:0x28656d;
@@ -291,7 +295,16 @@ W.deskTrack=(site,cells,list,lane=0)=>{
  for(let j=1;j<list.length;j++){
   const [x,y,z]=cells[list[j-1]],[X,Y,Z]=cells[list[j]];
   const dx=X-x,dz=Z-z,p=(u,v,h)=>[x+u*dx+v*dz,y+h,z+u*dz-v*dx];
-  if(alpine(site)){
+  if(paperStage(site)){
+   const sound=site==='playhouse',ink=lane?0xb04c37:0x216875;
+   if(sound){
+    g.tube(p(0,0,.029),p(1,0,.029),.028,.028,ink,8);
+    for(const d of [-1,1])g.tube(p(.357,.098*d,.029),p(.568,0,.029),.022,.022,ink,6)
+   }else{
+    for(let i=0;i<4;i++)g.tube(p(i*.25,.0,.029),p(i*.25+.162,0,.029),.023,.023,ink,6);
+    g.ball(...p(1,0,.029),.066,.029,.063,ink,10,5)
+   }
+  }else if(alpine(site)){
    const rail=site==='cloudrail',shade=lane?(rail?0xb05e38:0x9f5031):0x387171;
    if(rail){
     for(const sign of [-1,1])g.tube(p(0,.062*sign,.016),p(1,.062*sign,.016),.017,.017,shade,5);
@@ -328,7 +341,7 @@ W.deskTrack=(site,cells,list,lane=0)=>{
 W.deskRest=site=>{
  const g=new Shape(),kiln=site==='kilnyard';
  const a=morningSite(site)?0x664133:kiln?0x614033:0x264366,
-  b=alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
+  b=site==='playhouse'?0x6d3931:site==='darkroom'?0x346773:alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
   lip=morningSite(site)?0xe0b16b:kiln?0x8eb299:0x84a6ac;
  g.patch(50,10,(u,v)=>{
   const h=T*u,r=.971+.024*cos(2*h)+.009*sin(4*h);
@@ -354,7 +367,7 @@ W.mountHandwork=(view,g,mat,parent)=>{
  view.moving.push({n:node,run:(n,t)=>{
    if(stamp===brush.stamp&&!busy)return;
    stamp=brush.stamp;
-   busy=brush.write(g,positions,colors,t)&&!brush.held;
+   busy=brush.write(g,positions,colors,t)&&(!brush.held||brush.pulsing?.(t));
    mesh.updateSubMesh(0,geo);renderer.onGeometryChanged();brush.updates++
  }});
  return node

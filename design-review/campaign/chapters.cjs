@@ -45,4 +45,6 @@ module.exports = [
   ['flowercart', '悬崖花车', '花车', 5, ['bakehouse'], '风铃草束'],
   ['cloudrail', '云桥小站', '云桥', 5, ['flowercart'], '开往山湖的车票'],
   ['steamer', '山湖轮渡', '轮渡', 5, ['cloudrail'], '舷窗里的雏菊'],
+  ['darkroom', '山影照相馆', '相馆', 5, ['steamer'], '一对会动的相片'],
+  ['playhouse', '木偶剧场', '剧场', 5, ['darkroom'], '纸做的帆'],
 ].map(([id,name,short,count,requires,memento])=>({id,name,short,count,requires,memento}));

@@ -727,7 +727,9 @@ W.connectJourney=(view,s)=>{
  if(view.key==='bakehouse'&&s.region==='flowercart'&&view.art.summer?.k===4)return new BreakfastRelay(view,s.region);
  if(view.art.summer?.k===4){
   if(view.key==='flowercart'&&s.region==='cloudrail')return new Orchard(view,s.region);
-  if(view.key==='cloudrail'&&s.region==='steamer')return new ParcelSail(view,s.region)
+  if(view.key==='cloudrail'&&s.region==='steamer')return new ParcelSail(view,s.region);
+  if(view.key==='steamer'&&s.region==='darkroom')return W.ferryPhoto(view,s.region);
+  if(view.key==='darkroom'&&s.region==='playhouse')return W.openBook(view,s.region)
  }
  return W.riding?.(view,s)??null
 };

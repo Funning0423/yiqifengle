@@ -1,0 +1,32 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: print-vs:vert
+      frag: print-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      properties:
+        plate: { value: white }
+}%
+CCProgram print-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  out vec2 contactUV;
+  vec4 vert(){
+    contactUV=a_texCoord;
+    return cc_matViewProj*(cc_matWorld*vec4(a_position,1.));
+  }
+}%
+CCProgram print-fs %{
+  precision highp float;
+  in vec2 contactUV;
+  uniform sampler2D plate;
+  vec4 frag(){
+    // This optical image has already passed through the scene's colour
+    // transform. A second tone curve changes both the sky and the waves.
+    return vec4(texture(plate,contactUV).rgb,1.);
+  }
+}%

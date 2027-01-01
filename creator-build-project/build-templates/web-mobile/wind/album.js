@@ -456,7 +456,7 @@
   const lake=['coast','fjord','falls','harbor','lagoon','canal','glassbay','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood'];
   const ice=['snow','mirrorice'];
   const wheat=['rail','postwood','bistro','library','clocktown','cliffmarket','kitehouse'];
-  const colors=site==='cloudrail'?[0xd9ae71,0x8d573f]:site==='steamer'?[0x68b4b2,0x30617a]:site==='flowercart'?[0x538b84,0x396052]:site==='bakehouse'?[0xd19a65,0x864735]:site==='starcape'?[0x497092,0x32385d]:site==='kilnyard'?[0xc4875b,0x805544]:lake.includes(site)?[0x4bc4c6,0x136578]:ice.includes(site)?[0xf2f9fa,0x67b5d3]:
+  const colors=site==='playhouse'?[0xd19245,0x296461]:site==='darkroom'?[0x7cc9cb,0x215575]:site==='cloudrail'?[0xd9ae71,0x8d573f]:site==='steamer'?[0x68b4b2,0x30617a]:site==='flowercart'?[0x538b84,0x396052]:site==='bakehouse'?[0xd19a65,0x864735]:site==='starcape'?[0x497092,0x32385d]:site==='kilnyard'?[0xc4875b,0x805544]:lake.includes(site)?[0x4bc4c6,0x136578]:ice.includes(site)?[0xf2f9fa,0x67b5d3]:
    wheat.includes(site)?[0xefba62,0x98542d]:site==='lavender'?[0xad8bd3,0x68669c]:
    site==='oasis'||site==='dawnvale'?[0xffcd7b,0xce7b3b]:site==='saltmirror'?[0x87dce6,0xfee2b3]:
     site==='cloud'||site==='summit'?[0xfff9e9,0x8ab8e1]:[0xa2cd62,0x457553];
@@ -686,6 +686,10 @@
     piece(0,-.088,.031,.173,.702,40,18);break;
    case 'cloudrail':
     piece(0,-.116,.152,-.032,.714,57,7);piece(1,.177,.015,.154,.518,21,-13);break;
+   case 'playhouse':
+    piece(0,.141,.142,-.024,.619,67,13);piece(2,-.11,.061,.079,.749,48,0);break;
+   case 'darkroom':
+    piece(0,.032,.072,0,.805,62,-7);piece(1,-.169,.047,.196,.413,43,-11);break;
    case 'steamer':
     piece(1,.142,.076,-.081,.711,42,-21);piece(0,-.141,.093,.073,.683,43,7);break;
    case 'flowercart':

@@ -159,6 +159,36 @@ export function plantFurrows(parent:Node,terrain:MeadowHeight,journey=false){
    }
   }
  }
+ // The hill comes close to the lens below the last drill. Sparse
+ // curved tips give this nearer slope its own scale without a hedge.
+ // Place the roots once on the imported terrain. They share the fixed
+ // soil batch, so dragging a seedling never resends the foreground.
+ if(!journey){
+  const drop=random(751174);
+  for(let group=0;group<63;group++){
+   const u=6+drop()*378,v=716+drop()*135;
+   if(Math.hypot((u-195)*.87,v-746)<42||noise(u*.014,v*.029)<.358)continue;
+   const blades=6+Math.floor(9*drop());
+   const hue=drop()>.46?0x9bc854:0x81bc5a;
+   const h=(.67+.64*drop())*(.84+.0018*(v-716));
+   const leaning=.331+.225*drop();
+   for(let j=0;j<blades;j++){
+    const a=drop(),t=at(u-14+28*a-plotX,v-5*a+6*drop()-plotY,.006);
+    const [x,y,z]=t.point,p=t.pitch;
+    const l=h*(2.4+5.14*drop())*p*(.37+.63*sin(PI*a));
+    const w=p*(.274+.331*drop()),b=l*(leaning+.161*drop());
+    const tone=drop()>.893?0xcece59:hue;
+    for(let i=0;i<=3;i++){
+     const f=i/3,seam=w*(1-.817*f*f);
+     const r=x+b*f*(.21+.79*f),c=z+.073*b*f;
+     const alpha=[.186,.55,.63,.191][i];
+     const off=g.v(r-seam,y+l*f,c,i?tone:0x438735,.89+.059*f,alpha);
+     g.v(r+seam,y+l*f,c,i?tone:0x52883d,.958+.091*f,alpha);
+     if(i)g.quad(off-2,off-1,off+1,off)
+    }
+   }
+  }
+ }
  // A few daisies settle into the unploughed areas. No outline or fences.
  for(let j=0;j<65;j++){
   const x=(2*rnd()-1)*(half+30),y=(2*rnd()-1)*(half+42);

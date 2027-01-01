@@ -10,7 +10,7 @@ import type { NativePlayLens, LevelBackgroundStatus, LevelBackgroundFrame } from
 import { GameAudio } from './audio/GameAudio';
 import { regionalSound } from './audio/RegionalSound';
 import {MeshRenderer,Material,gfx,utils} from 'cc';
-import {wind,keepsakeSite,GoalModels} from './region/StageKeepsakes';
+import {wind,keepsakeSite,GoalModels,meadowMoon} from './region/StageKeepsakes';
 import { BoardArt, PIECE_KEYS, TOOL_KEYS, toolDisplaySize } from './ui/BoardArt';
 import {qaSkipTarget} from './world-r2/QaSkip';
 import {trailGlyph} from './ui/TrailGlyph';
@@ -349,6 +349,8 @@ export class ManagedMobileBoardUI extends Component {
           return;
         }
         c=bg;this.props=new (wind().Instruments)({Node,MeshRenderer,Material,Vec3,utils,gfx,director,isValid},bg,site,1<<20);
+        if(site==='meadow'&&mainlineMeadow(s.stageId))
+          this.props.moonlight=meadowMoon([this.props.solid,this.props.soft],true);
         this.legacyFace(false);
       }
       const {width:w,height:h}=this.layoutInfo,goals=this.goalKeys.map(k=>[k,s.goals[k]??0]);
@@ -363,7 +365,7 @@ export class ManagedMobileBoardUI extends Component {
       // landscape, retire the redundant play controls until resume.
       const show=!this.popups?.find('PausePanel');
       if(this.props.root.active!==show)this.props.root.active=show;
-      if(show)this.props.tick(reducedMotion());
+      if(show){this.props.moonlight?.();this.props.tick(reducedMotion());}
     }catch(e){this.propError=true;this.clearProps();console.error('[instruments]',e)}
   }
   onDisable(){this.clearProps();this.resetInput()}

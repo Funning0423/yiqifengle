@@ -430,6 +430,26 @@
         "cloudrail"
       ],
       "memento": "舷窗里的雏菊"
+    },
+    {
+      "id": "darkroom",
+      "name": "山影照相馆",
+      "short": "相馆",
+      "count": 5,
+      "requires": [
+        "steamer"
+      ],
+      "memento": "一对会动的相片"
+    },
+    {
+      "id": "playhouse",
+      "name": "木偶剧场",
+      "short": "剧场",
+      "count": 5,
+      "requires": [
+        "darkroom"
+      ],
+      "memento": "纸做的帆"
     }
   ],
   "stages": [
@@ -12303,6 +12323,503 @@
       "tool": null,
       "note": "等最后一只箱子放稳了，系船的绳子一松。舷轮从雾里转出一道小浪。",
       "failHint": "送上两只箱子，点亮岸灯，找汽笛。"
+    },
+    {
+      "id": "r48-darkroom-01",
+      "region": "darkroom",
+      "ordinal": 1,
+      "name": "窗边的咔嚓",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        8102,
+        8103,
+        8105
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 10,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我捏了捏快门球。舷窗里的一朵雏菊，正好落在玻璃中央。",
+      "failHint": "找木相机和快门球。"
+    },
+    {
+      "id": "r48-darkroom-02",
+      "region": "darkroom",
+      "ordinal": 2,
+      "name": "纸上的浪花",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        8157,
+        8156,
+        8160
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "type4": 10,
+          "moss": 9
+        },
+        "roots": [],
+        "moss": [
+          10,
+          11,
+          16,
+          17,
+          18,
+          23,
+          24,
+          25,
+          30
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "水珠滚到了白纸边。有两片花瓣慢慢地浮了上来。",
+      "failHint": "拨开水珠，找小雏菊。"
+    },
+    {
+      "id": "r48-darkroom-03",
+      "region": "darkroom",
+      "ordinal": 3,
+      "name": "窗边的三张相片",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        8203,
+        8206,
+        8209
+      ],
+      "config": {
+        "moves": 22,
+        "goals": {
+          "beacons": 3,
+          "type2": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          15,
+          31,
+          19
+        ],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "第一张里是船，第二张里是桥，第三张里有个谁在挥手。",
+      "failHint": "点亮三张相片，找红灯。"
+    },
+    {
+      "id": "r48-darkroom-04",
+      "region": "darkroom",
+      "ordinal": 4,
+      "name": "等风吹干",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        8260,
+        8251,
+        8252
+      ],
+      "config": {
+        "moves": 25,
+        "goals": {
+          "deliveries": 1,
+          "moss": 6,
+          "type3": 12
+        },
+        "roots": [],
+        "moss": [
+          9,
+          12,
+          26,
+          32,
+          36,
+          40
+        ],
+        "beacons": [],
+        "starters": [
+          {
+            "index": 15,
+            "special": "row"
+          }
+        ],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              38,
+              31,
+              30,
+              23,
+              16,
+              17,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            38,
+            31,
+            30,
+            23,
+            16,
+            17,
+            18,
+            11,
+            4
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我用蓝夹子把船挂到窗前。风一吹，它又开动了。",
+      "failHint": "送相片到窗边，拨开水珠，找蓝夹子。"
+    },
+    {
+      "id": "r48-darkroom-05",
+      "region": "darkroom",
+      "ordinal": 5,
+      "name": "船边的一只鸟",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "story",
+      "seedBank": [
+        8317,
+        8302,
+        8304
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type5": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          17,
+          24,
+          31
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              36,
+              37,
+              30,
+              23,
+              22,
+              15,
+              8,
+              9,
+              2
+            ],
+            [
+              40,
+              39,
+              32,
+              25,
+              26,
+              19,
+              12,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            36,
+            37,
+            30,
+            23,
+            22,
+            15,
+            8,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "把两张相片靠在一起，桥就接上了。咦，那只鸟动了一下。",
+      "failHint": "送上两张相片，点亮三处小灯，找放大镜。"
+    },
+    {
+      "id": "r49-playhouse-01",
+      "region": "playhouse",
+      "ordinal": 1,
+      "name": "开场的小鼓",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        8354,
+        8359,
+        8363
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 10,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "咚。舞台后面，像是有个谁在轻轻地敲门。",
+      "failHint": "找星灯和小圆鼓。"
+    },
+    {
+      "id": "r49-playhouse-02",
+      "region": "playhouse",
+      "ordinal": 2,
+      "name": "小脚印",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        8411,
+        8413,
+        8401
+      ],
+      "config": {
+        "moves": 20,
+        "goals": {
+          "moss": 10,
+          "type2": 11
+        },
+        "roots": [],
+        "moss": [
+          8,
+          16,
+          23,
+          31,
+          32,
+          33,
+          26,
+          19,
+          12,
+          10
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "松木屑里一排小脚印，停在我的鞋尖前面。",
+      "failHint": "扫开刨花，找木鸟。"
+    },
+    {
+      "id": "r49-playhouse-03",
+      "region": "playhouse",
+      "ordinal": 3,
+      "name": "借一点月光",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        8461,
+        8457,
+        8455
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "type5": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          11,
+          23,
+          32
+        ],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我把月亮借给小鸟。它低了低头，把月亮又借给了船。",
+      "failHint": "点亮侧灯，找蓝弯月。"
+    },
+    {
+      "id": "r49-playhouse-04",
+      "region": "playhouse",
+      "ordinal": 4,
+      "name": "船长的帽子",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        8504,
+        8508,
+        8509
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "moss": 6,
+          "type3": 11
+        },
+        "roots": [],
+        "moss": [
+          10,
+          15,
+          19,
+          23,
+          29,
+          37
+        ],
+        "beacons": [],
+        "starters": [
+          {
+            "index": 12,
+            "special": "column"
+          }
+        ],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              39,
+              32,
+              33,
+              26,
+              25,
+              24,
+              17,
+              16,
+              9,
+              2
+            ]
+          ],
+          "route": [
+            39,
+            32,
+            33,
+            26,
+            25,
+            24,
+            17,
+            16,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "船长把绿帽子摘下来，里面装着一小片湖水。",
+      "failHint": "把相片送到台前，扫开刨花，找绿礼帽。"
+    },
+    {
+      "id": "r49-playhouse-05",
+      "region": "playhouse",
+      "ordinal": 5,
+      "name": "纸做的帆",
+      "contentRevision": "wind-theatre-1",
+      "intendedBand": "story",
+      "seedBank": [
+        8555,
+        8557,
+        8558
+      ],
+      "config": {
+        "moves": 28,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type4": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          17,
+          24,
+          31
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              36,
+              29,
+              22,
+              23,
+              16,
+              9,
+              8,
+              1
+            ],
+            [
+              39,
+              40,
+              33,
+              26,
+              25,
+              18,
+              11,
+              12,
+              5
+            ]
+          ],
+          "route": [
+            37,
+            36,
+            29,
+            22,
+            23,
+            16,
+            9,
+            8,
+            1
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "两张相纸鼓成两片帆。小船载着月亮，慢慢地驶出了舞台。",
+      "failHint": "升起两片帆，点亮侧灯，找蝶面具。"
     }
   ]
 }

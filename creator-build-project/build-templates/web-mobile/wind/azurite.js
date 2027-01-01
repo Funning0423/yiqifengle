@@ -228,13 +228,21 @@ function mirror(cc,view,water){
  view.cam.visibility|=poolLayer;
  water.setProperty('mirrorMap',tex);
  const target=new cc.Vec3();
- let visible=false,dirty=true,behind=-1;
+ // One reflection for both the player's camera and the exposed plate.
+ // Pass its real focal lengths. On phones the display need not share
+ // the reflection texture's fixed aspect ratio.
+ const lens=view.art.summer?.openSea||view.art.summer?.cape?new cc.Vec4():null;
+ let visible=false,dirty=true,behind=-1,lastFov=-1;
  const show=(x,y,z,fov,aim,angle)=>{
   visible=angle<54;
   if(!visible){camera.enabled=false;return}
   node.setPosition(x,doubled-y,z);
   target.set(aim.x,doubled-aim.y,aim.z);
-  node.lookAt(target);camera.fov=fov;dirty=true;camera.enabled=true
+  node.lookAt(target);camera.fov=fov;dirty=true;camera.enabled=true;
+  if(lens&&lastFov!==fov){
+   const f=1/Math.tan(fov*PI/360);
+   lens.set(f*tex.height/tex.width,f,0,0);water.setProperty('mirrorLens',lens);lastFov=fov
+  }
  };
  const capture=(_,t)=>{
   // Tiny wave motion is continuous in the shader, the actual image

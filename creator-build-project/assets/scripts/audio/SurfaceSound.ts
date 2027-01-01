@@ -17,6 +17,8 @@ const materials:Record<Surface,Course>={
  chartcloth:['thread',.228,.0067,327,869,.035],
  flour:['soft',.296,.007,258,643,.032],
  porcelain:['wood',.43,.008,967,2471,.048],
+ enamel:['water',.172,.0031,612,1718,.056],
+ floorboard:['wood',.233,.0019,276,1163,.037],
  pontoon:['wood',.177,.006,268,764,.055],
  willow:['thread',.278,.0042,386,913,.026],
  wood:['wood',.24,.015,389,981,.05],
@@ -85,7 +87,7 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
   // Quiet bed with irregular fibres, granular steps and little air pockets.
   // The gesture controls pressure and speed independently of this waveform.
   let lp=0,slow=0,tick=0,grain=0,dc=0,soft=0,body=0;
-  const cut:Record<Surface,number>={sand:.69,leaf:.53,snow:.43,moss:.241,water:.271,stone:.311,clay:.285,wetclay:.148,chartcloth:.188,flour:.261,porcelain:.252,pontoon:.132,willow:.244,wood:.19,wetwood:.175,wicker:.311,cloth:.353,paper:.68,glass:.334,cloud:.111,ice:.589};
+  const cut:Record<Surface,number>={sand:.69,leaf:.53,snow:.43,moss:.241,water:.271,stone:.311,clay:.285,wetclay:.148,chartcloth:.188,flour:.261,porcelain:.252,pontoon:.132,enamel:.119,floorboard:.176,willow:.244,wood:.19,wetwood:.175,wicker:.311,cloth:.353,paper:.68,glass:.334,cloud:.111,ice:.589};
   for(let i=0;i<b.data.length;i++){
    const t=i/rate,n=b.random()*2-1;
    lp+=tone*(n-lp);slow+=.08*tone*(lp-slow);
@@ -109,7 +111,18 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
   }
   if(type==='foam'||type==='soft')b.noise(.012,.837,.35,.095,.18);
   if(type==='glass')for(let i=0;i<6;i++)b.ping(.052+.107*i+b.random()*.067,1418+b.random()*2289,.05,.019);
-  if(surface==='porcelain'){
+  if(surface==='enamel'){
+   for(let i=0;i<4;i++){
+    const t=.038+.206*i+.041*b.random();
+    b.noise(t,.113,.081,.177,.036,11);
+    b.ping(t+.036,614+151*b.random(),.036,.023,.076,.006)
+   }
+  }else if(surface==='floorboard'){
+   for(const u of [.028,.242,.482,.711]){
+    b.noise(u,.109,.087,.351,.013,14);
+    b.ping(u,216+38*b.random(),.072,.028,-.159,.01)
+   }
+  }else if(surface==='porcelain'){
    // Short glaze chatter, interrupted by the waxed edges of fallen leaves.
    for(let i=0;i<9;i++){
     const t=.018+.089*i+.028*b.random();
@@ -175,11 +188,25 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
   }
   if(surface==='leaf')for(let j=0;j<22;j++)b.noise(.79*b.random(),.068,.271,.634,.009);
   if(surface==='snow')for(let j=0;j<14;j++)b.ping(.799*b.random(),411+b.random()*729,.075,.009,-.23);
+  if(surface==='enamel'||surface==='floorboard')return b.finish(.314,true);
   if(surface==='porcelain'||surface==='pontoon')return b.finish(surface==='porcelain'?.291:.341,true);
   if(surface==='flour'||surface==='willow')return b.finish(surface==='flour'?.306:.337,true);
   return b.finish(surface==='wicker'?.296:surface==='chartcloth'?.32:surface==='wetclay'?.416:.58,true)
  }
- if(surface==='porcelain'){
+ if(surface==='enamel'){
+  // Paper surface coming to rest, with a single rim resonance.
+  b.noise(.002,.196,.382,.119,.02,7);
+  b.drop(.013,.744*k,.157);
+  b.ping(.011,f2*k,.105,fade,-.037);
+  b.ping(.096,f1*.921,.051,.041,.071,.009);
+  b.noise(.092,.207,.151,.221,.058,14)
+ }else if(surface==='floorboard'){
+  b.knock(.003,.847*k,.394);
+  b.ping(.006,f1*k,.391,fade,-.114);
+  b.ping(.014,f2*k,.138,.015,-.042);
+  b.knock(.047,.571,.083);
+  b.noise(.012,.103,.119,.221,.021,9)
+ }else if(surface==='porcelain'){
   b.noise(.001,.119,.336,.491,.007,21);
   b.knock(.007,1.214*k,.206);
   b.ping(.003,f1*k,.31,fade,-.013);
@@ -293,6 +320,7 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
     b.noise(t,.049,.162,.235,.005)
    }
    else if(surface==='chartcloth')b.noise(t,.089,.213,.193,.027,12);
+   else if(surface==='floorboard')b.knock(t,.691+.24*b.random(),.117);
    else if(surface==='porcelain'){b.noise(t,.116,.186,.491,.006,17);b.ping(t,f1*(.91+.21*b.random()),.173,.027)}
    else if(surface==='pontoon'){b.knock(t,.701+.21*b.random(),.153);b.drop(t+.027,.741,.085)}
    else if(surface==='flour')b.noise(t,.094,.173,.263,.013);
@@ -310,6 +338,7 @@ export function contact(surface:Surface,drag:boolean,rank:number):Float32Array {
    else {b.ping(t,f1*(.87+b.random()*.49),.395,fade*.753,.05);b.noise(t,.051,.375,tone)}
   }
  }
+ if(surface==='enamel'||surface==='floorboard')return b.finish(.334);
  if(surface==='porcelain'||surface==='pontoon')return b.finish(surface==='porcelain'?.328:.366);
  if(surface==='flour'||surface==='willow')return b.finish(surface==='flour'?.31:.322);
  return b.finish(surface==='wetclay'?.382:surface==='chartcloth'?.356:type==='water'?.47:surface==='wicker'?.364:surface==='cloth'?.432:type==='glass'?.53:.73)
@@ -395,6 +424,23 @@ function rolling(cart:boolean):Float32Array {
 // Each one-shot follows a committed motion, independent of a match.
 export function accent(kind:Accent):Float32Array {
  const b=new Block(.712,kind==='loaf'?7823:1283);
+ if(kind==='shutter'){
+  // Twin curtains. The closing one strikes the hardwood stop.
+  b.noise(.001,.077,.468,.572,.004,21);
+  b.ping(.003,2178,.162,.018,-.051);
+  b.knock(.011,1.122,.272);
+  b.noise(.071,.048,.383,.421,.004);
+  b.knock(.084,.931,.273);
+  b.ping(.088,893,.128,.029,-.037);
+  return b.finish(.316)
+ }
+ if(kind==='toe'){
+  b.knock(.002,.982,.263);
+  b.noise(.007,.078,.173,.272,.005);
+  b.ping(.009,395,.204,.034,-.073);
+  b.knock(.038,1.069,.087);
+  return b.finish(.29)
+ }
  if(kind==='clasp'){
   // Canvas straightens, the weighted arm returns to its stop, then
   // a smaller steel catch bounces once against it.
@@ -442,6 +488,22 @@ export function accent(kind:Accent):Float32Array {
 // The caller supplies actual angular speed, including any run-down.
 export function bearing(kind:Drive):Float32Array {
  if(kind==='rollingPin'||kind==='cartWheel')return rolling(kind==='cartWheel');
+ if(kind==='focusRack'||kind==='stringBar'){
+  const camera=kind==='focusRack',b=new Block(1.082,camera?73501:36529);
+  for(let i=0;i<(camera?12:5);i++){
+   const t=.009+i*(camera?.086:.197)+b.random()*(camera?.007:.054);
+   if(camera){
+    b.noise(t,.094,.093,.172,.018,22);
+    b.knock(t,.816+.284*b.random(),.046);
+    b.ping(t+.014,1481+b.random()*94,.017,.012,-.052)
+   }else{
+    b.noise(t,.137,.166,.301,.018,27);
+    b.ping(t+.023,478+226*b.random(),.059,.033,-.161,.013);
+    b.knock(t+.041,.614,.029)
+   }
+  }
+  return b.finish(.281,true)
+ }
  if(kind==='signalArm'||kind==='tiller'){
   const iron=kind==='signalArm',b=new Block(1.071,iron?60317:65053);
   for(let i=0;i<3;i++){
