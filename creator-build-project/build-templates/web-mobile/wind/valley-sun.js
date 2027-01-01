@@ -62,7 +62,7 @@ function* gather(o){
  const k=o.s.sun,sun=[.694-.298*k,.337+.214*k];
  // Two projections of the same sun. Spend the texels on the frame,
  // sill and the playable surface. 384 x 640 fits under the old 512².
- const close=!!(o.s.flowerclock||o.s.firclock);
+ const close=!!(o.s.waxValley||o.s.flowerclock||o.s.firclock);
  const width=close?384:n,height=close?640:n,countTexels=width*height;
  const startFar=close?width*width:0;
  const map=new Float32Array(countTexels-startFar);map.fill(-8);
@@ -143,6 +143,16 @@ function shade(cc,own,art,water){
    const board=art.summer[name]=own(new cc.Material());
    board.initialize({effectAsset:fx});bind(board);
    board.setProperty('paperDay',new cc.Vec4(1,0,id,0))
+  }
+ }
+ if(art.summer.waxValley){
+  const lay=art.summer.workLight=own(new cc.Material());
+  lay.initialize({effectAsset:fx});bind(lay);
+  lay.setProperty('paperDay',new cc.Vec4(1,art.summer.dyebrook?2:1,0,0));
+  if(art.summer.dyebrook&&cc.utils?.MeshUtils?.createDynamicMesh){
+   const dry=art.summer.handDye=own(new cc.Material());
+   dry.initialize({effectAsset:fx});bind(dry);
+   dry.setProperty('paperDay',new cc.Vec4(1,0,0,1))
   }
  }
  if(art.summer.boatlift){

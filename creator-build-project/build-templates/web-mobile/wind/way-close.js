@@ -461,7 +461,17 @@ class SecondBatch extends Bridge{
 // The little seed sack is still on its deck (or islet) after the pivot.
 function junction(key,k){
  const lock=key==='boatlift';
- const [eye,focus,fov,ms,leg]= (key==='flowerclock'?[
+ const [eye,focus,fov,ms,leg]= (key==='beegarden'?[
+  [[-2.474,3.641,-3.151],[.768,1.684,-9.547],44.724,1392,'wings-in-line'],
+  [[2.269,3.094,-3.387],[.481,1.983,-9.527],42.17,1421,'wipe-the-resin'],
+  [[-2.63,4.631,-3.117],[.419,1.615,-9.681],42.17,1557,'under-the-eaves'],
+  [[-.911,2.656,-3.581],[-1.513,.941,-6.716],43.482,1672,'borrow-the-seal']
+ ]:key==='dyebrook'?[
+  [[2.144,3.396,-2.483],[-1.671,1.317,-7.814],42.409,1291,'drop-the-fold'],
+  [[-2.334,3.376,-3.392],[-.377,1.198,-8.257],42.731,1476,'turn-the-indigo'],
+  [[.847,2.879,-2.894],[.57,2.273,-9.731],44.267,1548,'among-the-flowers'],
+  [[.514,2.821,-3.121],[-1.421,1.027,-6.664],43.812,1678,'cross-the-warp']
+ ]:key==='flowerclock'?[
   [[-2.15,4.081,-.813],[.03,1.176,-7.728],42.523,1324,'one-more-bud'],
   [[2.04,3.29,-.19],[.99,.68,-5.437],38.354,1366,'dew-before-noon'],
   [[-3.21,5.532,2.139],[.975,1.12,-9.53],43.126,1601,'water-and-flowers'],
@@ -509,7 +519,7 @@ class Waterside extends Bridge{
    }
   })
  }
- async arrive(v){
+ async arrive(v,rack){
   const p=this.shot,s=v.art.summer;
   v.turnAtBank(this.next);
   const end=seat(v);
@@ -517,11 +527,23 @@ class Waterside extends Bridge{
    if(s.boatlift&&s.k===3)s.whistle=v.clock;
    if(s.springsteps&&s.k===2)s.source(W.springRock.bowls[0],s.beckon[0],s.beckon[2],v.clock)
   }
-  let line=v.lineUp?.(this.next);
-  await this.move(v,'downstream',Math.ceil(.681*p.ms),t=>{
-   this.sight(v,p,end,t);
-   if(line&&!this.fast&&line.next().done)line=null
-  });
+  let line=v.lineUp?.(this.next),work=false;
+  try{
+   await this.move(v,'downstream',Math.ceil(.681*p.ms),t=>{
+    this.sight(v,p,end,t);
+    if(this.fast||t>.96)return;
+    // Do not build a goal and an obstacle together. Leave the first
+    // return frame free for the deck reset and camera change.
+    if(t<.052)return;
+    if(rack&&(!line||work)){
+     if(rack.next().done)rack=null;
+     work=false
+    }else if(line){
+     if(line.next().done)line=null;
+     work=true
+    }
+   })
+  }finally{line?.return?.();rack?.return?.()}
   v.setLens(0)
  }
  note(){
@@ -532,7 +554,7 @@ class Waterside extends Bridge{
 }
 W.waterRoute={junction};
 W.roundTheBend=(v,s)=>{
- if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps'||s.region==='flowerclock'||s.region==='firclock')&&s.ordinal===v.art.summer.k+2)
+ if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps'||s.region==='flowerclock'||s.region==='firclock'||s.region==='beegarden'||s.region==='dyebrook')&&s.ordinal===v.art.summer.k+2)
   return new Waterside(v,s);
  if(s.region==='bakehouse'&&v.key===s.region)return new SecondBatch(v);
  if(v.key!==s.region)return null;

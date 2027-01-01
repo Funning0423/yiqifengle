@@ -23,6 +23,10 @@ const path={
 };
 const ico=(name,size=22)=>'<svg viewBox="0 0 32 32" width="'+size+'" height="'+size+'" fill="'+(name==='star'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(name==='pause'?5:2.6)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path[name]+'"/></svg>';
 const specialShapes={
+  waxPrint:'<path d="M17 2a14 14 0 0 0 0 28" fill="#cf742a"/><path d="M17 6q-6-7-6 4-13-1-3 7-4 11 9 6Z" fill="#fff7d2"/>',
+  waxDust:'<path fill="#e48e25" d="m9 14 7 3v9l-7 4-7-4v-9zm14-12 7 3v9l-7 4-7-4V5z"/><path fill="#ffe99f" d="m9 16 6 2-6 5-6-4zm14-12 6 2-6 5-6-4z"/>',
+  shuttle:'<path d="M1 16q14-23 30 0Q16 39 1 16Z" fill="#9a5127"/><path d="M9 10h14v12H9z" fill="#20607a"/>',
+  washFlower:'<path fill="#2e6580" d="M2 2h28v28H2z"/><path fill="#fff4d9" d="M16 11q8-14 8 0 11-2 1 8 4 12-9 4-12 8-9-4Q-3 9 10 11 9-3 16 11"/>',
   printPlate:'<path fill="#204d54" d="M2 4h28v24H2z"/><path fill="#f6e5be" d="M4 6h24v20H4z"/><path fill="#68b8cc" d="M6 8h20v15H6z"/><path fill="#206873" d="m6 20 7-8 5 6 4-4 4 6v3H6z"/><circle cx="21" cy="11" r="2.6" fill="#ffe298"/>',
   filmLight:'<rect x="4" y="5" width="24" height="22" rx="2" fill="#985334"/><rect x="6" y="7" width="20" height="18" fill="#fff1cb"/><path fill="#4494a2" d="m7 22 7-9 4 6 3-2 4 5z"/><path fill="#326580" d="M13 2h6v9h-6z"/>',
   footLamp:'<path fill="#315455" d="M4 24h24v5H4zM10 18h12v7H10z"/><circle cx="16" cy="13" r="10" fill="#ce8037"/><circle cx="16" cy="13" r="7" fill="#ffdc79"/><circle cx="13" cy="11" r="3" fill="#fffad3"/>',
@@ -101,7 +105,9 @@ function iconGoal(k,s=status,frame){
   const icon=W.tokenIcon(group,+k[4]);if(icon)return '<img width="32" height="32" draggable="false" alt="" src="'+icon.url()+'">'
  }
 
- const desk=group==='flowerclock'?{moss:'collectedRain',beacons:'flowerCrown',deliveries:'seedNote'}:
+ const desk=group==='beegarden'?{moss:'waxDust',beacons:'bedWindow',deliveries:'waxPrint'}:
+  group==='dyebrook'?{moss:'collectedRain',beacons:'washFlower',deliveries:'shuttle'}:
+  group==='flowerclock'?{moss:'collectedRain',beacons:'flowerCrown',deliveries:'seedNote'}:
   group==='firclock'?{moss:'curledBark',beacons:'bedWindow',deliveries:'coneCord'}:
   group==='bakehouse'?{moss:'flourPile',beacons:'kilnFire',deliveries:W.dispatchFigure(k,s)==='deliveriesLoaf'?'freshLoaf':'breakfastBag'}:
   group==='darkroom'?{moss:'collectedRain',beacons:'filmLight',deliveries:'printPlate'}:
@@ -381,7 +387,8 @@ async function enter(s,fast,onward=false){
      }finally{stop?.rack?.close()}
      soundPlace(studio.key);
      }
-     await ride.arrive(studio);fast=ride.fast;studio.entering=!fast
+     await ride.arrive(studio,ride.stay&&props?onTheWay(s,props):null);
+     fast=ride.fast;studio.entering=!fast
     }finally{ride.dispose();crossing=null}
    }else{
     setCurtain(s.regionName);await sleep(fine(193));release();
@@ -432,13 +439,31 @@ window.addEventListener('wind-reserve',()=>{
  if(where==='admire'&&props){props.data.inset=inset;props.returnModel()}
 });
 function goalsOf(s,frame){return W.playCounters.rowGoals(s,frame)}
-// Spread mesh creation over the descent. Give the settled scene a
-// short, silent reveal instead of adding every prop on the same frame.
-function welcome(s,fast){
- if(studio.reduced||!W.Instruments)return;
+function counters(s){
  const plan=goalsOf(s).map(([k,v,figure])=>[k,figure||k,v]);
  plan.push(['sand','sand',s.moves],['pause','pause'],['guide','guide'],['explore','explore'],['hint','hint']);
  if(s.tool.kind)plan.push(['tool',s.tool.kind,s.tool.charges]);
+ return plan
+}
+// The previous room's counters are offscreen. Fit the new woodwork
+// there, before all 49 renderers are reactivated. The ordinary descent
+// still finishes the job when a crossing is shortened or skipped.
+function* onTheWay(s,rack){
+ try{
+  for(const entry of counters(s)){
+   if(!studio||studio.reduced||where!=='crossing'||rack!==props||
+     rack.site!==s.region||rack.root.active||s!==status)return;
+   if(entry.length<3)continue;
+   rack.prepare(...entry);yield
+  }
+ }catch(e){
+  console.warn('Counter fitting',e);
+  if(rack===props){rack.dispose();props=null}
+ }
+}
+function welcome(s,fast){
+ if(studio.reduced||!W.Instruments)return;
+ const plan=counters(s);
  let i=0,shown=false,failed=false;
  const start=fast?.583:.886;
  return t=>{
@@ -767,7 +792,7 @@ function journal(direction=0){
 // Select by region ID so the six newer routes and any future reordering
 // cannot pass an undefined index to the miniature mesh builder.
 const stampType={coast:2,snow:1,rail:0,cloud:0,spring:2,fjord:1,oasis:2,harbor:2,mossgarden:5,falls:4,summit:0,
- paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3,cloudrail:0,steamer:0,darkroom:0,playhouse:2,boatlift:2,springsteps:0,flowerclock:0,firclock:1};
+ paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3,cloudrail:0,steamer:0,darkroom:0,playhouse:2,boatlift:2,springsteps:0,flowerclock:0,firclock:1,beegarden:0,dyebrook:4};
 // The atlas only ever gets the numbers and stars of proven clears. A move
 // from the directory cannot mutate the trip, or borrow a trial's ledger.
 function visited(){
@@ -827,7 +852,7 @@ const shortPlace={coast:'灯塔',snow:'雪山',rail:'铁路',cloud:'云海',spri
  oasis:'绿洲',harbor:'白港',mossgarden:'苔庭',falls:'云瀑',summit:'茶室',paddy:'梯田',lagoon:'珊瑚湾',
  clocktown:'钟楼',lavender:'花坡',mirrorice:'冰湖',bamboo:'竹海',postwood:'邮局',windcourt:'风庭',canal:'水城',
  bistro:'餐厅',citrus:'橘园',library:'书屋',glassbay:'风铃铺',riverlight:'灯会',dawnvale:'岩谷',saltmirror:'盐湖',
- cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车',cloudrail:'云桥',steamer:'轮渡',darkroom:'相馆',playhouse:'剧场',boatlift:'水梯',springsteps:'泉阶',flowerclock:'花钟',firclock:'报时屋'};
+ cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车',cloudrail:'云桥',steamer:'轮渡',darkroom:'相馆',playhouse:'剧场',boatlift:'水梯',springsteps:'泉阶',flowerclock:'花钟',firclock:'报时屋',beegarden:'蜂园',dyebrook:'染花溪'};
 // Keep the name and the landform in one row on short phones, including
 // the last scroll position. The hit targets keep their physical size.
 function chartRibbon(){

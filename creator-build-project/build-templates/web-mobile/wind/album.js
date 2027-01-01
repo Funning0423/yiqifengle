@@ -456,7 +456,7 @@
   const lake=['coast','fjord','falls','harbor','lagoon','canal','glassbay','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood'];
   const ice=['snow','mirrorice'];
   const wheat=['rail','postwood','bistro','library','clocktown','cliffmarket','kitehouse'];
-  const colors=site==='flowerclock'?[0xe3b859,0x28634c]:site==='firclock'?[0xce7541,0x244b41]:site==='boatlift'?[0xd69354,0x245158]:site==='springsteps'?[0x93d5bf,0x2a6c6a]:site==='playhouse'?[0xd19245,0x296461]:site==='darkroom'?[0x7cc9cb,0x215575]:site==='cloudrail'?[0xd9ae71,0x8d573f]:site==='steamer'?[0x68b4b2,0x30617a]:site==='flowercart'?[0x538b84,0x396052]:site==='bakehouse'?[0xd19a65,0x864735]:site==='starcape'?[0x497092,0x32385d]:site==='kilnyard'?[0xc4875b,0x805544]:lake.includes(site)?[0x4bc4c6,0x136578]:ice.includes(site)?[0xf2f9fa,0x67b5d3]:
+  const colors=site==='beegarden'?[0xffc069,0x3a7157]:site==='dyebrook'?[0xeca44c,0x235f7c]:site==='flowerclock'?[0xe3b859,0x28634c]:site==='firclock'?[0xce7541,0x244b41]:site==='boatlift'?[0xd69354,0x245158]:site==='springsteps'?[0x93d5bf,0x2a6c6a]:site==='playhouse'?[0xd19245,0x296461]:site==='darkroom'?[0x7cc9cb,0x215575]:site==='cloudrail'?[0xd9ae71,0x8d573f]:site==='steamer'?[0x68b4b2,0x30617a]:site==='flowercart'?[0x538b84,0x396052]:site==='bakehouse'?[0xd19a65,0x864735]:site==='starcape'?[0x497092,0x32385d]:site==='kilnyard'?[0xc4875b,0x805544]:lake.includes(site)?[0x4bc4c6,0x136578]:ice.includes(site)?[0xf2f9fa,0x67b5d3]:
    wheat.includes(site)?[0xefba62,0x98542d]:site==='lavender'?[0xad8bd3,0x68669c]:
    site==='oasis'||site==='dawnvale'?[0xffcd7b,0xce7b3b]:site==='saltmirror'?[0x87dce6,0xfee2b3]:
     site==='cloud'||site==='summit'?[0xfff9e9,0x8ab8e1]:[0xa2cd62,0x457553];
@@ -690,6 +690,10 @@
     piece(2,.095,.105,-.048,.687,39,0);piece(0,-.106,-.025,.097,.612,13,8);break;
    case 'flowerclock':
     piece(0,-.053,.067,-.054,.772,57,5);piece(3,.178,.172,.068,.471,27,19);break;
+   case 'beegarden':
+    piece(2,-.09,.045,-.036,.671,67,9);piece(0,.151,.144,.057,.571,37,-24);break;
+   case 'dyebrook':
+    piece(0,.012,.079,0,.701,53,8);piece(5,-.161,.154,.084,.511,36,18);break;
    case 'firclock':
     piece(3,-.147,.057,0,.673,47,0);piece(1,.087,.129,.089,.686,39,-18);break;
    case 'springsteps':

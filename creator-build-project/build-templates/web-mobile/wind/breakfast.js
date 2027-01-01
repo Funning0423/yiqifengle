@@ -304,9 +304,9 @@ function spray(g,x,y,z,w,angle,rise,hue,flare=0){
    tint(hue,.742+u*.247+.133*sin(PI*v)-b*.077)]
  })
 }
-function pulse(o,target){
+function pulse(o,target,second=null){
  const {s,k}=o;
- W.driveDesk(s,target,s.pastry?.76:.93,s.pastry?2.49:2.27);
+ W.driveDesk(s,target,s.pastry?.76:.93,s.pastry?2.49:2.27,second);
  s.reset=(v,t)=>{
   s.prints.clear();s.exitAt=-1;s.hitCount=0;s.spin=0;s.angle=0;s.flash=-11;
   s.held=false;s.released=-10;s.ticked=t;s.lastWhirl=t;

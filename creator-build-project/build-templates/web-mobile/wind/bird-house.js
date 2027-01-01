@@ -133,7 +133,7 @@ function perch(o){
  });
  mount(other,M.packet(0),0,0,0,1);
  const reply=part('带着花瓣的回信',false,n=>{
-  n.active=!s.transit;
+  n.active=!s.transit&&!s.sent;
   const v=replyPose(s);
   n.setPosition(...v.p);n.setRotationFromEuler(v.pitch,v.yaw,v.roll)
  });

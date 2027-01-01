@@ -228,7 +228,7 @@ function drive(o){
   reset(v,t);s.delayed=-41;s.voice=0;s.replied=0;s.echo=false;
   s.glance=s.nod=s.sway=s.whistle=s.awake=s.spread=0;s.stroke=.484;
   s.inhale=s.exhale=.15;s.last=t;s.final=0;s.side=0;
-  s.observed=v.petals||0;s.replyAt=-10;s.lastCellX=0;s.override=null;
+  s.observed=v.petals||0;s.replyAt=-10;s.lastCellX=0;s.override=null;s.sent=false;
   s.handover=0;s.transit=false;s.slide=s.chin=0
  };
  s.reset({},0);

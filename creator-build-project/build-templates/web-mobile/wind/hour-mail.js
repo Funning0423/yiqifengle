@@ -64,7 +64,7 @@ function roller(){
  for(let j=0;j<2;j++)g.ball(j?.087:-.087,.071,0,.011,.024,.024,amber,7,5);
  return g
 }
-function packet(i=0){
+function packet(i=0,finish){
  const g=new Shape,base=i?0x9dbb59:0xbace75;
  // Fold a glossy leaf across a white letter without introducing a word.
  slab(g,0,0,0,.67,.051,.453,.047,0x537448,base,0x375544,.016,4);
@@ -75,9 +75,10 @@ function packet(i=0){
    return [x,.064+.046*sin(PI*u)+.026*u+.021*(i?1:-1)*j*u,z,
     mix(0x468451,base,.167+.633*u+.167*v)]
   });
-  g.tube([j*.278,.083,-.118],[0,.128,.043],.007,.008,0xf3df8e,5)
+  g.tube([j*.278,.083,-.118],[0,finish?.117:.128,.043],.007,.008,0xf3df8e,5)
  }
- const seal=new Shape;H.petal(seal,0,.119,.051,.113,5,0xff7137,red,.53);
+ const seal=new Shape;
+ if(finish)finish(seal);else H.petal(seal,0,.119,.051,.113,5,0xff7137,red,.53);
  mount(g,seal,0,0,0,1);
  return g
 }

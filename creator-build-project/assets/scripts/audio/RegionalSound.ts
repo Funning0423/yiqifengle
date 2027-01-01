@@ -282,12 +282,13 @@ class RegionalSound {
  }
  // One accent per visible gesture. Skip overlapping callbacks and
  // inactive sets. Restoring a saved pose never schedules an accent.
- sceneAccent(site:string,pan=0){
+ sceneAccent(site:string,pan=0,motion=''){
   if(site!==this.name||site!==this.atlas||!this.running()||this.gain<=0)return;
-  const id=PROPS[site]?.accent;
+  const id=site==='beegarden'&&motion==='syrup'?'waxDrop':site==='beegarden'&&motion==='cap'?'waxCap':
+   site==='dyebrook'&&motion==='roll'?'wetRoll':site==='dyebrook'&&motion==='press'?'dyePress':PROPS[site]?.accent;
   if(!id||this.voices.some(v=>v.lane==='accent'&&!v.cut))return;
   const t=this.c.currentTime;
-  const data=this.clip('accent',()=>accent(id));
+  const data=this.clip('accent-'+id,()=>accent(id));
   this.sound('accent',id,data,id==='loaf'?.182:.153,Number.isFinite(pan)?pan:0);
   this.hush=Math.max(this.hush,t+.402);
   this.eventAt=Math.max(this.eventAt,t+.93)

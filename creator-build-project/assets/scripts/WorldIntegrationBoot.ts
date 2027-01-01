@@ -1278,7 +1278,7 @@ export class WorldIntegrationBoot extends Component {
   soundPlace:(region:string)=>regionalSound.mount(region),
   brush:(cell:number,dx:number,dy:number)=>cell<0?regionalSound.lift():regionalSound.contact(cell,dx,dy),
   turn:(site:string,speed:number,pan?:number)=>regionalSound.turn(site,speed,pan),
-  sceneAccent:(site:string,pan?:number)=>regionalSound.sceneAccent(site,pan),
+  sceneAccent:(site:string,pan?:number,motion?:string)=>regionalSound.sceneAccent(site,pan,motion),
   wave:(action:string,tier:number,column:number)=>regionalSound.clear(action,tier,column),
   ear:/(?:[?&])qfHooks=1(?:&|$)/.test((globalThis as any).location?.search||'')?()=>regionalSound.snapshot():undefined,
   canPlayTravelFx:()=>{const a=GameAudio.instance;return !!a?.canPlayAmbience()&&!a.isSfxMuted();},

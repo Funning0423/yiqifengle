@@ -108,9 +108,10 @@ class Batch{
   if(!this.live)return;
   this.progress=t;
   if(!this.voiced&&this.index===0&&this.top&&t>=.079&&
-    (this.key==='bakehouse'||this.key==='flowercart'||this.key==='boatlift'||this.key==='springsteps'||this.key==='flowerclock'||this.key==='firclock')){
+    (this.key==='bakehouse'||this.key==='flowercart'||this.key==='boatlift'||this.key==='springsteps'||this.key==='flowerclock'||this.key==='firclock'||this.key==='beegarden'||this.key==='dyebrook')){
    this.voiced=true;
-   if(typeof window!=='undefined')window.__windHost?.sceneAccent?.(this.key,this.source?clip(this.mean/5.5,-.443,.443):this.key==='flowercart'?-.137:this.loaves?-.361:.267)
+   if(typeof window!=='undefined')window.__windHost?.sceneAccent?.(this.key,this.source?clip(this.mean/5.5,-.443,.443):this.key==='flowercart'?-.137:this.loaves?-.361:.267,
+    this.key==='dyebrook'?'roll':this.key==='beegarden'?([...this.entries.values()].some(k=>!k.under&&k.type===5)?'syrup':'cap'):'')
   }
   this.pull=(this.waiting?1:.89+.11*ramp(0,.19,t))*(this.hold?1:1-ramp(.43,1,t));
   this.puff=(.83+.17*ramp(0,.17,t))*(1-ramp(.34,.86,t));

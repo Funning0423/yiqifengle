@@ -490,6 +490,26 @@
         "flowerclock"
       ],
       "memento": "有花香的回信"
+    },
+    {
+      "id": "beegarden",
+      "name": "溪上蜂园",
+      "short": "蜂园",
+      "count": 5,
+      "requires": [
+        "firclock"
+      ],
+      "memento": "一朵蜡花"
+    },
+    {
+      "id": "dyebrook",
+      "name": "染花溪",
+      "short": "染花溪",
+      "count": 5,
+      "requires": [
+        "beegarden"
+      ],
+      "memento": "洗出来的晚霞"
     }
   ],
   "stages": [
@@ -13965,6 +13985,544 @@
       "tool": null,
       "note": "叶子信里多了一片花瓣。我把它举到窗前，整座湖都变成了金色。",
       "failHint": "送两只松果，推开三扇窗，找油灯。"
+    },
+    {
+      "id": "r54-beegarden-01",
+      "region": "beegarden",
+      "ordinal": 1,
+      "name": "给蜜蜂带路",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        9606,
+        9620,
+        9601
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 10,
+          "type5": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "花瓣飞过矮矮的墙，小蜜蜂替我把门推开了。",
+      "failHint": "找小蜜蜂和蜂蜜。"
+    },
+    {
+      "id": "r54-beegarden-02",
+      "region": "beegarden",
+      "ordinal": 2,
+      "name": "抹一抹窗子",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        9659,
+        9661,
+        9652
+      ],
+      "config": {
+        "moves": 20,
+        "goals": {
+          "moss": 12,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [
+          10,
+          16,
+          17,
+          18,
+          22,
+          23,
+          25,
+          26,
+          30,
+          31,
+          32,
+          38
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "擦掉一点碎蜡，就能看见山上的窗。",
+      "failHint": "抹掉碎蜡，找蓝提桶。"
+    },
+    {
+      "id": "r54-beegarden-03",
+      "region": "beegarden",
+      "ordinal": 3,
+      "name": "叶子底下",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9719,
+        9701,
+        9710
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "chimes": 2,
+          "type3": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          15,
+          17,
+          33
+        ],
+        "starters": [
+          {
+            "index": 16,
+            "special": "row"
+          }
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 10,
+            "mate": 24,
+            "hits": 2
+          },
+          {
+            "index": 24,
+            "mate": 10,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "有三个小脑袋，倒着看我。",
+      "failHint": "翻开三扇木窗，摇铃，找薄荷叶。"
+    },
+    {
+      "id": "r54-beegarden-04",
+      "region": "beegarden",
+      "ordinal": 4,
+      "name": "留一半给你",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9751,
+        9756,
+        9754
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "parcels": 3,
+          "type4": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 12,
+              "layers": 1
+            },
+            {
+              "index": 22,
+              "layers": 1
+            },
+            {
+              "index": 36,
+              "layers": 2
+            }
+          ],
+          "routes": [
+            [
+              38,
+              31,
+              32,
+              25,
+              18,
+              17,
+              10,
+              9,
+              2
+            ]
+          ],
+          "route": [
+            38,
+            31,
+            32,
+            25,
+            18,
+            17,
+            10,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "半朵花安安静静，半朵花还在风里。",
+      "failHint": "送一方蜡印，打开木匣，找红莓。"
+    },
+    {
+      "id": "r54-beegarden-05",
+      "region": "beegarden",
+      "ordinal": 5,
+      "name": "溪边有一朵花",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "story",
+      "seedBank": [
+        9803,
+        9806,
+        9802
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type2": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          10,
+          24,
+          38
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              30,
+              23,
+              22,
+              15,
+              16,
+              9,
+              2
+            ],
+            [
+              39,
+              32,
+              25,
+              26,
+              19,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            30,
+            23,
+            22,
+            15,
+            16,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我把两半拼在一起。一朵蜡花，漂过了小溪。",
+      "failHint": "合上两方蜡印，翻开木窗，找白蜡花。"
+    },
+    {
+      "id": "r55-dyebrook-01",
+      "region": "dyebrook",
+      "ordinal": 1,
+      "name": "蓝色的风",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        9852,
+        9853,
+        9855
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 11,
+          "type3": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "风一来，蓝布底下露出一双小脚。原来是两只夹子。",
+      "failHint": "找线团和夹子。"
+    },
+    {
+      "id": "r55-dyebrook-02",
+      "region": "dyebrook",
+      "ordinal": 2,
+      "name": "云朵浮上来",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        9910,
+        9913,
+        9903
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "moss": 11,
+          "type1": 11
+        },
+        "roots": [],
+        "moss": [
+          8,
+          9,
+          10,
+          12,
+          16,
+          17,
+          18,
+          23,
+          24,
+          25,
+          31
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我在溪边打了个喷嚏，泡沫都跑到对岸去了。",
+      "failHint": "揉开泡沫，找小白鱼。"
+    },
+    {
+      "id": "r55-dyebrook-03",
+      "region": "dyebrook",
+      "ordinal": 3,
+      "name": "白花在哪里",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        9982,
+        9995,
+        9984
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "chimes": 2,
+          "type2": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          22,
+          17,
+          26
+        ],
+        "starters": [
+          {
+            "index": 31,
+            "special": "row"
+          }
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 16,
+            "mate": 30,
+            "hits": 2
+          },
+          {
+            "index": 30,
+            "mate": 16,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "布上起了一层雾。那朵白花，从雾里钻了出来。",
+      "failHint": "洗出三处花纹，摇铃，找黄花。"
+    },
+    {
+      "id": "r55-dyebrook-04",
+      "region": "dyebrook",
+      "ordinal": 4,
+      "name": "梭子请让一让",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        10002,
+        10005,
+        10001
+      ],
+      "config": {
+        "moves": 25,
+        "goals": {
+          "deliveries": 1,
+          "parcels": 2,
+          "type4": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 16,
+              "layers": 2
+            },
+            {
+              "index": 39,
+              "layers": 1
+            }
+          ],
+          "routes": [
+            [
+              36,
+              29,
+              30,
+              31,
+              24,
+              25,
+              18,
+              11,
+              12,
+              5
+            ]
+          ],
+          "route": [
+            36,
+            29,
+            30,
+            31,
+            24,
+            25,
+            18,
+            11,
+            12,
+            5
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "小梭子钻过一条蓝河，把山和水牵到了一起。",
+      "failHint": "送一把小梭子，打开木匣，找陶罐。"
+    },
+    {
+      "id": "r55-dyebrook-05",
+      "region": "dyebrook",
+      "ordinal": 5,
+      "name": "把湖挂在风里",
+      "contentRevision": "wind-wax-1",
+      "intendedBand": "story",
+      "seedBank": [
+        10052,
+        10051,
+        10058
+      ],
+      "config": {
+        "moves": 28,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "chimes": 2
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          15,
+          24,
+          32
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              36,
+              29,
+              22,
+              23,
+              16,
+              17,
+              10,
+              3
+            ],
+            [
+              40,
+              33,
+              26,
+              25,
+              18,
+              19,
+              12,
+              5
+            ]
+          ],
+          "route": [
+            36,
+            29,
+            22,
+            23,
+            16,
+            17,
+            10,
+            3
+          ]
+        }
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 37,
+            "mate": 39,
+            "hits": 2
+          },
+          {
+            "index": 39,
+            "mate": 37,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "我把两片布晾在一起。湖上的风又吹来了。",
+      "failHint": "让两把小梭子靠岸，洗出花纹，摇铃。"
     }
   ]
 }

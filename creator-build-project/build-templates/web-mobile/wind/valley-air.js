@@ -21,7 +21,7 @@ function cloud(g,x,y,z,w,h,r,seed){
   return [x+w*c*p,y+h*height,z+r*s*p,colour]
  })
 }
-function* mountains(o,centre){
+function* mountains(o,centre,wideBend=false){
  const {part,shift}=o;
  const sky=shift(0xd1e5e6,0xa6d9e5);
  const hills=part('远岸 · 日光翻过山脊'),vapour=part('远岸 · 从水谷升起的白云');
@@ -68,7 +68,10 @@ function* mountains(o,centre){
  const rng=random(812906);
  const leads=[[-9.714,14.036,-48.1,.783],[17.08,16.763,-48.2,.645],
   [-29,14.87,-39.17,.891],[33.5,11.93,-29.6,1.162],
-  [-47.8,10.87,-21,1.14],[-46,13.79,17,.813],[52,12.19,2,.792]];
+  [-47.8,10.87,-21,1.14],
+  // Both workshops look at the same western cloud. Keep the whole
+  // bank beyond the furthest orbit of the downriver table.
+  wideBend?[-57.667,14.218,27.633,.813]:[-46,13.79,17,.813],[52,12.19,2,.792]];
  for(const [x,y,z,w] of leads){
   yield;
   for(let i=0;i<9;i++){

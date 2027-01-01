@@ -6,7 +6,7 @@
 const A=require('node:assert/strict');
 const local=require('node:fs').existsSync(__dirname+'/../client/wind/landscape.js'),lib=local?'../client/wind/':'./';
 global.window=global;
-for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','way-close','tokens-flowerclock','tokens-firclock','tokens-boatlift','azurite','starcape','glowwood','provision','service-pieces','charms','instruments','studio']){
+for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','loom-bank','wax-hollows','wax-drift','wax-reel','honey-flight','weft-path','wax-valley','wax-route','way-close','tokens-flowerclock','tokens-firclock','tokens-wax','tokens-boatlift','azurite','starcape','glowwood','provision','service-pieces','charms','instruments','studio']){
  require(lib+name+'.js')
 }
 const W=global.WindSpace;
@@ -49,10 +49,13 @@ async function passage(key){
  const actors=[lock?'水梯 · 走出小剧场的船':'泉 · 漂走的小花托 0',stash];
  if(key==='flowerclock')actors.splice(0,2,'花钟 · 窗前的燕尾邮斗','花钟 · 第一封信');
  else if(key==='firclock')actors.splice(0,2,'窗台收到的邮斗','报时屋 · 备用松果');
+ else if(key==='beegarden')actors.splice(0,2,'蜂园 · 木盘','蜂园 · 蜡印 左','蜂园 · 蜡印 右');
+ else if(key==='dyebrook')actors.splice(0,2,'晒布架 · 梭匣','染花溪 · 小梭 左','染花溪 · 小梭 右');
  else if(!lock)actors.push('泉 · 漂走的小花托 1','泉 · 漂走的小花托 2');
  const actions=actors.map(name=>art.parts.find(g=>g.name===name).animate);
  const state={},root={},cam={},times=[];
- const v=Object.assign(new W.ChapterSpace(cc,key),{cc,key,art,root,eye,cam,state,reduced:false,clock:10,
+ const v=Object.assign(new W.ChapterSpace(cc,key),{cc,key,art,cells:art.cells,root,eye,cam,state,reduced:false,clock:10,
+  draw(name,g){A(g.positions?.length>0||'key' in g);return new Node(name)},
   mesh(shape){A(shape.positions.length>0);return {key:shape.name}},
   playPitch:art.playPitch,studying:false,sync(t){A.deepEqual(t,[])},reserve:0});
  function read(){
@@ -110,6 +113,8 @@ async function passage(key){
   A.equal(new Set(v.stock).size,49);
   A(v.stock.every(n=>retired.has(n)));
   for(const [,name]of v.trimKeys(next))A(v.meshes.has(name),key+' '+name);
+  for(const a of v.ornaments)A(!a.active);
+  for(const p of v.strands||[])A(!p.cord.active&&!p.star.active);
   A.equal(s.k,k+1);A.equal(s.handover,0);A.equal(art,v.art);A.equal(v.root,root);
   A.equal(state.status,'playing');A.equal(state.turn,0);A.deepEqual(state.docked,[]);
   const after=rows.at(-1);
@@ -123,4 +128,4 @@ async function passage(key){
  return {key,legs,times,samples:rows.reduce((a,x)=>a+x.steps+1,0)}
 }
 module.exports=passage;
-if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps','flowerclock','firclock'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});

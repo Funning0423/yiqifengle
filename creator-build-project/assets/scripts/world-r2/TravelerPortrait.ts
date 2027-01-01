@@ -269,7 +269,17 @@ function breezeBob(g:Fiber){
   const tint=silk(a,h+under,gloss,u*12.87+side*.49,v,1-.95*back);
   const bend=ell((h-102+11*cos(4.1*a)+7*ridge)/17.17,0);
   const gleam=wavelet*ridge*ridge*(.088*bend+.069*ell((h-48-3*ridge)/11,0));
-  const light=mix(tint,pearl,gleam);
+  // The comb lines cross below the fringe at different heights.
+  // Roll the stronger glint under its neighbour, leaving the exposed
+  // crown and the curl unaltered. Both coordinates follow her head.
+  const veil=side>0?
+     .204*ell((u-.061)/.046,(v-.447)/.086)
+    +0.139*ell((u-.207)/.049,(v-.219)/.068)
+    -.115*ell((u-.144)/.029,(v-.465)/.066):
+     .362*ell((u-.046)/.045,(v-.320)/.095)
+    +0.244*ell((u-.319)/.067,(v-.156)/.074)
+    -.095*ell((u-.168)/.034,(v-.368)/.096);
+  const light=mix(mix(tint,pearl,gleam),shade,1.343*veil);
   return [x,h+under,z,mul(light,(1-.19*back)*(1-.112*sideLight*part))];
  },52);
  // The fringe sweeps over a close-fitting indigo crown. It must
@@ -432,7 +442,7 @@ function isolateCostume(trial:boolean,body:MeshRenderer,fitHands?:ReturnType<typ
   }
  }
  const mesh=new Mesh();mesh.name=m.name;
- cutSleeves(m,data);
+ cutSleeves(m,data,trial);
  if(trial){
   // Warm, occluded bounce beneath the jaw on the five neck rings.
   const v=s.vertexBundles[0].view;

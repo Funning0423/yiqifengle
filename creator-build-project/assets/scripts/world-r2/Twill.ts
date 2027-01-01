@@ -9,7 +9,47 @@ const RGB=[.993,.731,.319] as const;
 export function pigment(k:number,out:Float32Array,i:number){
  out[i]=min(1,RGB[0]*(.28+.74*k));out[i+1]=min(1,RGB[1]*(1.1*k-.102));out[i+2]=min(1,RGB[2]*(.41+.62*k));
 }
-export function cutSleeves(m:Mesh,data:Uint8Array){
+// Only the warm-window fitting uses the contact terms below. They
+// follow the real 9-point bib, woven braces and four rings of the sash.
+// All distances are in metres; coincident seams share the same light.
+function pinnyLight(p:Float32Array,a:number,x:number,y:number,z:number,nx:number,ny:number,nz:number){
+ const top=smooth((y-1.126)/.027);
+ const fold=smooth((1.235-y)/.09);
+ const front=smooth((z+.033)/.064);
+ const key=ny*.51-nx*.32+nz*.246;
+ const shoulder=smooth((y-1.29)/.082);
+ const bounce=smooth((y-1.17)/.17)*front;
+ // The nine columns run to each edge of the bib before turning into
+ // the two straps. Broader folds die out towards the neckline. A single
+ // pleat should catch the sun on one side and reflected gold on the other.
+ const gather=.058*fold*Math.cos(103*x+11*y-1.7);
+ const roll=smooth((abs(x)-.036)/.042);
+ const seam=smooth((y-1.321)/.025);
+ const shadow=smooth((1.294-y)/.106);
+ const face=.798+.247*key+.049*smooth((key+.16)*2.31)+.024*bounce+gather-
+  .119*(1-top)-.076*roll-.043*shadow+.035*seam;
+ const strap=.834+.185*key+.048*smooth((key+.11)*2.61)+.035*shoulder-
+  .063*(1-top)-.046*roll;
+ const strip=smooth((y-1.344)/.019)*front+1-front;
+ const c=face+(strap-face)*strip;
+ p[a+14]=min(1,c+.061);p[a+15]=min(1,c+.013);p[a+16]=min(1,c-.066)
+}
+function lampFold(x:number,y:number,z:number,k:number){
+ // A turned pinny casts its narrowest shadow where the brace rests
+ // against the bodice. It softens down the side seam. Keep the original
+ // shoulder colour through the armscye to meet the moving sleeve.
+ const a=abs(x),h=smooth((y-1.331)/.045);
+ const near=smooth((.099-a)/.018);
+ const band=1-smooth(abs(a-.075+.006*h)/.036);
+ const front=smooth((z+.041)/.082);
+ const edge=(1-smooth(abs(y-1.337)/.033))*front*(1-smooth((a-.064)/.026));
+ const tuck=1-smooth((y-1.126)/.083);
+ const down=1-smooth(abs(y-1.382)/.025);
+ const low=1-smooth((y-1.178)/.123);
+ const gathers=.026*low*Math.cos(x*121+z*41+5.5*y);
+ return k-.094*tuck-.042*down*near+gathers-near*(.062*band+.047*edge)
+}
+export function cutSleeves(m:Mesh,data:Uint8Array,trial=false){
  const s=m.struct,b=s.vertexBundles[0],v=b.view,iv=s.primitives[0].indexView!;
  if(v.count!==4779||v.stride!==68||b.attributes[5].format!==gfx.Format.RGB32F||iv.stride!==2)throw Error('B garment changed');
  const p=new Float32Array(data.buffer,data.byteOffset+v.offset,v.length/4);
@@ -23,9 +63,11 @@ export function cutSleeves(m:Mesh,data:Uint8Array){
   let k=.82+.13*facing+.108*smooth((facing+.09)*4);
   if(abs(w-.11)<.002||(i>=60&&i<188)){
    // Warm bounce under the collar, not a second dye.
+   if(trial&&i>=188)k=lampFold(x,y,z,k);
    pigment(k*(1-.115*smooth((y-1.352)*40)),p,a+14);
   }else if(abs(w-.07)<.002){
-   p[a+14]=1.016*k;p[a+15]=.949*k;p[a+16]=.828*k;
+   if(trial)pinnyLight(p,a,x,y,z,l,n,q);
+   else{p[a+14]=1.016*k;p[a+15]=.949*k;p[a+16]=.828*k}
   }else{
    const shadow=.16*smooth((-n+.12)*2)+.20*smooth((y-1.38)*14);
    const c=min(1,k+.112-shadow);
@@ -299,7 +341,17 @@ export function stitch(visual:Node,body:MeshRenderer,tree:Node[],owned:Mesh[]){
     // space, so it also follows a raised or lowered sleeve.
     const rim=innerCap ? .024*smooth((a.z-P[o+2]-.004)/.027) : 0;
     const sleeveShade=innerCap*smooth(.89+dy)*(.073+.017*side-rim);
-    const k1=k0+unroll*(root-k0+.38*shade-sleeveShade);
+    let k1=k0+unroll*(root-k0+.38*shade-sleeveShade);
+    if(soften&&d>29&&d<196){
+     // The sleeve head rolls towards the window past the contact seam.
+     // Two long gathers die out before the elbow starts to bend.
+     const spread=smooth((d-29)/47)*smooth((196-d)/103);
+     const open=smooth(.16+side*dx+.21*dy);
+     const lint=1-smooth(abs(d-92+34*dz-23*side*dx)/34);
+     const groove=1-smooth(abs(d-58+21*dz-19*side*dx)/19);
+     const shadow=1-smooth((dy+.87)*1.26);
+     k1+=spread*(open*(.029*lint-.037*groove+.27*gather[i])-.067*shadow)
+    }
     pigment(k1,C,g);if(detail===3){C[g+1]=.848;C[g+2]=.534}
     C[g+3]=1;
    }

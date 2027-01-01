@@ -167,7 +167,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds'||k==='deliveriesLetter'||k==='deliveriesPaper')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds'||k==='deliveriesLetter'||k==='deliveriesPaper'||k==='deliveriesMate')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -417,8 +417,8 @@ function rowGoals(s,frame){
  return s.targets.map(({key,remaining})=>[key,frame?.goalsAfter?.[key]??remaining,goalKey(s,key,frame)])
 }
 function railSpace(s,inset){
-  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
-  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region);
+  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
+  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region);
   return {room,track,floorInset:inset-room}
 }
 W.playCounters=Object.freeze({goalKey,rowGoals,railSpace});

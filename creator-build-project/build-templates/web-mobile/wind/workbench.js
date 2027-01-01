@@ -4,13 +4,15 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
+const wax=site=>site==='beegarden'||site==='dyebrook';
 const clocks=site=>site==='flowerclock'||site==='firclock';
 const nursery=site=>site==='boatlift'||site==='springsteps';
 const paperStage=site=>site==='darkroom'||site==='playhouse';
-W.atDesk=site=>clocks(site)||nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
+W.atDesk=site=>wax(site)||clocks(site)||nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
 // Keep the two-lane variant keyed to the original route. A lone second
 // parcel after the first dock is not a new one-route mission.
 function cargoRole(site,count,second=false){
+ if(wax(site))return second?'deliveriesMate':null;
  if(paperStage(site))return second?'deliveriesPaper':null;
  if(site==='flowerclock')return second||count===1?'deliveriesLetter':null;
  if(count!==1)return null;
@@ -224,6 +226,7 @@ function inlay(site,key,held){
  return g
 }
 W.deskMark=(key,site,held=false)=>{
+ if(wax(site))return W.loomBank.mark(key,site,held);
  if(clocks(site))return inlay(site,key,held);
  if(nursery(site))return W.nursery.mark(site,key,held);
  if(paperStage(site))return W.paperMarks.mark(site,key,held);
@@ -272,6 +275,7 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(wax(site))return W.loomBank.dispatch(site,scope);
  if(site==='flowerclock')return W.hourMail.packet(scope?1:0);
  if(site==='firclock')return W.woodBird.travellingCone();
  if(nursery(site))return W.nursery.load(scope);
@@ -314,6 +318,7 @@ W.deskDispatch=(site,scope=false)=>{
  return g
 };
 W.deskBox=site=>{
+ if(wax(site))return W.loomBank.crate(site,false);
  if(site==='flowerclock')return W.nursery.crate('springsteps');
  if(site==='firclock'){
   const g=new Shape;
@@ -356,6 +361,7 @@ W.deskBox=site=>{
  return g
 };
 W.deskTrack=(site,cells,list,lane=0)=>{
+ if(wax(site))return W.loomBank.track(site,cells,list,lane);
  const g=new Shape(),kiln=site==='kilnyard';
  const ground=site==='bakehouse'?(lane?0xab4c33:0x37716b):site==='flowercart'?(lane?0x316c77:0xb13c36):kiln?(lane?0x974e39:0x3c7461):(lane?0xb78c5f:0x60abb2);
  for(let j=1;j<list.length;j++){
@@ -488,6 +494,7 @@ function clockBlock(){
  return g
 }
 W.deskRest=site=>{
+ if(wax(site))return W.loomBank.rest(site);
  if(clocks(site))return site==='flowerclock'?gardenLeaf():clockBlock();
  const g=new Shape(),kiln=site==='kilnyard';
  const a=morningSite(site)?0x664133:kiln?0x614033:0x264366,
@@ -580,14 +587,16 @@ W.lanternCore=g=>g.turned(0,0,0,[[.338,.135,()=>0xff7c35],[.412,.454,()=>0xfff4a
 
 // The small object has its own axis. A press on a cell, a button or
 // a different finger must never start or finish a rotation.
-W.driveDesk=(s,target,drag=1,friction=1.91)=>{
+W.driveDesk=(s,target,drag=1,friction=1.91,second=null)=>{
  const {hypot,exp,abs}=Math,ease=(a,b,v)=>W.smooth((v-a)/(b-a));s.beckon=target.slice();
  s.pulse=t=>{s.flash=t;s.hitCount++};
- s.touch=(ray,t,apply)=>{
-  if(s.exitAt>=0)return false;
-  const {o,d}=ray,[x,y,z]=target,dx=x-o.x,dy=y-o.y,dz=z-o.z;
+ const near=({o,d},p)=>{
+  const dx=p[0]-o.x,dy=p[1]-o.y,dz=p[2]-o.z;
   const u=(dx*d.x+dy*d.y+dz*d.z)/max(1e-6,d.x*d.x+d.y*d.y+d.z*d.z);
-  if(u<=0||hypot(dx-u*d.x,dy-u*d.y,dz-u*d.z)>.947)return false;
+  return u>0&&hypot(dx-u*d.x,dy-u*d.y,dz-u*d.z)<=.947
+ };
+ s.touch=(ray,t,apply)=>{
+  if(s.exitAt>=0||!near(ray,target)&&!(second&&near(ray,second)))return false;
   if(apply&&t-s.flash>.17){
    s.pulse(t);s.spin=s.reduced?0:(5.83*drag);s.released=t
   }

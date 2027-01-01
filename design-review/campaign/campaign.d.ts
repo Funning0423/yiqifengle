@@ -2,7 +2,7 @@ export = WindCampaign;
 export as namespace WindCampaign;
 
 declare namespace WindCampaign {
-  type Region = 'coast'|'snow'|'rail'|'cloud'|'spring'|'fjord'|'oasis'|'harbor'|'mossgarden'|'falls'|'summit'|'paddy'|'lagoon'|'clocktown'|'lavender'|'mirrorice'|'bamboo'|'postwood'|'windcourt'|'canal'|'bistro'|'citrus'|'library'|'glassbay'|'riverlight'|'dawnvale'|'saltmirror'|'cliffmarket'|'bluegrotto'|'atoll'|'kitehouse'|'airfield'|'millrace'|'glasshouse'|'whitesail'|'reedbank'|'glowwood'|'kilnyard'|'starcape'|'bakehouse'|'flowercart'|'cloudrail'|'steamer'|'darkroom'|'playhouse'|'boatlift'|'springsteps'|'flowerclock'|'firclock';
+  type Region = 'coast'|'snow'|'rail'|'cloud'|'spring'|'fjord'|'oasis'|'harbor'|'mossgarden'|'falls'|'summit'|'paddy'|'lagoon'|'clocktown'|'lavender'|'mirrorice'|'bamboo'|'postwood'|'windcourt'|'canal'|'bistro'|'citrus'|'library'|'glassbay'|'riverlight'|'dawnvale'|'saltmirror'|'cliffmarket'|'bluegrotto'|'atoll'|'kitehouse'|'airfield'|'millrace'|'glasshouse'|'whitesail'|'reedbank'|'glowwood'|'kilnyard'|'starcape'|'bakehouse'|'flowercart'|'cloudrail'|'steamer'|'darkroom'|'playhouse'|'boatlift'|'springsteps'|'flowerclock'|'firclock'|'beegarden'|'dyebrook';
   type Status = 'playing'|'won'|'lost';
   type Special = 'row'|'column'|'bomb'|'color'|null;
   type GoalKey = 'parcels'|'deliveries'|'beacons'|'chimes'|'roots'|'moss'|'lines'|'specials'|'type0'|'type1'|'type2'|'type3'|'type4'|'type5';

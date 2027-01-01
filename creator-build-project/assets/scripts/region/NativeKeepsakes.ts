@@ -64,7 +64,9 @@ const theme={
  boatlift:[49,0xbeced0,0x346570,0xc68454,0x523b31,0xe8a34e,0x42745e],
  springsteps:[50,0xcfe5df,0x278882,0xffebcc,0x715638,0xf2c269,0x608b5a],
  flowerclock:[51,0xbedfaa,0x39885d,0xfff0c6,0x754326,0xf6b742,0x457953],
- firclock:[52,0xe6bc7e,0x315e50,0xffedc7,0x64391e,0xf6b35a,0x5b8465]
+ firclock:[52,0xe6bc7e,0x315e50,0xffedc7,0x64391e,0xf6b35a,0x5b8465],
+ beegarden:[53,0xe0ca83,0x517a54,0xfff0cc,0x723d29,0xffba4c,0x86ad60],
+ dyebrook:[54,0x9ac6cb,0x27637a,0xfff6da,0x694132,0xe7974b,0x538789]
 };
 const ids=Object.keys(theme);
 class Shape{
@@ -2766,7 +2768,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds'||k==='deliveriesLetter'||k==='deliveriesPaper')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds'||k==='deliveriesLetter'||k==='deliveriesPaper'||k==='deliveriesMate')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -3016,8 +3018,8 @@ function rowGoals(s,frame){
  return s.targets.map(({key,remaining})=>[key,frame?.goalsAfter?.[key]??remaining,goalKey(s,key,frame)])
 }
 function railSpace(s,inset){
-  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
-  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock'].includes(s.region);
+  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
+  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region);
   return {room,track,floorInset:inset-room}
 }
 W.playCounters=Object.freeze({goalKey,rowGoals,railSpace});

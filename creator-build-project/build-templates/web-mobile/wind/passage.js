@@ -733,6 +733,8 @@ W.connectJourney=(view,s)=>{
   if(view.key==='playhouse'&&s.region==='boatlift')return W.passSail(view,s.region);
   if(view.key==='boatlift'&&s.region==='springsteps')return W.followSeed(view,s.region,s);
   if(view.key==='springsteps'&&s.region==='flowerclock')return W.followTuft(view,s);
+  if(view.key==='firclock'&&s.region==='beegarden')return W.followApiary(view,s.region);
+  if(view.key==='beegarden'&&s.region==='dyebrook')return W.followCloth(view,s.region);
   if(view.key==='flowerclock'&&s.region==='firclock')return W.followLetter(view,s.region)
  }
  return W.riding?.(view,s)??null

@@ -144,8 +144,8 @@ function smoke(){
   const {storage,untouched}=fixture(),create=()=>Wind.create({storage});
   const s=Wind.catalog[0],w=routes[0].witness[0];
   let game=create();
-  assert.equal(game.list().length,265);
-  assert.equal(game.list().at(-1).id,'r53-firclock-05');
+  assert.equal(game.list().length,275);
+  assert.equal(game.list().at(-1).id,'r55-dyebrook-05');
   assert.equal(game.enter('r06-coast-02').reason,'locked');
   assert.equal(game.enter('r09-spring-01').reason,'locked');
   assert.equal(storage.getItem(keys.campaign),null);

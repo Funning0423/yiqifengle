@@ -395,10 +395,9 @@ function upperRoom(g){
   }
  }
 }
-function lodge(o){
- const g=o.part('时谷 · 挡在松林前的木头钟屋');
+function shell(){
  const local=new Shape;
- wallkit(local);roof(local,true);bay(local);repeatHands(o);
+ wallkit(local);roof(local,true);bay(local);
  local.box(0,-2.095,-.33,13.376,.208,17.664,beam);
  for(let d of [-1,1]){
   local.box(d*5.149,1,wall+4.93,.216,5.533,2.108,0xddb977);
@@ -411,6 +410,11 @@ function lodge(o){
   local.box(0,-.365,z,10.653,.47,.756,oak);
   for(const d of [-1,1])local.box(d*4.588,-3.678,z,.359,7.24,.377,oak)
  }
+ return local
+}
+function lodge(o){
+ const g=o.part('时谷 · 挡在松林前的木头钟屋');
+ const local=shell();repeatHands(o);
  const O=M.away([0,0,0]);
  mount(g,local,...O,1,-M.yaw);
  ridge(o,true)
@@ -526,5 +530,5 @@ function* inside(o){
  }
  return felt
 }
-W.firHome=Object.freeze({meadow,lodge,inside,wallkit,roof,wall});
+W.firHome=Object.freeze({meadow,lodge,inside,wallkit,shell,roof,wall});
 })(window.WindSpace);
