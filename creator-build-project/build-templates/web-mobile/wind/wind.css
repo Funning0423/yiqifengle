@@ -87,6 +87,14 @@
 .w-targets .w-done{color:#b4e68c}
 #wind-journey footer{position:absolute;bottom:42px;left:24px;right:24px;display:flex;align-items:center;justify-content:space-between}
 .w-tools{display:flex;align-items:center;gap:8px}
+/* On the landing and the platform the gap at the left belongs to
+   the shaft of the wheel or the flag. Keep each actual button live. */
+#wind-journey .sculpted footer.w-rail-tools{left:15px;right:15px;pointer-events:none}
+#wind-journey .sculpted .w-rail-tools :is(button,.w-count){pointer-events:auto}
+#wind-journey .sculpted .w-rail-tools .w-tools{position:absolute;left:50%;width:0;top:50%}
+#wind-journey .sculpted .w-rail-tools :is(.w-skill,.w-count){position:absolute;top:50%;transform:translate(-50%,-50%);margin:0}
+#wind-journey .sculpted .w-rail-tools .w-count{left:0;width:89px}
+#wind-journey .sculpted .w-rail-tools .w-skill{left:82px;width:63px}
 .w-count,#wind-journey .w-skill{min-height:48px;padding:0 16px;font-size:16px;background:linear-gradient(145deg,#1b4146ec,#082b34df);color:#fff6d7;border:1px solid #ffebbccc;border-radius:25px;box-shadow:0 3px 9px #132b324d}
 .w-count b{font-size:26px;color:#ffe1a1;margin-right:2px;line-height:1}
 #wind-journey .w-skill{padding:0 12px;}

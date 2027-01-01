@@ -871,4 +871,144 @@ device('cliffmarket',mesh=>{
   }
  }
 },487);
+// Permanent receiving equipment is part of the set. When the short
+// routing clock stops the closing lid hides the belt; no spare pawn.
+W.northernLanding=(o,station)=>{
+ const g=o.part(station?'月台 · 两只滚筒井':'码头 · 提篮的绞座');
+ if(!station)pulley(o);
+ const sides=station?[-1,1]:[-1];
+ for(const d of sides){
+  const [x,y,z]=station?counter(d):pivot;
+  if(station){
+   const screen=o.part('行包 · 滚筒井的翻板',false,(n,t,v)=>{
+    const b=v?.supply;
+    const fold=b&&b.key==='cloudrail'&&b.top&&opened(hint(b),d)?uncover(b.progress):0;
+    n.setPosition(x,y+.02,z-.317);n.setRotationFromEuler(-100*fold,0,0)
+   });
+   screen.box(0,0,.317,1.181,.062,.633,0x2b7167);
+   for(let j=-1;j<=1;j+=2)screen.box(j*.451,.037,.317,.052,.017,.633,wheat);
+   for(let j=-1;j<=1;j+=2)screen.box(j*.079,.038,.329,.237,.024,.057,butter,j*-.602)
+
+   g.box(x,.013,z,1.276,.026,.714,0x3c5454);
+   for(let j=-1;j<=1;j+=2){
+    g.box(x+j*.618,.054,z,.049,.093,.754,oak);
+    g.box(x,.032,z+j*.348,1.284,.041,.057,wheat);
+    for(let i=0;i<2;i++)bud(g,x+j*.616,.096,z+(i-.5)*.566,.031,butter)
+   }
+   for(let i=0;i<6;i++){
+    const l=z-.268+.108*i;
+    g.tube([x-.596,.037,l],[x+.596,.037,l],.051,.051,i%2?0x78978a:0x9caf9d,9)
+   }
+  }else{
+   for(const u of [-.633,.633]){
+    g.box(x+u,.098,z+.092,.158,.187,.366,oak);
+    g.box(x+u,.203,z,.092,.184,.177,jade);
+    bud(g,x+u,.287,z,.069,wheat)
+   }
+   g.tube([x-.719,y,z],[x+.719,y,z],.056,.056,0x416064,9);
+   for(const u of [-.695,.695])bud(g,x+u,y,z,.068,sun)
+  }
+ }
+};
+const counter=side=>[side*2.772,.114,-4.373],pivot=[-2.672,.221,-5.059];
+const opened=(m,d)=>d<0?m.first<=2||m.side<0:m.last>=4||m.side>0;
+const uncover=t=>e(-.966,-.054,t)*(1-e(.596,1,t));
+device('cloudrail',mesh=>{
+ const gates=[-1,1].map(d=>{
+  const roll=mesh('行包 · 滚筒上的传送带',g=>{
+   for(let j=0;j<5;j++){
+    const z=j*.108-.216;
+    g.tube([-.547,0,z],[.547,0,z],.015,.015,0xffdea3,8)
+   }
+  });
+  return {d,roll}
+ });
+ return {
+  animate(b,m,f){
+   for(const {d,roll} of gates){
+    if(!opened(m,d)){roll.active=false;continue}
+    const [x,,z]=counter(d),running=e(-.28,-.062,f.t)*(1-e(.482,.75,f.t));
+    put(roll,x,.095,z-.05+.108*((f.sweep*7)%1),running)
+   }
+  },
+  flight(b,k,u){
+   const d=k.col===3?hint(b).side:k.col<3?-1:1,[x,y,z]=counter(d);
+   const start=[x+.30*(k.lane-1),y+.063,z+.04];
+   // Run forward over the sill first, then fan towards the empty columns.
+   const s=e(.077,1,u),lift=sin(PI*u);
+   return [line(start[0],k.x,s),line(start[1],k.y+.082,u)+lift*(.166+.024*k.lane),
+    line(start[2],k.edge,u),-23*lift,d*9*lift,d*4*lift]
+  }
+ }
+},517,382);
+// The rudder of the supply tender is also its scoop. The winch
+// lives at the left edge of the quay, clear of the passenger gangway.
+// Rest position keeps the rim just below the water. It rolls over the
+// shaft only after it has cleared the edge. Same curve for net and cargo.
+function scoop(b){
+ const t=b?.progress??-1,[x,y,z]=pivot;
+ const pull=e(-1,.021,t)*(1-e(.604,.979,t));
+ const turn=e(-.169,.096,t)*(1-e(.528,.753,t));
+ const back=e(.53,.864,t);
+ return [x,y-1.676+1.787*pull+.212*turn,
+  z-.587-.247*sin(PI*pull)+.624*turn,turn,back]
+}
+function pulley(o){
+ const [x,y,z]=pivot;
+ const pose=v=>scoop(v?.supply?.key==='steamer'&&v.supply.top?v.supply:null);
+ const basket=o.part('提篮 · 细绳与竹沿',false,(n,t,v)=>{
+  const [a,h,b,r]=pose(v);
+  n.setPosition(a,h,b);n.setRotationFromEuler(-7+36*r,0,0)
+ });
+ const curve=(a,u)=>[.563*cos(a)*(.44+.56*u),-.233*(1-u*u),.37*sin(a)*(.44+.56*u)];
+ for(let i=0;i<16;i++){
+  const a=T*i/16;
+  for(let j=0;j<3;j++){
+   const p=curve(a,j/3),q=curve(a,(j+1)/3);
+   twine(basket,p,q,.011,j===2?oak:rice);
+   twine(basket,q,curve(a+T/16,(j+1)/3),j===2?.043:.013,j===2?wheat:butter)
+  }
+ }
+ // Braced cables follow both ends, even on a one-frame cascade.
+ for(const side of [-1,1]){
+  const arm=o.part('提篮 · 夹臂',false,(n,t,v)=>{
+   const [a,h,b]=pose(v),dy=h-y,dz=b-z;
+   n.setPosition(x+side*.566,y,z);
+   n.setScale(1,hypot(dy,dz),1);
+   n.setRotationFromEuler(D*atan2(dz,dy),0,0)
+  });
+  arm.tube([0,0,0],[0,1,0],.027,.022,0x386870,8);
+  arm.tube([0,.91,0],[0,1,0],.038,.038,sun,8)
+ }
+}
+device('steamer',mesh=>{
+ const sheet=mesh('笊篱 · 刚刚出水的水帘',g=>{
+  for(let i=0;i<9;i++){
+   const a=T*i/9;
+   g.ball(.467*cos(a),-.127-.109*(i%3),.269*sin(a),.028,.079,.036,i%2?foam:0x82dcd9,7,4)
+  }
+ },true);
+ const flecks=mesh('笊篱 · 向后洒下的水',g=>{
+  for(let i=0;i<14;i++){
+   const a=T*i/14,r=.311+.287*abs(cos(a*1.77));
+   bud(g,r*cos(a),.068+.129*sin(i*4.21),r*sin(a),.028+.019*abs(cos(i)),i%2?foam:0x96dddd)
+  }
+ });
+ return {
+  animate(b,m,f){
+   const [x,y,z,tilt]=scoop(b),u=e(-.171,.415,f.t),arc=sin(PI*u);
+   const drip=e(-.819,-.227,f.t)*(1-e(-.016,.234,f.t));
+   put(sheet,x,y-.015,z,drip,0,9*tilt,0,drip*(1+.591*tilt));
+   put(flecks,x,y+.261*arc-.238*u,z-.363*u,arc*(.7+.655*u),7,-21*u)
+  },
+  flight(b,k,u){
+   const [x,y,z]=scoop(b);
+   // Leave the moving weave from left to right, cross the edge of the
+   // landing at full scale, line up with the column before contact.
+   const a=e(0,1,u),w=sin(PI*u),d=k.lane-1;
+   return [line(x+.326*d,k.x,a),line(y+.107,k.y+.082,u)+w*(.21+.029*k.lane),
+    line(z+.141,k.edge,u)+.121*w,-16*w,9*d*w,12*w]
+  }
+ }
+},571,406);
 })(window.WindSpace);

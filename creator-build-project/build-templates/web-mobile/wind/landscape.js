@@ -52,7 +52,9 @@ const theme={
  kilnyard:[41,0x8fc7d1,0x478f91,0xc6a480,0x8c5643,0xffdda5,0x4b8066],
  starcape:[42,0x728baa,0x293957,0x324965,0x325764,0xffd879,0x5e9294],
  bakehouse:[43,0x98c9cf,0x47898e,0xdfb079,0x865044,0xffcf7d,0x60906c],
- flowercart:[44,0xb3ded7,0x237587,0xb8925e,0x756449,0xffe097,0x62905c]
+ flowercart:[44,0xb3ded7,0x237587,0xb8925e,0x756449,0xffe097,0x62905c],
+ cloudrail:[45,0xa3cdd1,0x326377,0xb09577,0x574031,0xffcf7e,0x537d62],
+ steamer:[46,0xa5d4da,0x236375,0xc08956,0x653d33,0xffbf5b,0x467a61]
 };
 const ids=Object.keys(theme);
 class Shape{
@@ -62,9 +64,18 @@ class Shape{
  }
  quad(a,b,c,d){this.indices.push(a,b,c,a,c,d)}
  panel(p,q,r,s,c,d=c){const k=this.v(...p,c);this.v(...q,c);this.v(...r,d);this.v(...s,d);this.quad(k,k+1,k+2,k+3)}
- patch(n,m,fn){
-  const start=this.positions.length/3;
-  for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+ patch(n,m,fn){this.patchRows(n,m,fn,0,m)}
+ *sheets(n,m,fn){
+  // Preserve patch topology across batches, including every edge quad.
+  const stride=Math.max(1,Math.floor(2250/n));
+  for(let j=0;j<=m;j+=stride){
+   if(j)yield;
+   this.patchRows(n,m,fn,j,Math.min(j+stride-1,m))
+  }
+ }
+ patchRows(n,m,fn,first,last){
+  const start=this.positions.length/3-first*(n+1);
+  for(let j=first;j<=last;j++)for(let i=0;i<=n;i++){
    this.v(...fn(i/n,j/m,i,j));
    if(i&&j){const k=start+j*(n+1)+i;this.quad(k-n-2,k-n-1,k,k-1)}
   }
@@ -120,5 +131,10 @@ function brushSurface(g,kind,scale=1){
   c[k+2]=clip(c[k+2]*(tree?1.218:board?1.078:1.035))
  }
 }
-window.WindSpace={Shape,brushSurface,theme,ids,rgb,tint,mix,random,noise,clip,smooth,createNode,paint,locations:{}};
+// A direct visit drains the very same builder as a connecting journey.
+// The generators only build plain geometry and its local motion functions.
+function finishScenery(tasks){
+ for(;;){const step=tasks.next();if(step.done)return step.value}
+}
+window.WindSpace={Shape,finishScenery,approaches:Object.create(null),brushSurface,theme,ids,rgb,tint,mix,random,noise,clip,smooth,createNode,paint,locations:{}};
 })();

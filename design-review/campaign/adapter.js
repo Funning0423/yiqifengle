@@ -94,6 +94,11 @@ function labelFor(key,region,names,ordinal){
   if(region==='flowercart'&&key==='moss')return '花粉';
   if(region==='flowercart'&&key==='deliveries')return '花束';
   if(region==='flowercart'&&key==='beacons')return '花苞';
+  if(region==='cloudrail'||region==='steamer'){
+    if(key==='moss')return region==='cloudrail'?'落叶':'水滴';
+    if(key==='deliveries')return ordinal===4?'雏菊':'旅行箱';
+    if(key==='beacons')return region==='cloudrail'?'信号臂':'岸灯';
+  }
   if(region==='kilnyard'&&key==='moss')return '泥浆';
   if(region==='kilnyard'&&key==='deliveries')return '青花碗';
   if(region==='kilnyard'&&key==='beacons')return '窑火';
@@ -181,6 +186,13 @@ function targetList(stage, remaining, names, beacon, pieces) {
     if(k==='deliveries'&&stage.region==='bakehouse')help=stage.ordinal===4?'在面包旁消除，送上架子':'在篮子旁消除，送出早餐';
     if(k==='moss'&&stage.region==='flowercart')help='在花粉上消除，露出柳编席';
     if(k==='beacons'&&stage.region==='flowercart')help='在鼓起的花苞旁消除，让它开花';
+    if(k==='moss'&&stage.region==='cloudrail')help='在落叶上消除，露出蓝白花砖';
+    if(k==='moss'&&stage.region==='steamer')help='在水滴上消除，擦干木板';
+    if(k==='beacons'&&stage.region==='cloudrail')help='在小旗旁消除，抬起信号臂';
+    if(k==='beacons'&&stage.region==='steamer')help='在小灯旁消除，点亮相同的岸灯';
+    if(k==='deliveries'&&(stage.region==='cloudrail'||stage.region==='steamer')){
+      help='在'+name+'旁消除，'+(stage.region==='steamer'?'送上轮船':'送上火车');
+    }
     if(k==='deliveries'&&stage.region==='flowercart')help='在花束旁消除，沿缎带送出花束';
     if(k==='moss'&&stage.region==='kilnyard')help='在泥浆上消除，洗出光亮的陶面';
     if(k==='beacons'&&stage.region==='kilnyard')help='在火苗旁消除，点燃下一间窑';
@@ -204,10 +216,10 @@ function targetList(stage, remaining, names, beacon, pieces) {
     if(k==='parcels'&&stage.region==='citrus')help='在木箱旁边消除，取出水果';
     if(k==='parcels'&&stage.region==='bistro')help='在银色餐罩旁消除，揭开盖子';
     if(k==='roots'&&stage.region==='windcourt')help='解开三层风印，唤醒整座庭院';
-    var verb=k==='parcels'?'拆开':k==='deliveries'?'送达':k==='chimes'?'敲响':k==='beacons'?(stage.region==='flowercart'?'盛开':'点亮'):k==='roots'?'解开':k==='moss'?'清除':type!==null?'收集':'合成';
+    var verb=k==='parcels'?'拆开':k==='deliveries'?'送达':k==='chimes'?'敲响':k==='beacons'?(stage.region==='flowercart'?'盛开':stage.region==='cloudrail'?'抬起':'点亮'):k==='roots'?'解开':k==='moss'?'清除':type!==null?'收集':'合成';
     return {key:k,name:name,type:type,required:total,remaining:n,progress:total-n,done:n<=0,
       index:k==='beacons'&&beacon?beacon.index:null, instruction:help,
-      toast:n>0?verb+n+(k==='beacons'?(stage.region==='flowercart'?'朵':stage.region==='kilnyard'||stage.region==='bakehouse'?'处':stage.region==='starcape'?'颗':'盏'):k==='roots'?'处':k==='moss'?'格':k==='chimes'?'只':k==='parcels'?'个':k==='deliveries'?(stage.region==='starcape'?(stage.ordinal===4?'支':'封'):['kilnyard','airfield','cliffmarket'].includes(stage.region)?'只':stage.region==='glasshouse'?'滴':stage.region==='whitesail'?'面':['glowwood','reedbank'].includes(stage.region)?'封':stage.region==='millrace'?'艘':stage.region==='kitehouse'?'架':['canal','riverlight','bluegrotto','atoll'].includes(stage.region)?'艘':'辆'):'枚')+name:name+'已完成',
+      toast:n>0?verb+n+(k==='beacons'?(stage.region==='flowercart'?'朵':stage.region==='cloudrail'?'支':stage.region==='kilnyard'||stage.region==='bakehouse'?'处':stage.region==='starcape'?'颗':'盏'):k==='roots'?'处':k==='moss'?'格':k==='chimes'?'只':k==='parcels'?'个':k==='deliveries'?(['cloudrail','steamer'].includes(stage.region)?(stage.ordinal===4?'束':'只'):stage.region==='flowercart'?'束':stage.region==='starcape'?(stage.ordinal===4?'支':'封'):['kilnyard','airfield','cliffmarket'].includes(stage.region)?'只':stage.region==='glasshouse'?'滴':stage.region==='whitesail'?'面':['glowwood','reedbank'].includes(stage.region)?'封':stage.region==='millrace'?'艘':stage.region==='kitehouse'?'架':['canal','riverlight','bluegrotto','atoll'].includes(stage.region)?'艘':'辆'):'枚')+name:name+'已完成',
       cells:k==='chimes'?pieces.filter(function(p){return !p.done;}).map(function(p){return p.index;}):[]};
   });
 }

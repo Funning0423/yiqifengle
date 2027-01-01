@@ -410,6 +410,26 @@
         "bakehouse"
       ],
       "memento": "风铃草束"
+    },
+    {
+      "id": "cloudrail",
+      "name": "云桥小站",
+      "short": "云桥",
+      "count": 5,
+      "requires": [
+        "flowercart"
+      ],
+      "memento": "开往山湖的车票"
+    },
+    {
+      "id": "steamer",
+      "name": "山湖轮渡",
+      "short": "轮渡",
+      "count": 5,
+      "requires": [
+        "cloudrail"
+      ],
+      "memento": "舷窗里的雏菊"
     }
   ],
   "stages": [
@@ -11788,6 +11808,501 @@
       "tool": null,
       "note": "送完最后两束花，车轮拐过小石墙。远处有一座很高的桥，像一道弯弯的彩虹。",
       "failHint": "送出两束花，让三朵花开放，找风铃草。"
+    },
+    {
+      "id": "r46-cloudrail-01",
+      "region": "cloudrail",
+      "ordinal": 1,
+      "name": "开车前的钟声",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        7617,
+        7604,
+        7612
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 10,
+          "type1": 9
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "山风把帽檐掀起来。蓝帽子下面，检票员正抬头对钟。",
+      "failHint": "找站钟和蓝帽子。"
+    },
+    {
+      "id": "r46-cloudrail-02",
+      "region": "cloudrail",
+      "ordinal": 2,
+      "name": "风扫月台",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        7661,
+        7656,
+        7657
+      ],
+      "config": {
+        "moves": 20,
+        "goals": {
+          "moss": 9,
+          "type2": 12
+        },
+        "roots": [],
+        "moss": [
+          9,
+          10,
+          11,
+          16,
+          23,
+          30,
+          37,
+          38,
+          39
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "落叶贴着石板溜走，露出九块蓝白小砖。",
+      "failHint": "扫开叶子，找打孔钳。"
+    },
+    {
+      "id": "r46-cloudrail-03",
+      "region": "cloudrail",
+      "ordinal": 3,
+      "name": "三支小旗",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        7706,
+        7712,
+        7710
+      ],
+      "config": {
+        "moves": 22,
+        "goals": {
+          "beacons": 3,
+          "type5": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          30,
+          17,
+          11
+        ],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "三支信号臂一齐向山上指去。那边有船在等花。",
+      "failHint": "抬起三支信号臂，找手旗。"
+    },
+    {
+      "id": "r46-cloudrail-04",
+      "region": "cloudrail",
+      "ordinal": 4,
+      "name": "一束雏菊",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        7756,
+        7753,
+        7761
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "moss": 5,
+          "type4": 11
+        },
+        "roots": [],
+        "moss": [
+          8,
+          16,
+          23,
+          33,
+          40
+        ],
+        "beacons": [],
+        "starters": [
+          {
+            "index": 15,
+            "special": "row"
+          }
+        ],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              30,
+              31,
+              32,
+              25,
+              18,
+              17,
+              10,
+              3
+            ]
+          ],
+          "route": [
+            37,
+            30,
+            31,
+            32,
+            25,
+            18,
+            17,
+            10,
+            3
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "花车留下来的那束雏菊，被小小的吊钩送上了敞篷车。",
+      "failHint": "把花送到车边，扫开落叶，找手铃。"
+    },
+    {
+      "id": "r46-cloudrail-05",
+      "region": "cloudrail",
+      "ordinal": 5,
+      "name": "等齐两只箱子",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "story",
+      "seedBank": [
+        7808,
+        7809,
+        7804
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type3": 12
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          24,
+          32,
+          10
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              36,
+              29,
+              30,
+              23,
+              16,
+              15,
+              8,
+              9,
+              2
+            ],
+            [
+              40,
+              33,
+              26,
+              25,
+              18,
+              19,
+              12,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            36,
+            29,
+            30,
+            23,
+            16,
+            15,
+            8,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "两只旅行箱一左一右。白汽飘进云里，湖面上有一圈更小的白汽。",
+      "failHint": "把两只箱子送上车，抬起信号臂，找保温瓶。"
+    },
+    {
+      "id": "r47-steamer-01",
+      "region": "steamer",
+      "ordinal": 1,
+      "name": "湖上接车",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        7859,
+        7867,
+        7870
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 11,
+          "type1": 9
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "橙白相间的救生圈在风里晃。折过的船票夹在我的帽带里。",
+      "failHint": "找救生圈和船票。"
+    },
+    {
+      "id": "r47-steamer-02",
+      "region": "steamer",
+      "ordinal": 2,
+      "name": "雨歇了",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        7909,
+        7906,
+        7912
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "type5": 12,
+          "moss": 9
+        },
+        "roots": [],
+        "moss": [
+          8,
+          15,
+          16,
+          17,
+          24,
+          31,
+          32,
+          33,
+          40
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "杯底压着一滴水。木板一斜，它就沿着缝儿跑远了。",
+      "failHint": "拭干木板，找搪瓷杯。"
+    },
+    {
+      "id": "r47-steamer-03",
+      "region": "steamer",
+      "ordinal": 3,
+      "name": "岸边的灯",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        7970,
+        7956,
+        7958
+      ],
+      "config": {
+        "moves": 22,
+        "goals": {
+          "type3": 12,
+          "beacons": 3
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          9,
+          31,
+          26
+        ],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "一盏，两盏，三盏。灯光在舷窗里又亮了一遍。",
+      "failHint": "点亮岸灯，找舷窗。"
+    },
+    {
+      "id": "r47-steamer-04",
+      "region": "steamer",
+      "ordinal": 4,
+      "name": "船厅里的春天",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        8002,
+        8005,
+        8010
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "type2": 13,
+          "moss": 5
+        },
+        "roots": [],
+        "moss": [
+          12,
+          18,
+          22,
+          29,
+          37
+        ],
+        "beacons": [],
+        "starters": [
+          {
+            "index": 11,
+            "special": "column"
+          }
+        ],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              40,
+              33,
+              32,
+              31,
+              24,
+              23,
+              16,
+              17,
+              10,
+              9,
+              2
+            ]
+          ],
+          "route": [
+            40,
+            33,
+            32,
+            31,
+            24,
+            23,
+            16,
+            17,
+            10,
+            9,
+            2
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "水手接过雏菊，放在窗边。花瓣照在水里，变成一群小小的白鱼。",
+      "failHint": "送上花束，拭去水滴，找短桨。"
+    },
+    {
+      "id": "r47-steamer-05",
+      "region": "steamer",
+      "ordinal": 5,
+      "name": "松缆",
+      "contentRevision": "wind-mountain-1",
+      "intendedBand": "story",
+      "seedBank": [
+        8054,
+        8051,
+        8057
+      ],
+      "config": {
+        "moves": 28,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "type4": 13
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          15,
+          24,
+          31
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              36,
+              29,
+              22,
+              23,
+              16,
+              9,
+              8,
+              1
+            ],
+            [
+              39,
+              32,
+              33,
+              26,
+              19,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            36,
+            29,
+            22,
+            23,
+            16,
+            9,
+            8,
+            1
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "等最后一只箱子放稳了，系船的绳子一松。舷轮从雾里转出一道小浪。",
+      "failHint": "送上两只箱子，点亮岸灯，找汽笛。"
     }
   ]
 }

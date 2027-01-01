@@ -90,13 +90,20 @@ W.capeWater=(cc,own,art,reduced)=>{
  const shore=s.openSea;
  const height=shore?s.sea:SEA,light=shore?s.sun:s.night;
  water.setProperty('disk',new cc.Vec4(...(shore?shore.sun:LUNA)));
- water.setProperty('island',new cc.Vec4(...(shore?shore.bank:ROCK)));
+ const bank=new cc.Vec4(...(shore?shore.bank:ROCK));
+ water.setProperty('island',bank);
  const tide=new cc.Vec4(0,light,.2,height),echo=new cc.Vec4(0,0,-10,0);
  let last=-2,prev=-3,ringTime=-1;
  function frame(n,time,v){
   const t=reduced?0:time,f=sin((v.viewPitch??14.54)*PI/180);
   if(t!==last||f!==prev){
    tide.set(t,light,f,height);last=t;prev=f;water.setProperty('tide',tide)
+  }
+  if(s.packet){
+   const hull=s.shipFrame(time);
+   if(bank.x!==hull.x||bank.y!==hull.z||bank.z!==-.5-s.engine||bank.w!==-3-s.paddleAngle){
+    bank.set(hull.x,hull.z,-.5-s.engine,-3-s.paddleAngle);water.setProperty('island',bank)
+   }
   }
   const ring=s.disturbance;
   if(ringTime!==ring.t){

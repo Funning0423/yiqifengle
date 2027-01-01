@@ -38,7 +38,7 @@ function validateGuards(){
   assert(!sandbox.ForestEngine);
   const untrusted={getItem(){throw Error('read legacy');},setItem(){throw Error('write legacy');}};
   const t=sandbox.WindCampaign.create({trial:true,storage:untrusted});
-  assert.equal(t.list().filter(s=>s.unlocked).length,225);
+  assert.equal(t.list().filter(s=>s.unlocked).length,235);
   assert.equal(t.enter('r15-summit-04').ok,true);
   assert.equal(t.enter('r21-bamboo-05').ok,true);
 }
@@ -224,21 +224,21 @@ for(const [i,stage] of Wind.catalog.entries()){
     stats.coldRestores++;stats.moves+=alt.used;stats.clearWaves+=result.clears;stats.seeds++;
   }
 }
-assert.equal(stats.stages,225);assert.equal(stats.regions,41);assert.equal(stats.stamps,41);
+assert.equal(stats.stages,235);assert.equal(stats.regions,43);assert.equal(stats.stamps,43);
 const fixedFromMap=Wind.catalog.reduce((n,stage)=>{
  const p=stage.config.post;
  return n+(p?.boxes?.length||0)+(p?.routes?.length||(p?.route?.length?1:0));
 },0);
-assert.equal(fixedFromMap,99);
-assert.equal(stats.rejections,225);
+assert.equal(fixedFromMap,105);
+assert.equal(stats.rejections,235);
 assert.equal(stats.fixedRejections,fixedFromMap*2);
-assert.equal(stats.postcards,225);assert.equal(stats.seeds,724);
-assert.equal(stats.numberedSeeds,724);assert.equal(stats.numberedRestores,stats.coldRestores);
-assert.deepEqual(stats.snapshotNumbers,Array.from({length:225},(_,i)=>i+19));
-assert.equal(Object.keys(game.progress().records).length,225);
+assert.equal(stats.postcards,235);assert.equal(stats.seeds,754);
+assert.equal(stats.numberedSeeds,754);assert.equal(stats.numberedRestores,stats.coldRestores);
+assert.deepEqual(stats.snapshotNumbers,Array.from({length:235},(_,i)=>i+19));
+assert.equal(Object.keys(game.progress().records).length,235);
 assert.equal(game.regions().every(r=>r.complete&&r.claimed),true);
-assert.equal(game.progress().claimedRegions.length,41);
-assert.equal(game.progress().openedChests.length,225);
+assert.equal(game.progress().claimedRegions.length,43);
+assert.equal(game.progress().openedChests.length,235);
 const s=Wind.catalog[0];
 ok(game.enter(s.id));
 const replay=playRoute(game,s,routes[0].witness[0]);

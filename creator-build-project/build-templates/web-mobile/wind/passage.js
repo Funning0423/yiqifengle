@@ -74,7 +74,7 @@ class Bridge{
   finally{this.pending=null}
  }
  note(){
-  return {from:this.from,to:this.to,plan:this.plan,leg:this.leg,u:this.u}
+  return {from:this.from,to:this.to,plan:this.plan,leg:this.leg,u:this.u,prep:this.prep}
  }
  dispose(){
   if(!this.root)return;
@@ -336,9 +336,399 @@ class BreakfastRelay extends Bridge{
 }
 
 W.JourneyBridge={Bridge,seat,shoot};
+
+// One set-down point per parcel. Leave reservations in the scenery
+// until the corresponding, playable delivery starts. Reloads get only
+// the pieces in the saved board, not another arrival.
+// The van hands its parcels to the wooden wing beside the apron.
+ // Every support stands on a full board, outside the playable crop.
+const quay=[-6.741,.169,-4.419],station=[6.626,.368,4.058];
+function rack(stationStop){
+ return stationStop?[station,[station[0]-1.857,station[1],station[2]],[station[0]+1.857,station[1],station[2]]]:[quay,[quay[0]-.997,quay[1],quay[2]],[quay[0]+.997,quay[1],quay[2]]]
+}
+function receiving(o,rail){
+ const {part,k,s}=o,slots=rack(rail),{slab,mount}=W.breakfast;
+ const base=part(rail?'候车处 · 旅舍的木架':'码头 · 候船的行李架');
+ for(const [j,p] of slots.entries()){
+  const [x,y,z]=p;
+  slab(base,x,.01,z,.823,y-.012,.734,.106,0x704131,0xba7750,0xecbd79,.038,4);
+  if(!j)base.turned(x,y,z,[[.19,.002,duck],[.214,.102,duck],[.226,.154,wheat],[.191,.154,milk],[.157,.011,chocolate]],16);
+  else for(const u of [-1,1])base.box(x+u*.304,y+.023,z,.054,.056,.683,duck);
+  const due=j?4:3;
+  if(k>=due)continue;
+  const item=part(j?'旅箱 · 下一班船 '+j:'雏菊 · 下一班'+(rail?'车':'船'),false,n=>{
+   n.active=!!(rail&&j)||!s.pickup;
+   n.setPosition(...p)
+  });
+  mount(item,W.bridgeCargo(!j),0,0,0,1)
+ }
+ // During the opening descent the real cart tokens start where the
+ // camera just left the parcels. Never replay an already travelled lane.
+ s.receive=(v,t,f)=>{
+  if(k<3||v.turn||v.status!=='playing')return false;
+  const lane=(v.postRoutes?.length?v.postRoutes:[v.postRoute]).findIndex(a=>a?.[0]===f.i);
+  if(lane<0)return false;
+  const [x,y,z]=slots[k===3?0:lane+1],q=ease(.185+.095*lane,.807+.076*lane,t);
+  const m=rail?k===3?.658:.858:k===3?.657:.864;
+  const a=line(1/m,1,ease(.11,.81,q)),up=sin(PI*q);
+  f.n.setPosition(line(x,f.x,q),line(y,f.y,q)+up*(.911-.24*lane),line(z,f.z,q));
+  f.n.setRotationFromEuler(-5*up,8*up,up*(lane?6:-6));f.n.setScale(a,a,a);return true
+ }
+}
+W.rackAtStop=receiving;
+
+// A parcel carrier runs up the cliff. Its two copper pulleys stay on
+// the same guide wire. Watch the tied flower over the low front lip.
+// Under the eaves the cream pine back of the actual car fills the lens.
+const basePosy=[.186,2.774,.313];
+
+const eyeLift=[0,.728,2.512],aimLift=[0,.72,0],glass=29.513;
+function carriage(){
+ const g=new Shape,{slab}=W.breakfast;
+ const pine=0xe5b97e,shade=0xb87e45,ivory=0xffe8bc;
+ g.box(0,.831,-.642,2.416,1.963,.123,0xc58d55);
+ for(let i=0;i<7;i++){
+  const y=-.023+.285*i,c=mix(pine,ivory,.811+.078*cos(3.986*i));
+  g.box(0,y,-.577,2.375,.282,.029,c);
+  g.box(0,y-.137,-.558,2.363,.006,.007,tint(c,.967))
+ }
+ for(const d of [-1,1]){
+  g.box(d*1.144,.866,-.053,.119,1.757,1.343,duck);
+  g.box(d*1.148,.821,.581,.143,1.787,.144,0x37766d);
+  for(let i=0;i<2;i++)g.ball(d*1.134,.294+i*1.163,.677,.064,.064,.047,wheat,10,6)
+ }
+ slab(g,0,1.711,0,2.687,.187,1.684,.24,duck,0x478f7e,0x2b5555);
+ g.box(0,1.644,-.031,2.39,.057,1.431,shade);
+ for(let i=0;i<3;i++)g.box(0,1.741+i*.043,.788,2.117,.032,.013,i===1?0xd56137:ivory);
+ // Pin the suspension to the roof. The joint stays centred even when
+ // the two rollers take different heights on the uphill cable.
+ g.turned(0,1.847,0,[[.176,0,duck],[.176,.044,duck],[.092,.044,wheat],[.079,.131,copper]],14);
+ g.tube([0,1.968,-.092],[0,1.968,.092],.069,.069,duck,10);
+ // A low cradle descends around the stems.
+ for(let side of [-1,1]){
+  g.box(side*.969,-.076,.017,.497,.153,1.375,duck);
+  g.box(side*.876,.018,.546,.568,.114,.12,pine);
+  g.tube([0,1.968,0],[side*.616,2.421,0],.039,.031,0x335e65,8)
+ }
+ return g
+}
+function span(g,p,q,r,c){
+ const n=minus(q,p);if(hypot(...n)>.0001)g.tube(p,q,r,r,c,9)
+}
+function fit(n,p,q){
+ const [a,b,c]=minus(q,p),size=hypot(a,b,c);
+ n.active=size>.004;
+ if(!n.active)return;
+ n.setPosition(...p);n.setScale(1,1,size);
+ n.setRotationFromEuler(-atan2(b,hypot(a,c))*D,atan2(a,c)*D,0)
+}
+const cableY=x=>7.628+.102*x;
+function orchardWire(){
+ const g=new Shape,y=cableY;
+ for(const x of [-29,30]){
+  for(const a of [-1,1]){
+   span(g,[x,-21,a*1.874],[x,y(x),a*.23],.179,duck);
+   span(g,[x,y(x)-4,a*.461],[x,y(x)-.145,-a*.261],.071,0x4c5554)
+  }
+  g.box(x,y(x)-.097,0,.316,.179,1.15,wheat)
+ }
+ return g
+}
+W.orchardWire=(o,stationStop)=>{
+ const g=o.part('越过海崖的山邮索');
+ const a=stationStop?0:-o.s.length/28.94;
+ const [x,,z]=stationStop?station:plus(wagonBase(o.s.length),turn([basePosy[0],0,basePosy[2]],a));
+ W.breakfast.mount(g,orchardWire(),x,0,z,1,a)
+};
+function orbitWheel(){
+ const g=new Shape;
+ for(const z of [-.067,.067])g.tube([0,0,z],[0,0,z+.034],.166,.166,copper,16);
+ g.tube([0,0,-.067],[0,0,.067],.132,.132,0x6f4238,14);
+ g.tube([0,0,.061],[0,0,.121],.058,.058,duck,9);
+ g.ball(.097,.021,.115,.027,.027,.019,0xffdf99,7,4);
+ return g
+}
+const carriageAt=(part,t)=>{
+ const up=part==='lift';
+ const run=up?13.81*ease(.479,1,t):-13.81*(1-ease(0,.483,t));
+ const empty=up?-14.963*(1-ease(0,.186,t)):16.49*ease(.829,1,t);
+ const row=5.157+.102*run;
+ const down=up?ease(.145,.331,t)*(1-ease(.364,.568,t)):
+                  ease(.334,.642,t)*(1-ease(.704,.874,t));
+ const ground=up?basePosy[1]:station[1];
+ const q=line(row,ground,down)+.102*empty;
+ const level=up?ease(.364,.568,t):1-ease(.334,.642,t);
+ const scale=1;
+ const flower=[run,line(ground,row,level),0];
+ const car=[run+empty,q,0];
+ const contact=up?ease(.296,.351,t):1-ease(.654,.698,t);
+ const tension=up?ease(.002,.102,t):1-ease(.899,.996,t);
+ return {car,flower,scale,contact,wire:cableY(run+empty),tension}
+}
+class Orchard extends Bridge{
+ constructor(v,to){
+  super(v,to,'daisy-cable');
+  try{
+   const scene=v.art.summer,a=-scene.length/28.94;
+   const centre=plus(wagonBase(scene.length),turn([basePosy[0],0,basePosy[2]],a));
+   this.bind(centre,a);
+   this.car=this.model('山邮 · 青檐车斗',carriage());
+   this.flowers=this.model('山邮 · 雏菊',W.bridgeCargo(true));
+
+   // The two pylons belong to the valley. Only bring the working
+   // cable into focus while its carrier is in the shot. The cable
+   // has the same parent as the two rollers right across the map seam.
+   const run=new Shape;
+   span(run,[-29,cableY(-29),0],[30,cableY(30),0],.018,0x66584a);
+   this.wire=this.model('山邮 · 牵引索',run,this.root,true);
+   this.wireInk=new this.cc.Color(255,255,255,0);
+   const tire=orbitWheel(),cord=new Shape,beak=new Shape;
+   span(cord,[0,0,0],[0,0,1],.019,0x876445);
+   span(beak,[0,0,0],[0,0,1],.039,0x9d7243);
+   this.twin=[-1,1].map(d=>({d,
+    roller:this.model('上山 · 轮缘',tire),chain:this.model('上山 · 双绳',cord),
+    hook:this.model('上山 · 托叉',beak)
+   }));
+   this.show(carriageAt('lift',0));scene.posyLift=true;
+   // The actor on the curve is hidden while this single carrier owns it.
+   for(const t of v.moving)if(t.n.name.includes('送上山的雏菊'))t.n.active=false
+  }catch(e){this.dispose();throw e}
+ }
+ show(d){
+  const {car,flower,scale,contact,wire,tension}=d;
+  if(this.wire){
+   this.wire.active=tension>.005;
+   const alpha=Math.round(255*tension);
+   if(this.wireInk.a!==alpha){
+    this.wireInk.a=alpha;
+    this.clear.setProperty('mainColor',this.wireInk)
+   }
+  }
+  this.coord=flower;
+  this.car.setPosition(...car);
+  this.flowers.setScale(scale,scale,scale);this.flowers.setPosition(...flower);
+
+  for(const {d,roller,chain,hook} of this.twin){
+   const x=car[0]+d*.616,y=wire+d*.616*.102+.132;
+   roller.setPosition(x,y,0);roller.setRotationFromEuler(0,0,-car[0]*D/.132);
+   fit(chain,[x,y,-.031],plus(car,[.616*d,2.417,0]));
+   fit(hook,plus(car,[d*.894,.082,.082]),plus(car,[d*(.74-.681*contact),.098,.082]))
+  }
+ }
+ async depart(v){
+  const a=seat(v),eye=this.local(a.eye),aim=this.local(a.focus);
+  let heard=false;
+  await this.move(v,'lift',2880,u=>{
+   const m=carriageAt('lift',u),f=m.flower;
+   this.show(m);
+   const follow=ease(0,.519,u),close=ease(.527,1,u);
+   const look=[f[0],f[1]+.861,0],observe=[f[0]+3.781,f[1]+2.311,7.46];
+   this.frame(v,blend(blend(eye,observe,follow),plus(f,eyeLift),close),
+    blend(blend(aim,look,ease(0,.381,u)),plus(f,aimLift),close),line(line(a.fov,44.647,follow),glass,close));
+   if(!heard&&u>.334){heard=true;window.__windHost?.sceneAccent?.('flowercart',.066)}
+  })
+ }
+ async arrive(v){
+  const a=seat(v),s=v.art.summer;
+  this.bind([station[0],0,station[2]],0);
+  const eye=this.local(a.eye),aim=this.local(a.focus);
+  s.pickup=true;
+  for(const t of v.moving)if(t.n.name.includes('雏菊 · 下一班'))t.n.active=false;
+  let heard=false;
+  await this.move(v,'platform',2870,u=>{
+   const m=carriageAt('lower',u),f=m.flower;this.show(m);
+   const open=ease(0,.403,u),sail=ease(.49,1,u);
+   const look=[f[0]-1.013,f[1]+.813,-.542],observe=[f[0]-2.835,f[1]+2.868,8.813];
+   this.frame(v,blend(blend(plus(f,eyeLift),observe,open),eye,sail),
+    blend(blend(plus(f,aimLift),look,open),aim,sail),line(line(glass,46.187,open),a.fov,sail));
+   if(!heard&&u>.661){heard=true;window.__windHost?.sceneAccent?.('cloudrail',.384)}
+  });
+  this.root.active=false;s.pickup=false;
+  for(const t of v.moving)if(t.n.name.includes('雏菊 · 下一班'))t.run(t.n,v.clock,v.state);
+  v.setLens(0)
+ }
+ note(){return {...super.note(),goods:'daisies',delivery:this.coord}}
+}
+
+// At the viaduct a folded parcel sail catches the updraft. The linen
+// unfurls below the bridge rail, carries the three slings over the lake,
+// and spills its air only when the runners touch down on the planks.
+const carClose=[.266,3.762,.463],carLook=[.111,6.23,.184],tight=42.618;
+const catchScale=.825,catchRise=2.124;
+function sailSpan(a){
+ const wave=.939+.061*cos(8*a);
+ return [2.611*cos(a)*wave,3.238+.166*cos(8*a),1.992*sin(a)*wave]
+}
+// Eight silk gores catch air between the same radial tapes that carry
+// the load. The underside matters: the lens passes inside the ropes.
+function cloth(i,u,v){
+ const a=T*(i+u)/8,b=PI*v*.5,[x,y,z]=sailSpan(a);
+ const loft=.126*sin(u*PI)*sin(v*PI);
+ return [x*sin(b),3.238+(y-3.238)*sin(b)*sin(b)+1.574*cos(b)+loft,z*sin(b)]
+}
+function canopy(){
+ const g=new Shape;
+ for(let i=0;i<8;i++){
+  const c=i%4===0?0x3f8986:i%4===2?0xe8ab56:0xfff0ce;
+  g.patch(14,18,(u,v)=>{
+   const p=cloth(i,u,v),flute=sin(PI*u);
+   const light=.858+.126*flute+.062*cos(PI*v)-.034*sin(PI*u*3)*sin(v*PI)-p[0]*.017;
+   return [...p,tint(c,light)]
+  });
+  // A single running seam, in the shadow of each raised binding.
+  for(let j=0;j<14;j++){
+   span(g,cloth(i,j/14,1),cloth(i,(j+1)/14,1),.022,0x935a3f);
+   const under=(u,v)=>plus(cloth(i,u,v),[0,-.009,0]);
+   span(g,under(0,j/14),under(0,(j+1)/14),.017,0xd1975d);
+   if(j>0&&j<10)span(g,under(.045,j/14),under(.045,(j+.56)/14),.006,0xffedca)
+  }
+ }
+ g.turned(0,4.773,0,[[.291,0,wheat],[.226,.126,milk],[.032,.171,vermilion]],20);
+ g.turned(0,4.627,0,[[0,0,walnut],[.092,.016,walnut],[.129,.067,copper],[.241,.116,duck],
+  [.247,.144,duck],[.216,.167,0x609994]],28);
+ g.ball(0,4.66,0,.081,.091,.081,wheat,16,10);
+ return g
+}
+function sailHoist(u){
+ const s=ease(.112,.533,u),t=ease(.237,.608,u);
+ const scale=catchScale*(.117*s+.883*t)+.037*sin(PI*t);
+ const height=.457*s+.368*t;
+ const hem=line(1.332,catchRise+3.238*catchScale,ease(.112,.56,u));
+ return {scale,height,cap:[0,hem-3.238*height,0],tie:s}
+}
+const caseAt=slot=>W.stationSlot(slot-1);
+function puff(t){
+ // Winch, swing out past the parapet, then take the air. All three feet
+ // come to rest at full size before the knots slip and the sheet flies free.
+ const rise=ease(.163,.25,t),land=ease(.61,.856,t);
+ const open=ease(.135,.393,t),away=ease(.876,1,t);
+ const drift=ease(.284,.856,t),off=ease(.203,.314,t);
+ const stretch=ease(.352,.802,t);
+ const scale=line(catchScale,1,open)*(1-away*.727);
+ const x=line(-12,quay[0],drift)-3.377*sin(PI*drift);
+ const z=line(-24,quay[2],drift)+2.859*off*(1-drift)+6.144*sin(drift*PI);
+ const y=11.706+1.574*rise-6.671*drift+(quay[1]-11.706-1.574+6.671)*land;
+ const tilt=12.74*sin(PI*drift)*cos(3.1*PI*drift),yaw=-.623*sin(PI*stretch);
+ const pts=rack(false).map((q,i)=>{
+  const a=caseAt(i),p=turn([line(a[0],q[0]-quay[0],stretch),0,a[2]*(1-stretch)],yaw);
+  return [x+p[0],y+a[1]*(1-rise)+.052*sin(i*PI/2+5*t)*sin(PI*drift)+tilt*.006*p[0],z+p[2]]
+ });
+ const arrival=ease(.029,.095,t)*(1-ease(.313,.409,t));
+ const reeve=ease(.091,.152,t)*(1-ease(.294,.332,t));
+ const catchAt=[x,y+1.544+.083*rise,z+caseAt(0)[2]*(1-stretch)];
+ const top=plus(catchAt,[0,1.537,0]);
+ const lifted=ease(.856,.89,t);
+ const cross=pts.map((p,i)=>{
+  const grip=[p[0],catchAt[1],p[2]];
+  const spread=blend(catchAt,grip,1-away*.637);
+  return plus(spread,[-2.488*away,7.18*away,-5.921*away])
+ });
+ return {t,away,scale,x,y,z,tilt,yaw,parcelYaw:11.36*sin(PI*drift),drift,pts,wind:open,hoist:rise,cross,lifted,crane:{arrival,reeve,catchAt,top}}
+}
+function transformHouse(v,d){
+ const x=v.art.summer;
+ x.pickup=d;x.vanLift=d;
+ for(const {run,n} of v.moving)if(/在车窗下|旅箱 · |雏菊 · 下一班/.test(n.name))run(n,v.clock,v.state)
+}
+class ParcelSail extends Bridge{
+ constructor(v,to){
+  super(v,to,'paper-sail');
+  try{
+   const s=v.art.summer,{xyz,yaw}=W.platformOrigin(s.ride);
+   this.bind(xyz,yaw);
+   this.boxes=[true,false,false].map((b,i)=>this.model(i?'旅箱 '+i:'云桥 · 雏菊',W.bridgeCargo(b)));
+   this.sail=this.model('缆车下的湖风 · 八幅帆',canopy());
+   const thread=new Shape;
+   span(thread,[0,0,0],[0,0,1],.022,0x9b613c);
+   this.slings=Array.from({length:8},()=>this.model('降落伞 · 索',thread));
+   this.lifts=this.boxes.map(()=>this.model('吊带',thread));
+   this.bar=this.model('行李 · 横臂',thread);
+   this.pulleys=null;
+   this.heads=Array.from({length:8},(_,j)=>sailSpan(j*T/8));
+   this.sail.active=false;this.bar.active=false;
+   for(const n of this.slings.concat(this.lifts))n.active=false;
+   this.boxes.forEach((n,i)=>n.setPosition(...s.socket(i?i-1:-1)));
+   transformHouse(v,true)
+  }catch(error){this.dispose();throw error}
+ }
+ async depart(v){
+  const a=seat(v),eye=this.local(a.eye),aim=this.local(a.focus);
+  const bearing=atan2(eye[0],eye[2]),r=hypot(eye[0],eye[2]);
+  const d=puff(0),origin=[d.x,d.y,d.z];
+  d.x=d.y=d.z=0;
+  for(const k of ['pts','cross'])d[k]=d[k].map(p=>minus(p,origin));
+  await this.move(v,'van',2440,u=>{
+   const canopy=sailHoist(u);
+   d.scale=canopy.scale;this.arc(d,null,canopy);
+   const approach=ease(0,.498,u),duck=ease(.477,1,u),turn=ease(0,.735,u);
+   const radius=line(line(r,9.735,approach),hypot(carClose[0],carClose[2]),duck);
+   const side=line(bearing,atan2(carClose[0],carClose[2]),turn);
+   const h=line(line(eye[1],3.331,approach),carClose[1],duck);
+   const p=[radius*sin(side),h,radius*cos(side)];
+   const watch=blend(aim,[0,2.934,0],ease(0,.409,u));
+   this.frame(v,p,blend(watch,carLook,ease(.579,1,u)),line(line(a.fov,51.25,approach),tight,duck))
+  })
+ }
+ arc(d,train,cloth=null){
+  const {pts,scale,x,y,z,wind,hoist,drift,tilt,yaw,away,crane,lifted,cross:grip}=d;
+  if(train){
+   train.hoist(crane);
+   if(d.t<.424||!this.parked)for(const {run,n} of this.pulleys)run(n);
+   this.parked=d.t>=.424
+  }
+  this.coord=pts;this.unfurled=scale;
+  const height=cloth?.height??scale;
+  const cap=cloth?.cap??[x-2.488*away,y+.214*sin(PI*drift)+7.18*away+catchRise*(1-wind),z+.338*sin(PI*drift)-5.921*away];
+  this.sail.active=scale>.003;
+  this.sail.setPosition(...cap);this.sail.setScale(scale,height,scale);
+  this.sail.setRotationFromEuler(0,yaw*D,tilt);
+  const crown=pts.map((p,i)=>plus(p,[0,i?.555:1.059,0]));
+  const pick=cloth?.tie??1;
+  this.boxes.forEach((n,i)=>{
+   n.setPosition(...pts[i]);n.setRotationFromEuler(0,d.parcelYaw,.415*tilt);
+   fit(this.lifts[i],blend(grip[i],crown[i],pick*(1-lifted)),grip[i])
+  });
+  const axis=cloth?ease(.072,.238,this.u):1;
+  fit(this.bar,blend(grip[0],grip[1],axis),blend(grip[0],grip[2],axis));
+  if(this.bar.active)this.bar.setScale(2.07,2.07,axis*hypot(...minus(grip[2],grip[1])));
+  
+  for(let j=0;j<8;j++){
+   const [a,b,h]=this.heads[j],c=cos(tilt/D),s=sin(tilt/D);
+   const end=plus(cap,turn([a*scale*c-b*height*s,a*scale*s+b*height*c,h*scale],yaw));
+   const start=grip[j===2||j===6?0:(j<2||j>6)?2:1];
+   fit(this.slings[j],start,end);
+   this.slings[j].active=scale>.029
+  }
+ }
+ async arrive(v){
+  const a=seat(v),s=v.art.summer;
+  this.bind([0,0,0],0);transformHouse(v,true);
+  const anchor=s.viaduct.map(s.viaduct.stop);
+  this.pulleys=v.moving.filter(({n})=>/行李车 · (伸臂|滑轮|棉绳|抓钩)/.test(n.name));
+  let heard=false;
+  await this.move(v,'airmail',5050,u=>{
+   const d=puff(u);this.arc(d,s.viaduct);
+   const {x,y,z,drift}=d;
+   const out=ease(0,.221,u),inlet=ease(.671,1,u),look=ease(.178,.401,u);
+   const target=[x,y+.791+1.235*look,z],side=drift*PI;
+   const eye=[x+5.347-12.571*drift,y+3.562+1.542*ease(.073,.23,u)+2.251*sin(side),z+9.433+5.415*sin(side)];
+   shoot(v,blend(blend(plus(anchor,carClose),eye,out),a.eye,inlet),
+    blend(blend(plus(anchor,carLook),target,out),a.focus,inlet),line(line(tight,54.776,out),a.fov,inlet));
+   if(!heard&&u>=.856){heard=true;window.__windHost?.sceneAccent?.('steamer',-.597)}
+  });
+  this.root.active=false;transformHouse(v,false);v.setLens(0)
+ }
+ note(){return {...super.note(),goods:'daisies+2',delivery:this.coord,canopy:this.unfurled}}
+}
+
+W.mountainPassage=Object.freeze({rack,puff,carriageAt,canopy,sailHoist,carriage,carClose,carLook,tight,eyeLift,aimLift,glass,caseAt});
 W.connectJourney=(view,s)=>{
  if(view.key===s.region)return W.roundTheBend?.(view,s)??null;
  if(view.key==='bakehouse'&&s.region==='flowercart'&&view.art.summer?.k===4)return new BreakfastRelay(view,s.region);
+ if(view.art.summer?.k===4){
+  if(view.key==='flowercart'&&s.region==='cloudrail')return new Orchard(view,s.region);
+  if(view.key==='cloudrail'&&s.region==='steamer')return new ParcelSail(view,s.region)
+ }
  return W.riding?.(view,s)??null
 };
 })(window.WindSpace);

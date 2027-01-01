@@ -4,7 +4,7 @@
 // a continuous face must hide the far camera at the midpoint.
 const A=require('node:assert/strict'),local=require('node:fs').existsSync(__dirname+'/../client/wind/landscape.js'),lib=local?'../client/wind/':'./';
 global.window=global;
-for(const file of ['landscape','skiff-propulsion','pilot','gondola','rides','waygoods','waylands','passage','way-platform','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways'])require(lib+file+'.js');
+for(const file of ['landscape','workbench','breakfast','provision','southern-supply','cloudrail','lake-steamer','steamer-landing','steamer','skiff-propulsion','pilot','gondola','rides','waygoods','waylands','passage','way-platform','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways'])require(lib+file+'.js');
 const W=WindSpace;
 const {sin,cos,abs,PI,max,min,hypot,tan,floor,ceil}=Math;
 const {chapters}=require(local?'../campaign/catalog.json':'./catalog.json');
@@ -65,7 +65,7 @@ function coverage(land,kind,t,w=390,h=844){
  return misses
 }
 
-const issues=[],totals={covered:0,endpoints:0,total:0,terminals:0,launchFrames:0,berths:0,bell:0};const restrict=process.argv[2];
+const issues=[],totals={covered:0,endpoints:0,total:0,terminals:0,bays:0,airPoses:0,launchFrames:0,berths:0,bell:0};const restrict=process.argv[2];
 for(const [i,k] of [{id:'lakeside'},...chapters].entries()){
  const p=i?W.roadLetters[k.id]:W.lakeSailing;if(!p||restrict&&k.id!==restrict)continue;
  A.equal(p.to,chapters[i].id);
@@ -170,6 +170,75 @@ for(const c of chapters)for(let i=1;i<=c.count;i++){
  const holes=coverage({parts:[p.g],localCamera:camera},p.kind,.5);
  if(holes>0)issues.push({number:ordinal,kind:p.kind,holes});
  totals.turns++
+}
+if(!restrict||['flowercart','cloudrail','steamer'].includes(restrict)){
+ const {rack,puff,carriageAt,carriage,carClose,carLook,tight,eyeLift,aimLift,glass}=W.mountainPassage;
+ const m=W.locations.cloudrail({ordinal:5}),lake=W.locations.steamer({ordinal:1});
+ const train=lake.summer.viaduct;
+ const opening=W.mountainPassage.sailHoist(1),silk=new W.Shape();
+ const mast=train.map(train.stop),sail=puff(0);
+ A(abs(opening.scale-sail.scale)+abs(opening.height-sail.scale)<1e-9,'canopy size jumps');
+ A.equal(opening.tie,1);
+ W.breakfast.mount(silk,W.mountainPassage.canopy(),...opening.cap,opening.scale);
+ const gap=(a,b)=>hypot(...dif(a,b));
+ for(const [place,model,eye,aim,fov] of [['flowercart',carriage(),eyeLift,aimLift,glass],
+  ['cloudrail',silk,carClose,carLook,tight]]){
+  const holes=coverage({parts:[model],localCamera:{eye,aim,fov}},place,.5);
+  if(holes)issues.push({place,holes});
+  const narrow=coverage({parts:[model],localCamera:{eye,aim,fov}},place,.5,320,568);
+  if(narrow)issues.push({place,holes:narrow,width:320});
+  if(place==='cloudrail'){
+   const cap=coverage({parts:[model],localCamera:{eye,aim,fov}},place,.5,430,796);
+   if(cap)issues.push({place,holes:cap,width:430});
+   A(gap(mast,[-12,11.706,-24])<1e-7);
+   A.equal(coverage({parts:[model],localCamera:{eye,aim,fov}},place,.5,360,780),0)
+  }
+  totals.bays++
+ }
+ const cases=rack(false),[destination,...stationBags]=rack(true);
+ const extremes=(mesh,j,fn)=>mesh.positions.reduce((v,x,i)=>i%3===j?fn(v,x):v,fn===Math.max?-Infinity:Infinity);
+ const carBody=carriage(),box=W.bridgeCargo(false);
+ const span=max(abs(extremes(carBody,0,Math.max)),abs(extremes(carBody,0,Math.min)));
+ const loadY=extremes(box,1,Math.max),below=extremes(carBody,1,Math.min);
+ const caseWidth=max(.823/2,abs(extremes(box,0,Math.max)),abs(extremes(box,0,Math.min)));
+ for(let j=0;j<3;j++){
+  const socket=train.from(train.stop,m.summer.socket(j-1));
+  A(gap(socket,puff(0).pts[j])<1e-6,'luggage does not start in van');
+  A(gap(cases[j],puff(1).pts[j])<1e-6,'luggage misses pier')
+ }
+ A(gap([0,destination[1],0],carriageAt('lower',1).flower)<1e-6);
+ for(let j=0;j<=300;j++){
+  const u=j/300,flight=puff(u);
+  for(const k of ['lift','lower']){
+   const v=carriageAt(k,u);
+   A(v.flower.concat(v.car,[v.scale,v.wire]).every(Number.isFinite));
+   if(v.contact>.999)A(gap(v.car,v.flower)<1e-6,'flower slips in carrier');
+   A(v.wire-v.car[1]>2.41);A.equal(v.scale,1,'posy changed size');
+   if(k==='lower')for(const p of stationBags){
+    if(v.car[1]+below<=p[1]+loadY+.043)A(abs(v.car[0]+destination[0]-p[0])>span+caseWidth+.05,'car through baggage')
+   }
+  }
+  for(const [i,p] of flight.pts.entries()){
+   A(p.every(Number.isFinite));
+   if(p[2]<-5&&p[2]>-13)A(p[1]>6.5,'parcel touches ship');
+   if(i)A(gap(p,flight.pts[0])>.88,'parcel collision')
+  }
+  const {head,tie,anchor,park}=train.hoist(flight.crane);
+  if(flight.crane.reeve>=.999999){
+   A(tie && gap(train.from(train.stop,tie),flight.cross[0]) < .0001,'bundle away from hook');
+   A(head[1]-tie[1]>1.36&&head[1]-tie[1]<1.61,'winch too short');
+   A(hypot(...dif(head,anchor)) < 4.13,'over reach');
+  }
+  if(!j||u>.422)A(!tie&&gap(head,park)<1e-7,'hook did not retract');
+  if(u>=.856)for(let i=0;i<3;i++){
+   A(gap(cases[i],flight.pts[i])<1e-6,'drag after landing');
+   A(abs(flight.parcelYaw)+abs(flight.tilt)<1e-6,'parcel rotated on rack')
+  }
+  if(u>=.42&&u<=.875)A(flight.scale>.999,'sail folds in flight');
+  if(u>.196&&u<.299)A(flight.crane.reeve>.93,'lost grip');
+  if(u>.165&&u<.85)A((flight.crane.reeve>.34||flight.scale>.29)&&flight.lifted===0,'unsupported lift');
+  totals.airPoses++
+ }
 }
 console.log(JSON.stringify({totals,issues}));
 if(issues.length&&local)process.exitCode=1;

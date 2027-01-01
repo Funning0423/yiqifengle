@@ -23,6 +23,11 @@ const path={
 };
 const ico=(name,size=22)=>'<svg viewBox="0 0 32 32" width="'+size+'" height="'+size+'" fill="'+(name==='star'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(name==='pause'?5:2.6)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path[name]+'"/></svg>';
 const specialShapes={
+  autumnLeaf:'<path fill="#d27b25" d="M5 25Q1 6 29 3Q30 27 5 25"/><path stroke="#fff2be" stroke-width="2.5" d="M3 29 21 11"/>',
+  semaphore:'<path stroke="#315b63" stroke-width="5" d="M8 6v24"/><path fill="#cf5037" d="m4 9 23-7 3 9-23 7Z"/><path stroke="#fff3ca" stroke-width="4" d="m21 4 3 9"/><circle fill="#ffc75e" cx="9" cy="12" r="2"/>',
+  pierLantern:'<path fill="#265965" d="m16 2 12 9h-3v14h2v4H5v-4h2V11H4Z"/><path fill="#ffbd54" d="M10 12h12v12H10Z"/><ellipse fill="#fff7be" cx="16" cy="17" rx="4.5" ry="5"/>',
+  portmanteau:'<path fill="none" stroke="#743e25" stroke-width="3" d="M10 11V6h12v5"/><rect width="28" height="18" x="2" y="10" rx="4" fill="#c87538"/><path stroke="#f6cd81" stroke-width="3" d="M9 10v18m14-18v18"/>',
+  daisies:'<path fill="#53875e" d="M6 12h21L18 31h-5Z"/><g fill="#fff8da" stroke="#f2c577" stroke-width=".95"><circle cx="7" cy="13" r="6"/><circle cx="24" cy="14" r="6"/><circle cx="16" cy="8" r="7"/></g><path fill="#eb971d" d="M5 11h4v4H5zm17 1h4v4h-4zm-9-7h6v6h-6z"/>',
   flourPile:'<path fill="#b58052" d="M1 23Q2 10 13 12 21 1 27 15L31 24Q14 30 1 23"/><path fill="#fff4db" d="M2 21Q6 10 12 14 20 4 24 14 31 15 30 22Q9 26 2 21"/><circle fill="#fffbf3" cx="6" cy="6" r="2"/>',
   pollenPile:'<path fill="#ffbc39" d="M1 23Q4 11 11 13 19 1 24 14 29 14 31 23Q15 30 1 23"/><circle fill="#ffe191" cx="6" cy="8" r="2"/><circle fill="#ffe191" cx="25" cy="5" r="2"/>',
   freshLoaf:'<path fill="#369486" d="M2 9h28v15H2z"/><ellipse fill="#ffb454" cx="16" cy="15" rx="15" ry="9" transform="rotate(-21 16 15)"/><path fill="none" stroke="#fff0b8" stroke-width="2" d="M8 12l3 6m3-9l3 6m3-9l3 6"/>',
@@ -85,7 +90,9 @@ function iconGoal(k,s=status,frame){
  }
 
  const desk=group==='bakehouse'?{moss:'flourPile',beacons:'kilnFire',deliveries:W.dispatchFigure(k,s)==='deliveriesLoaf'?'freshLoaf':'breakfastBag'}:
-  group==='flowercart'?{moss:'pollenPile',beacons:'flowerCrown',deliveries:'freshBunch'}:
+  group==='cloudrail'?{moss:'autumnLeaf',beacons:'semaphore',deliveries:W.dispatchFigure(k,s)==='deliveriesFlowers'?'daisies':'portmanteau'}:
+ group==='steamer'?{moss:'collectedRain',beacons:'pierLantern',deliveries:W.dispatchFigure(k,s)==='deliveriesFlowers'?'daisies':'portmanteau'}:
+ group==='flowercart'?{moss:'pollenPile',beacons:'flowerCrown',deliveries:'freshBunch'}:
   group==='kilnyard'?{beacons:'kilnFire',moss:'wetSlip',deliveries:'blueBowl'}:
   group==='starcape'?{beacons:'skyBeacon',moss:'collectedRain',deliveries:W.dispatchFigure(k,s)==='deliveriesScope'?'scope':'starMail'}:null;
  const svg=specialShapes[desk?.[k]?desk[k]:k==='deliveries'&&group==='airfield'?'mailSack':k==='parcels'&&group==='airfield'?'airbox':
@@ -340,9 +347,12 @@ async function enter(s,fast,onward=false){
     crossing=ride;setContent('crossing','');cut.hidden=true;
     try{
      await ride.depart(studio);
-     const cc=studio.cc;
-     release();sceneId='';
-     studio=await W.ChapterSpace.load(s.region,s,inset,cc);sceneId=sel;
+     const cc=studio.cc,stop=studio.takeStop(s);
+     ride.prep=stop?.stats;
+     try{
+      release();sceneId='';
+      studio=await W.ChapterSpace.load(s.region,s,inset,cc,stop?.art,stop?.rack);sceneId=sel
+     }finally{stop?.rack?.close()}
      soundPlace(studio.key);
      await ride.arrive(studio);fast=ride.fast;studio.entering=!fast
     }finally{ride.dispose();crossing=null}
@@ -431,10 +441,14 @@ function displayModels(s,frame){
   props??=new W.Instruments(studio.cc,studio.cam,s.region,studio.eye.layer);
   // Keep the controls below the fringe in the cropped player. The large
   // transparent touch buttons and the physical models use the same offset.
-  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
+  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
   const floorInset=inset-room,footer=$('footer');
-  if(footer)footer.style.bottom=room?(42+floorInset)+'px':'';
-  props.layout({w:390,h:844,x:195,y:studio.shelfRow,pitch:studio.playPitch,shelf:studio.shelf,px:39,py:45+inset,inset:floorInset,away:true,goals,moves:s.moves,tool:s.tool.kind,charges:s.tool.charges});
+  const track=s.region==='cloudrail'||s.region==='steamer';
+  if(footer){
+   footer.style.bottom=room?(42+floorInset)+'px':'';
+   footer.classList.toggle('w-rail-tools',track)
+  }
+  props.layout({track,w:390,h:844,x:195,y:studio.shelfRow,pitch:studio.playPitch,shelf:studio.shelf,px:39,py:45+inset,inset:floorInset,away:true,goals,moves:s.moves,tool:s.tool.kind,charges:s.tool.charges});
   surface.classList.add('sculpted');
   const tool=props.slots.get('tool');
   if(tool){tool.armed=!!armed;tool.face.setRotationFromEuler(80+Math.atan((422-778+floorInset)*Math.tan(studio.cam.fov*Math.PI/360)/422)*180/Math.PI,armed?-9:2.2,0)}
@@ -631,6 +645,7 @@ function reward(id){
  return r
 }
 async function liftBoard(){
+ if(status?.nextStageId)studio.prepareStop(C.catalog.find(v=>v.id===status.nextStageId));
  if(props)props.root.active=false;
  surface.classList.add('away');
  await studio.finish()
@@ -729,7 +744,7 @@ function journal(direction=0){
 // Select by region ID so the six newer routes and any future reordering
 // cannot pass an undefined index to the miniature mesh builder.
 const stampType={coast:2,snow:1,rail:0,cloud:0,spring:2,fjord:1,oasis:2,harbor:2,mossgarden:5,falls:4,summit:0,
- paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3};
+ paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3,cloudrail:0,steamer:0};
 // The atlas only ever gets the numbers and stars of proven clears. A move
 // from the directory cannot mutate the trip, or borrow a trial's ledger.
 function visited(){
@@ -789,7 +804,7 @@ const shortPlace={coast:'灯塔',snow:'雪山',rail:'铁路',cloud:'云海',spri
  oasis:'绿洲',harbor:'白港',mossgarden:'苔庭',falls:'云瀑',summit:'茶室',paddy:'梯田',lagoon:'珊瑚湾',
  clocktown:'钟楼',lavender:'花坡',mirrorice:'冰湖',bamboo:'竹海',postwood:'邮局',windcourt:'风庭',canal:'水城',
  bistro:'餐厅',citrus:'橘园',library:'书屋',glassbay:'风铃铺',riverlight:'灯会',dawnvale:'岩谷',saltmirror:'盐湖',
- cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车'};
+ cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车',cloudrail:'云桥',steamer:'轮渡'};
 // Keep the name and the landform in one row on short phones, including
 // the last scroll position. The hit targets keep their physical size.
 function chartRibbon(){

@@ -31,7 +31,9 @@ const settings={
  whitesail:['canvas','sea',milk,0x327e93,0x1e7480],reedbank:['herb','canvas',oat,0xaf8c50,0x628468],
  glowwood:['fern','cave',0xf8c957,0x407c67,0x254854],kilnyard:['mill','station',0xcc7152,0xedb169,0x723e30],
  starcape:['station','cave',0x265774,0xf6c871,0x304762],bakehouse:['bread','shade',0xffe8b5,0xbc6635,0x9a4434],
- flowercart:['blossom','shade',0xfff4cd,0xe87655,0x588667]
+ flowercart:['blossom','shade',0xfff4cd,0xe87655,0x588667],
+ cloudrail:['station','cloud',0xffdf9a,0x297282,0xc26137],
+ steamer:['canvas','sea',0xffead0,0x378188,0xb65030]
 };
 function line(g,a,b,d,c,n=9){g.tube(a,b,d,d,c,n)}
 function bend(g,fn,count,w,h,n=8){

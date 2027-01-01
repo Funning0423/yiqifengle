@@ -335,5 +335,67 @@ function pulse(o,target){
   return k===4?4340:k===3?3640:2980
  };
 }
-W.breakfast={wicket,morning,value,ease,mount,slab,bench,basket,bread,flower,spray,pulse};
+// Clear morning over the pass. Broad shadows sink toward the low
+// water, with separate sunward rock faces, wooded folds and snow.
+function highPass(o){
+ const {shift}=o;
+ const mist=shift(0xbed6d9,0xaadee1);
+ const cloud=shift(0xffedce,0xfffcef),shade=shift(0xabbace,0x92cadf);
+ const dark=[shift(0x506c98,0x4a6294),shift(0x445d7e,0x386288),shift(0x275067,0x245565)];
+ const light=[shift(0x9ebbc5,0x7eb7c8),shift(0x8bafad,0x85bca9),shift(0x6ba588,0x82b876)];
+ function slope(r,a,v,h,peak,frost){
+  // Folds below the snow catch light from the carriage side. The line
+  // shifts laterally as it descends, like a spur off the parent ridge.
+  const c=cos(a),d=sin(a),k=r*19+4.73;
+  const low=value(13*c+2.94*v+k,13*d+3.09*v);
+  const gully=value(37*c-4.36*v,37*d+3.1*v+k);
+  const n=value(62*c+2.47*v,66*d+4.7*v-k)-.5;
+  const crown=sin(11*a+2.37*v-k)+.61*sin(21*a+4.804*v+k)+.443*cos(35*a-4.8*v+1.97*k)+.412*sin(74*a+9*v-3*k)+.181*cos(146*a-5.94*v+1.1*k);
+  const shelf=-.41*c+.216*d+.824*crown+.736*low-.041-.457*gully;
+  const lightEdge=ease(-.254,.269,shelf),crease=ease(-.91,.812,shelf);
+  const sun=.064+.314*crease+.338*lightEdge+.187*low+.15*n;
+  let base=mix(dark[r],light[r],clip(sun));
+  if(r===0){
+   const drift=h-frost+2.27*gully+.713*crown+.96*cos(36*a-v*4.37)+.974*n;
+   const snow=ease(.326,1.154,drift);
+   base=mix(base,mix(shade,cloud,(.144+.65*lightEdge+.104*n)*(.714+.286*ease(.2,2,h-frost))),snow)
+  }else{
+   const timber=ease(.264,.723,low+.138*sin(27*a-2.16*v)+.207*gully+.226*n-.075);
+   const summer=mix(shift(0x699685,0x629577),shift(0xccbd8e,0xcadb79),.717*crease+.112*gully+.083);
+   const terrace=ease(.655,.893,v-.09*low+.031*n);
+   base=mix(base,summer,clip((.79-.581*timber)*terrace*(.234+.795*lightEdge)*(r===2?1:.584)));
+   base=mix(base,dark[r],.389*timber*(1-.504*lightEdge))
+  }
+  const veil=ease(.8,.32,v+.085*low-.079*gully);
+  return mix(base,mist,clip([.336,.182,.063][r]+.264*veil+.317*(1-v)**1.1+.037*low,.02,.897))
+ }
+ function vapour(g,seed,level){
+  const rs=random(seed);
+  for(let i=0;i<10;i++){
+   const a=T*(i+.218+rs()*.378)/10,c=cos(a),d=sin(a);
+   const r=46+rs()*5+19*ease(-.19,.37,d);
+   const x=c*r,z=d*r-14,y=level+rs()*5;
+   const width=3.64+rs()*6.73,size=.94+rs()*2.2;
+   const edge=mix(shade,mist,.31+.266*rs());
+   const puff=(w,b,h,depth,reach=0)=>{
+    const xx=x+w*width*d+reach*c,zz=z-w*width*c+reach*d;
+    g.patch(16,9,(u,v)=>{
+     const a=T*u,p=PI*(v-.5),nx=cos(a)*cos(p),nz=sin(a)*cos(p),ny=sin(p);
+     const billow=1+.054*cos(4*a+3*p)*cos(p)+.039*sin(5*a-2*p)*cos(p);
+     const side=nx*width*b*billow,far=nz*depth*billow;
+     const up=size*h*(ny>0?ny*billow:ny*.157);
+     const lit=ease(-.19,.61,ny*.927-.29*nx+.092*nz);
+     return [xx+side*d+far*c,y+up,zz-side*c+far*d,mix(edge,cloud,lit*(.71+.27*h))]
+    })
+   };
+   puff(.07,1,.322,1.714);
+   puff(-.31,.383,.39+rs()*.22,1.651,-.56);
+   puff(.083,.488,.762+rs()*.3,1.814);
+   puff(.559,.315,.353+rs()*.181,1.182,-.62);
+   if(i%3===0)puff(-1.357,.332,.16,.818)
+  }
+ }
+ return {slope,vapour}
+}
+W.breakfast={highPass,wicket,morning,value,ease,mount,slab,bench,basket,bread,flower,spray,pulse};
 })(window.WindSpace);

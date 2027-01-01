@@ -148,10 +148,10 @@ function rack(W,view,v,previous,inset,work){
  const props=new W.Instruments(layer,virtual,v.region,view.eye.layer);
  const goals=v.targets.map(({key,remaining})=>{
   const figure=key!=='deliveries'?null:['canal','cliffmarket'].includes(v.region)?W.boatGoal?.(v,previous):
-    ['starcape','bakehouse'].includes(v.region)?W.dispatchFigure(key,v):null;
+    ['starcape','bakehouse','cloudrail','steamer'].includes(v.region)?W.dispatchFigure(key,v):null;
   return [key,previous?.goalsAfter?.[key]??remaining,figure]
  });
- const raised=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart'].includes(v.region);
+ const raised=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer'].includes(v.region);
  const bottom=inset-(raised?min(17,max(0,(inset-36)*.455)):0);
  props.layout({w:width,h:height,x:195,y:view.shelfRow,pitch:view.playPitch,shelf:view.shelf,px:39,py:45+inset,
   inset:bottom,away:true,goals,moves:v.moves,tool:v.tool?.kind,charges:v.tool?.charges});

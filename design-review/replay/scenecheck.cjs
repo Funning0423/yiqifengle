@@ -11,8 +11,8 @@ const samples=require('./witnesses.json');
 global.window=globalThis;
 global.requestAnimationFrame=()=>0;
 global.cancelAnimationFrame=()=>{};
-for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart',
-                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','gondola','rides','passenger','northern-supply','southern-supply','passage','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
+for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer',
+                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','cloudrail','lake-steamer','steamer-landing','steamer','gondola','rides','passenger','northern-supply','southern-supply','passage','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
 const W=window.WindSpace;
 const HEIGHT=844,WIDTH=390,MIN_TOUCH=44;
 const vec=(x,y,z)=>({x,y,z});
@@ -80,13 +80,94 @@ const totals={viewport:[WIDTH,HEIGHT],target:MIN_TOUCH,stages:0,cells:0,meshes:0
   minSignedHeight:Infinity,maxSignedHeight:-Infinity,maxNearestGap:0,maxStep:0,maxXZ:0,maxFov:0,
   orbitTests:0,orbitObstructions:0,openingAngle:[],bellChecks:0,bellCounts:{},failures:[],warnings:[],rows:[]};
 const report=(row,key,detail,warn=false)=>totals[warn?'warnings':'failures'].push({stage:row.id,key,detail});
+// Hull, camera and coach meshes are modelled at local origins. Survey
+// exactly the positions which the assembled Creator hierarchy presents
+// at the first playable pose, including nested suspension/axle pivots.
+const control=g=>/^(?:值班船员的舵轮|舵轮 · (?:俯仰销|升降轴)|发车旗 · (?:风|套管)|相馆 · 按下快门球|舞台 · 十字手柄)/.test(g.name);
+function mountedParts(view,nodes,row,controlsOnly=false){
+ let live=0,vertices=0,dormant=0;
+ const bodies=[];
+
+ for(const g of view.art.parts){
+  const anchored=g.restOn||g.onDeck;
+  const prop=control(g);
+  if(controlsOnly&&!prop)continue;
+  if(!(anchored||prop)||g.transparent){bodies.push(g);continue}
+  const n=nodes.get(g);
+  assert(n,'mounted mesh '+g.name);
+  const p=g.positions.slice();
+  let active=true,steps=0;
+  for(let a=n;a&&a!==view.root;a=a.parent){
+   if(!a.active){active=false;break}
+   const {position:t,scale:k,rotation:q}=a;
+   const sx=k?.x??1,sy=k?.y??1,sz=k?.z??1;
+   const x=q?.x??0,y=q?.y??0,z=q?.z??0,w=q?.w??1;
+   for(let j=0;j<p.length;j+=3){
+    const u=sx*p[j],v=sy*p[j+1],b=sz*p[j+2];
+    const i=2*(y*b-z*v),m=2*(z*u-x*b),r=2*(x*v-y*u);
+    p[j]=u+w*i+y*r-z*m+t.x;
+    p[j+1]=v+w*m+z*i-x*r+t.y;
+    p[j+2]=b+w*r+x*m-y*i+t.z
+   }
+   steps++;assert(steps<16)
+  }
+  if(!active){dormant++;continue}
+  if(anchored)assert(steps>=2,g.name+' missing moving parent');
+  assert(p.every(Number.isFinite));vertices+=p.length/3;live++;
+  bodies.push({positions:p,indices:g.indices,name:g.name})
+ }
+ assert(live&&vertices>100,'no mounted parts');
+ if(!controlsOnly)row.mounted={live,vertices,dormant};
+ return bodies
+}
+// A gimbal can be fully clear at both ends of a dolly and intrude in
+// the middle. Also test the farthest point of a spoke and the flag tip
+// while the lever is extended and spinning, in its moving local frame.
+function propClearance(view,nodes,row){
+ const pieces=view.art.parts.filter(control);
+ const handle=pieces.find(g=>/^(?:值班船员的舵轮|发车旗 · 风)/.test(g.name));
+ const s=view.art.summer;
+ const node=nodes.get(handle),state={...view.state,initialGoals:{},goals:{}};
+ let lo=1e4,spin=0,slip=0,frames=0;
+ const facing=s.packet,centre=s.beckon;
+ for(let i=0;i<=120;i++){
+  const u=i/120;
+  view.setLens(u);
+  const pose=mountedParts(view,nodes,row,true).find(g=>g.name===handle.name);
+  const p=pose.positions;
+  const blocked=fullMatSight({cells:view.cells,art:view.art,survey:[pose]})(view.eye.position);
+  assert(!blocked.touch,'handle hides the playing surface at '+u);
+  for(let j=0;j<p.length;j+=3){
+   lo=min(lo,p[j+1])
+  }
+  frames++
+ }
+ assert(lo>=.004,'handle under deck '+lo);
+ for(let i=0;i<=72;i++){
+  s.angle=i*PI/36;s.spin=0;
+  handle.animate(node,0,state);
+  const p=mountedParts(view,nodes,row,true).find(g=>g.name===handle.name).positions;
+  for(let j=0;j<p.length;j+=3){
+   const a=p[j]-centre[0],b=p[j+1]-centre[1],c=p[j+2]-centre[2];
+   if(facing){
+    const theta=-34*PI/180;
+    slip=max(slip,abs(-b*Math.sin(theta)+c*Math.cos(theta)-handle.positions[j+2]))
+   }
+   assert(p[j+1]>.02&&p[j+2]>3.531,'handle intrudes during hand rotation');
+   spin++
+  }
+ }
+ assert(slip<.000001);
+ row.control={lo:round(lo),spin,slip,frames};
+ s.angle=0;handle.animate(node,0,state);view.setLens(0)
+}
 // Can a nearby canopy or railing cut the camera off from the middle of the
 // island? Intersect the segment against solid triangles, not their bounding boxes.
 function obstacle(view,h=view.cells[24][1]+.20,x0=0,z0=0){
   const pos=view.eye.position;
   
   const X=pos.x-x0,Y=pos.y-h,Z=pos.z-z0;
-  for(const b of view.art.parts){
+  for(const b of view.survey??view.art.parts){
     if(b.animate||b.transparent||!b.positions?.length)continue;
     const p=b.positions,ix=b.indices;
     for(let k=0;k<ix.length;k+=3){
@@ -115,7 +196,7 @@ function obstacle(view,h=view.cells[24][1]+.20,x0=0,z0=0){
 // Static local scenery only. The moving skiff and piles have separate checks.
 function fullMatSight(view,h=.184,half=3.447){
  const blocks=[];
- for(const b of view.art.parts){
+ for(const b of view.survey??view.art.parts){
   if(b.animate||b.transparent||!b.positions?.length)continue;
   const p=b.positions,ix=b.indices;
   for(let first=0;first<ix.length;first+=144){
@@ -376,7 +457,7 @@ function surfaces(view,row){
   const hits=cells.map(()=>({top:-Infinity,nearest:Infinity}));
   // A 7x7 spatial index expanded by the observed offsets is only a prefilter.
   // The final barycentric test always uses the true, non-rounded token x/z.
-  for(const g of view.art.parts){
+  for(const g of view.survey??view.art.parts){
     if(!g.positions?.length||g.transparent||g.animate)continue;
     const p=g.positions,ix=g.indices;
     for(let k=0;k<ix.length;k+=3){
@@ -412,6 +493,83 @@ function surfaces(view,row){
   totals.minSignedHeight=min(low,totals.minSignedHeight);totals.maxSignedHeight=max(high,totals.maxSignedHeight);
   totals.maxNearestGap=max(worst,totals.maxNearestGap);
 }
+function mountainSurface(art,s,base){
+ const b=s.prints,rail=s.cloudrail;
+ const mesh=rail?art.parts.find(g=>g.name==='月台 · 迎着阳光的浅石板'):base;
+ assert(mesh&&s.hand&&s.step&&b,'station or boat: no receiver');
+ const p=new Float32Array(mesh.positions),q=new Float32Array(mesh.colors),p0=p.slice(),q0=q.slice();
+ const effects=art.parts.filter(g=>rail?g.name?.startsWith('月台 · 脚边的落叶 '):g.name==='浮桥 · 沿板缝散开的水珠');
+ assert.equal(effects.length,rail?9:2);
+ function live(time){
+  const a=[];
+  for(const g of effects){
+   const n={setPosition(...p){this.origin=p},setScale(){},setRotationFromEuler(){}};
+   g.animate(n,time);if(n.active)a.push(n.origin)
+  }
+  return a
+ }
+ let maxOffset=0,cells=0,edges=0,split=0;
+ function touch(x,z,u,w,edge){
+  b.press(x,z,3.63);if(edge)b.press(u,w,3.68);assert(b.held);
+  if(rail){
+   const a=live(3.701);assert.equal(a.length,edge?2:1);
+   const d=min(...a.map(r=>hypot(r[0]-u,r[2]-w)));
+   assert(d<.31&&a.every(r=>r[1]>.01),'no leaves in reach');
+   maxOffset=max(maxOffset,d)
+  }else{
+   assert(b.write(mesh,p,q,3.701));let d=Infinity;
+   assert(p.every((n,i)=>n===p0[i]),'boat planks should not stretch');
+   for(let i=0;i<p.length;i+=3)if(q[i/3*4+2]-q0[i/3*4+2]>.018)d=min(d,hypot(p[i]-u,p[i+2]-w));
+   assert(d<.165,'missing wet film at '+u+' '+w+' dist '+d);
+   maxOffset=max(maxOffset,d);
+   if(edge&&abs(z-w)>.55){
+    const a=live(3.771);assert.equal(a.length,2);
+    assert(a[0][2]===a[1][2]&&abs(a[0][0]-a[1][0])>.187,'drop split');split++
+   }
+  }
+  b.lift(3.799,false);
+  if(!rail)b.write(mesh,p,q,3.803);
+  assert(!b.held&&!live(3.803).length,'contact retained after cancel');
+  assert(p.every((n,i)=>n===p0[i])&&q.every((n,i)=>n===q0[i]),'original geometry and colour');
+  if(edge)edges++;else cells++
+ }
+ for(const [x,y,z] of art.cells)touch(x,z,x,z,false);
+ for(let i=-3;i<=3;i++)for(const side of [-1,1]){
+  touch(i,3*side,i,3.58*side,true);
+  touch(3*side,i,3.58*side,i,true)
+ }
+ assert.equal(cells,49);assert.equal(edges,28);assert.equal(split,rail?0:14);
+ return {material:rail?'leaves':'water',cells,edges,split,maxOffset:round(maxOffset)}
+}
+// The two rings nearest the slopes used to pass through the first
+// camera. Bound every real triangle in the full orbit, not just its
+// vertices. A ball centred at a triangle centroid encloses all of it.
+function mountainOrbit(art,view){
+ let safe=Infinity,count=0,names=0;
+ const d=art.distance;
+ for(const g of art.parts){
+  if(!/未散的云海|雪岭|瀑影与雪峰|半山吹来/.test(g.name))continue;
+  names++;
+  const p=g.positions,i=g.indices;
+  for(let j=0;j<i.length;j+=3){
+   const a=i[j]*3,b=i[j+1]*3,c=i[j+2]*3;
+   const x=(p[a]+p[b]+p[c])/3,y=(p[a+1]+p[b+1]+p[c+1])/3,z=(p[a+2]+p[b+2]+p[c+2])/3;
+   const r=k=>Math.hypot(p[k]-x,p[k+1]-y,p[k+2]-z);
+   const reach=Math.hypot(x,y-.52,z-art.aim)-Math.max(r(a),r(b),r(c));
+   safe=Math.min(safe,reach-d-2);
+   count++
+  }
+ }
+ assert.equal(names,2);assert(count>3000);assert(safe>.5,'mountains cross the travelling camera '+safe);
+ if(view){
+  const {yaw,pitch,distance}=view;
+  view.orbit(yaw-.27,pitch,distance);
+  assert(Math.abs(view.distance-distance)<1e-6,'jump on first drag');
+  view.orbit(yaw,pitch,distance);
+  assert(Math.abs(view.state.viewPitch-pitch)<.001,'vehicle coordinates treated as terrain')
+ }
+ return {triangles:count,clearance:Math.round(safe*1e3)/1e3}
+}
 function check(stage,index){
   const game=Wind.create({trial:true}),r=game.enter(stage.id);
   assert(r.ok,stage.id+' entry');
@@ -421,6 +579,8 @@ function check(stage,index){
   const row={id:v.stageId,number:v.number,region:v.region,meshes:0,triangles:0};
   totals.rows.push(row);
   const art=W.locations[v.region](v),view=new W.ChapterSpace(cc,v.region),seen=new Set();
+  const nodes=new Map(),render=view.draw.bind(view);
+  view.draw=(name,g,...a)=>{const n=render(name,g,...a);nodes.set(g,n);return n};
   view.mesh=g=>{
     if(!seen.has(g)){inspectMesh(g,g.name||'generated mesh '+row.meshes,row);seen.add(g)}
     return {geometry:g};
@@ -430,6 +590,8 @@ function check(stage,index){
    view.state.initialGoals=v.initialGoals;
    const s=art.summer,base=art.parts.find(g=>g.handwork);
    s.reset(v,0);
+   if(s.packet||s.cloudrail){row.orbit=mountainOrbit(art,view);row.workbench=mountainSurface(art,s,base)}
+   else{
    assert(base&&s.hand&&s.step&&s.prints,'desk and mechanism');
    // Check all 49 receivers under their own vertices. Do not depend
    // on the first puzzle's particular route or activated special.
@@ -458,8 +620,10 @@ function check(stage,index){
     assert(p.every((n,i)=>n===p0[i])&&q.every((n,i)=>n===q0[i]),'retained at the outside edge')
    }
    assert(edges===28&&edgeIndent>.035&&edgeRim>.007,'missed outward drag');
+   row.workbench={indent:round(indent),rim:round(rim),error:round(peakError),cells:49,edges,edgeIndent:round(edgeIndent),edgeRim:round(edgeRim)};
+   }
    assert(W.deskRest(v.region).indices.length);
-    if(s.bouquet||s.pastry){
+    if(s.bouquet||s.pastry||s.packet||s.cloudrail){
      // A pressed counter and its marker on the actual woven surface
      // follow different mesh paths. Run both before a long crossing.
      for(const key of ['mist','moss','beacon','beacon-active'])for(const held of [false,true]){
@@ -482,8 +646,13 @@ function check(stage,index){
    assert(abs(s.angle-a)>.1&&s.spin===0&&s.hitCount===1&&!s.held);
    s.hand('start',198,201,8.11);s.hand('cancel',0,0,8.2);
    assert(!s.held&&!s.spin&&s.hitCount===1);
-   row.workbench={indent:round(indent),rim:round(rim),error:round(peakError),cells:49,edges,edgeIndent:round(edgeIndent),edgeRim:round(edgeRim)};
+
    s.reset(v,0)
+  }
+  if(art.summer?.packet||art.summer?.cloudrail){
+   for(const {n,run} of view.moving)run(n,0,view.state);
+   view.survey=mountedParts(view,nodes,row);
+   propClearance(view,nodes,row)
   }
   camera(view,row);
   const coastline=v.region==='reedbank'||v.region==='whitesail'||W.atDesk(v.region);
@@ -1041,7 +1210,7 @@ function check(stage,index){
     let y=Infinity;for(let k=1;k<p.length;k+=3)y=min(y,p[k]);
     const [x0,y0,z0]=view.cells[i];
     // On Postwood the cart rests on the rails, 9.5 cm above the boards.
-    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart'].includes(stage.region)?.018:.095):0;
+    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer'].includes(stage.region)?.018:.095):0;
     if(support)assert((v.postRoutes||[v.postRoute]).some(l=>l.includes(i)),'missing support under delivery');
     if(!n.active||max(abs(base.x-x0),abs(base.y+y-y0-support),abs(base.z-z0))>.00001)report(row,'tokenBase',{i,base,y});
     totals.tokens++;
@@ -1121,11 +1290,20 @@ function check(stage,index){
   view.dispose();
   totals.stages++;
 }
+// Cloud workers bound each invocation to a contiguous inclusive range.
+ // Normal invocation still validates the complete catalog on its own.
+assert.equal(Wind.catalog.length,235,'wrong campaign length');
+const span=process.argv.slice(2);
+assert(span.length===0||span.length===2);
+const [first,last]=span.length?span.map(Number):[19,Wind.catalog.length+18];
+assert(Number.isInteger(first)&&Number.isInteger(last)&&first>=19&&last>=first&&last<=Wind.catalog.length+18);
+const count=last-first+1;
 for(const [i,s] of Wind.catalog.entries()){
+  if(i+19<first||i+19>last)continue;
   try{check(s,i)}
   catch(e){report({id:s.id},'stage',String(e.stack||e).split('\n').slice(0,5))}
 }
-if(totals.stages!==225||totals.cells!==11025||totals.tokens!==11025||totals.centreHits!==11025||totals.cornerHits!==44100)
-  report({id:'all'},'coverage','expected 225 complete stages and 11025 sampled cells');
+if(totals.stages!==count||totals.cells!==count*49||totals.tokens!==count*49||totals.centreHits!==count*49||totals.cornerHits!==count*196)
+  report({id:'all'},'coverage',{first,last,count,expectedCells:count*49});
 for(const key of ['minTouch','minSignedHeight','maxSignedHeight','maxNearestGap','maxStep','maxXZ'])totals[key]=round(totals[key]);
 console.log(JSON.stringify(totals));

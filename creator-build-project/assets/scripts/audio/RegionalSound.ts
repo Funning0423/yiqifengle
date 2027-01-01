@@ -1,11 +1,11 @@
 import { PLACES, PROPS, acousticSite } from './PlaceAudio';
 import type { Voice, Layer } from './PlaceAudio';
-import { accent, bearing, contact, kilnAir, nearby, textureRate } from './SurfaceSound';
+import { accent, bearing, contact, hullWash, kilnAir, nearby, textureRate } from './SurfaceSound';
 
 const scope:any=globalThis;
 const ceiling=(x:number,max:number)=>Math.max(0,Math.min(max,x));
 const clamp=(x:number)=>ceiling(x,1);
-const seam:Record<string,number>={kilnfire:.15,ocean:.15,dock:.15,lake:.15,brook:.15,birds:.15,insects:.15,mountain:.15,falls:.15};
+const seam:Record<string,number>={floatlap:.15,kilnfire:.15,ocean:.15,dock:.15,lake:.15,brook:.15,birds:.15,insects:.15,mountain:.15,falls:.15};
 const locations=new Set(['island','garden','meadow','skycity','lakeside']);
 type Loop = {id:string, source:any, filter:any, fader:any, head:number, tail:number, from:number, to:number};
 type Transient = {source:any, volume:any, out:any, lane:string, amplitude:number, binding:string, cut:boolean};
@@ -112,8 +112,8 @@ class RegionalSound {
  private read(id:string){
   const c=this.c;
   if(!c||this.pending.has(id)||this.maps.has(id)||this.failed.has(id))return;
-  if(id==='kilnfire'){
-   try{this.maps.set(id,this.clip(id,kilnAir));this.note('loaded',id)}catch(e){this.fault(id,e)}
+  if(id==='kilnfire'||id==='floatlap'){
+   try{this.maps.set(id,this.clip(id,id==='kilnfire'?kilnAir:hullWash));this.note('loaded',id)}catch(e){this.fault(id,e)}
    return
   }
   const url=scope.__windSamples?.[id];

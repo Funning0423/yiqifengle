@@ -4,10 +4,10 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
-W.atDesk=site=>site==='kilnyard'||site==='starcape'||morningSite(site);
+W.atDesk=site=>site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
 W.dispatchFigure=(k,v)=>{
  if(k!=='deliveries'||(v?.postRoutes?.length??(v?.postRoute?.length?1:0))!==1)return k;
- return v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':k
+ return v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':alpine(v.region)?'deliveriesFlowers':k
 };
 function mount(g,m,x,y,z,r,turn=0,up=r){
  const start=g.positions.length/3,a=cos(turn),b=sin(turn),p=m.positions;
@@ -29,6 +29,68 @@ function fire(g,x,h,z,r){
     z+r*d,mix(c,i===2?0xfff3a1:0xfa5e25,.263+.523*v-.183*cos(a))]
   })
  }
+}
+const alpine=k=>k==='cloudrail'||k==='steamer';
+function stationMark(key,site,held){
+ const g=new Shape,station=site==='cloudrail';
+ const brass=0xf1b04d,linen=0xffefcf,blue=0x285d6b;
+ const vec=(x,z,r,a,y)=>[x+r*cos(a),y,z+r*sin(a)];
+ if(key==='moss'||key==='mist'){
+  if(station){
+   const leaf=(x,z,r,f,a,b)=>{
+    g.patch(13,5,(u,v)=>{
+     const p=(u-.476)*1.862*r,q=(v*2-1)*sin(PI*pow(u,.947))*.622*r;
+     const h=held?.145+.188*u+.083*cos(PI*u):.023;
+     return [x+p*cos(f)-q*sin(f),h+.023*sin(PI*v)+.028*pow(2*u-1,2),z+p*sin(f)+q*cos(f),mix(a,b,.7*v+.28*u)]
+    });
+    const pos=d=>vec(x,z,d*r,f,held?.23+.059*d:.047+.024*d*d);
+    g.tube(pos(-1.23),pos(.751),held?.022:.014,.007,0x965325,6)
+   };
+   if(held)leaf(0,0,.472,-.674,0xcf6c24,0xf6be39);
+   else{
+    g.patch(15,2,(u,v)=>[...vec(0,0,.481*v,T*u,.017),v?0xc08239:0xf3b850]);
+    for(let j=0;j<3;j++){
+     const a=.412+T*j/3;
+     leaf(.364*cos(a),.364*sin(a),.283,a+1.181,j===2?0xb95228:0xd37c1f,j===2?0xf59937:0xffcc3d)
+    }
+   }
+  }else{
+   const bead=(x,z,r,h)=>{
+    g.turned(x,0,z,[[.01,.021,0x35818c],[r*.89,.022,0x2f8d9e],[r,h*.35+.022,0x6ecdcf],
+     [r*.668,h*.81+.022,0x71cdd1],[r*.223,h*.967+.022,0xb1e8db],[0,h+.022,0xc9e8dd]],15);
+    g.ball(x-r*.29,h*.891+.03,z+r*.24,r*.223,h*.079,r*.206,0xfff8df,8,4)
+   };
+   if(held)bead(0,0,.354,.546);
+   else{
+    g.patch(26,2,(u,v)=>[...vec(0,0,(.456+.031*cos(T*3*u))*v,T*u,.014),v?0x428796:0xa6e6da]);
+    bead(-.347,.285,.149,.089);bead(.32,-.273,.176,.069);bead(.153,-.401,.062,.05)
+   }
+  }
+  return g
+ }
+ const arm=(x,z,s)=>{
+  const a=station?-.288:0,c=station?0xcb5238:blue;
+  g.turned(x,0,z,[[s*.142,.023,blue],[s*.089,.123*s,blue],[s*.056,.431*s,blue],
+   [s*.104,.465*s,brass],[s*.064,.506*s,linen],[0,.519*s,linen]],10);
+  if(station){
+   for(const [d,l,hue] of [[.092,.526,c],[.226,.082,linen]]){
+    g.box(x+cos(a)*s*d,.384*s,z-sin(a)*s*d,s*l,.161*s,.083*s,hue,a)
+   }
+   g.ball(x,.388*s,z+.071*s,.061*s,.061*s,.042*s,brass,8,6)
+  }else{
+   g.turned(x,0,z,[[s*.179,.089*s,blue],[s*.176,.16*s,brass],[s*.157,.24*s,0xffab34],
+    [s*.147,.417*s,0xffef91],[s*.191,.424*s,blue],[s*.217,.47*s,blue],[0,.607*s,0x5e9690]],12)
+  }
+ };
+ if(held)arm(station?-.09:0,0,1.196);
+ else{
+  arm(-.362,-.32,.662);
+  for(let j=0;j<4;j++)g.patch(9,1,(u,v)=>{
+   const a=j*T/4+.167+1.119*u;
+   return [...vec(0,0,.452-.068*v*sin(PI*u),a,.046),v?brass:station?0xbd4b30:blue]
+  })
+ }
+ return g
 }
 const morningSite=site=>site==='bakehouse'||site==='flowercart';
 // Whole loaves go on the board first. The basket appears on both sides
@@ -111,6 +173,7 @@ function marking(key,site,held){
  return g
 }
 W.deskMark=(key,site,held=false)=>{
+ if(alpine(site))return stationMark(key,site,held);
  if(morningSite(site))return marking(key,site,held);
  const kiln=site==='kilnyard',g=new Shape();
  if(key==='moss'||key==='mist'){
@@ -155,6 +218,10 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(alpine(site)){
+  const g=new Shape,small=site==='cloudrail'?(scope?.658:.858):(scope?.657:.864);
+  mount(g,W.bridgeCargo(scope),0,0,0,small);return g
+ }
  if(morningSite(site))return dispatch(site,scope);
  const g=new Shape(),kiln=site==='kilnyard';
  if(kiln){
@@ -190,6 +257,12 @@ W.deskDispatch=(site,scope=false)=>{
 };
 W.deskBox=site=>{
  const g=new Shape();
+ if(alpine(site)){
+  const wood=site==='cloudrail'?0x995335:0x28656d;
+  g.turned(0,0,0,[[.278,0,wood],[.302,.061,wood],[.143,.094,0xf4bb52],[.126,.279,wood],
+   [.244,.296,0xffdfa1],[.241,.389,wood],[.101,.422,0xf2a946],[0,.423,0xffe693]],15);
+  return g
+ }
  if(morningSite(site)){
   if(site==='bakehouse')W.breakfast.basket(g,0,0,0,.426,0xad6a3a,0x714131,0xffc758,false);
   else{
@@ -218,7 +291,17 @@ W.deskTrack=(site,cells,list,lane=0)=>{
  for(let j=1;j<list.length;j++){
   const [x,y,z]=cells[list[j-1]],[X,Y,Z]=cells[list[j]];
   const dx=X-x,dz=Z-z,p=(u,v,h)=>[x+u*dx+v*dz,y+h,z+u*dz-v*dx];
-  if(morningSite(site)){
+  if(alpine(site)){
+   const rail=site==='cloudrail',shade=lane?(rail?0xb05e38:0x9f5031):0x387171;
+   if(rail){
+    for(const sign of [-1,1])g.tube(p(0,.062*sign,.016),p(1,.062*sign,.016),.017,.017,shade,5);
+    for(let i=0;i<4;i++)g.tube(p(.125+.25*i,.091,.009),p(.125+.25*i,-.091,.009),.014,.014,shade,5)
+   }else{
+    g.tube(p(0,0,.022),p(1,0,.022),.044,.044,shade,8);
+    for(let i=0;i<5;i++)g.tube(p(i*.2+.027,-.036,.039),p(i*.2+.094,.036,.039),.014,.014,0xffdaa1,5)
+   }
+   g.ball(...p(1,0,.023),.067,.032,.067,shade,8,3)
+  }else if(morningSite(site)){
    // Narrow, woven ribbon on the cart. Flour pushed to either side
    // of a rounded runner on the breadboard.
    if(site==='flowercart'){
@@ -245,7 +328,7 @@ W.deskTrack=(site,cells,list,lane=0)=>{
 W.deskRest=site=>{
  const g=new Shape(),kiln=site==='kilnyard';
  const a=morningSite(site)?0x664133:kiln?0x614033:0x264366,
-  b=site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
+  b=alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
   lip=morningSite(site)?0xe0b16b:kiln?0x8eb299:0x84a6ac;
  g.patch(50,10,(u,v)=>{
   const h=T*u,r=.971+.024*cos(2*h)+.009*sin(4*h);

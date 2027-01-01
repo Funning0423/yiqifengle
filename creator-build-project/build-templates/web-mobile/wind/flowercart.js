@@ -309,10 +309,28 @@ function parcel(o){
  base.ball(.21,1.266,1.738,.221,.159,.143,0xf29060,10,5);
  const stems=[deck('花车 · 铺底的雏菊',false,curl(.285,.923,true)),
   deck('花车 · 枝上的蓝铃',false,curl(.418,1.17,true))];
- for(let j=0;j<13;j++){
+ if(k===4){
+  // The dispatch posy rests on a hollow willow neck, clear of the
+  // garland. The same bundle can be lifted through the two forks.
+  base.turned(0,1.475,0,[[.111,0,moss],[.083,.977,0x865137],[.102,1.056,0xb97944],
+   [.181,1.135,0xdfaa68],[.212,1.238,0xcb8954],[.221,1.238,0xeec77d],[.221,1.278,0xeec77d],
+   [.173,1.278,0x91603a],[.123,1.146,0x65402c],[.021,1.141,moss]],16);
+  const at=curl(.285,.923,true);
+  const head=deck('花车 · 送上山的雏菊',false,(n,t)=>{
+   at(n,t);
+   n.active=n.active&&!s.posyLift;
+   if(n.active){
+    const u=s.reduced?1:ease(.285,.923,t-s.exitAt),r=.33+.67*u;
+    n.setPosition(.186,2.774+.624*(1-u),.313);
+    n.setRotationFromEuler(0,0,0);n.setScale(r,r,r)
+   }
+  });
+  mount(head,W.bridgeCargo(true),0,0,0,1)
+ }
+ for(let j=k===4?1:0;j<13;j++){
   const a=j*2.39996+.182,r=sqrt(j/12),x=1.872*r*cos(a),z=1.316*r*sin(a);
-  const y=2.826-.965*r*r+.069*cos(a*3);
-  const g=stems[j%2],size=.641-.087*r+.063*cos(a);
+  const y=(k===4?2.133-.321*r*r:2.826-.965*r*r)+.069*cos(a*3);
+  const g=stems[j%2],size=(k===4?.461:.641)-.087*r+.063*cos(a);
   const c=j===0?ivory:(j===6||j===11)?coral:
    (j%3===1||j===9)?(k===4&&j%2?corn:sky):ivory;
   g.tube([x*.76,1.131,z*.783],[x,y,z],.047,.033,moss,6);
@@ -739,7 +757,7 @@ function gardens(o){
 }
 W.locations.flowercart=stage=>{
  const o=morning(stage,false);
- bench(o);motion(o);ribbons(o);parcel(o);undercarriage(o);drive(o);hamlet(o);gardens(o);viaduct(o);ocean(o);
+ bench(o);motion(o);ribbons(o);parcel(o);if(o.k===4)W.orchardWire(o,false);undercarriage(o);drive(o);hamlet(o);gardens(o);viaduct(o);ocean(o);
  return {parts:o.list.filter(g=>g.indices.length),summer:o.s,
   cells:Array.from({length:49},(_,i)=>[i%7-3,0,floor(i/7)-3]),
   sky:o.shift(0x3086ba,0x197ebc),fog:o.shift(0xabdbdf,0x9ce1ec),skySlope:3.51,sunTint:o.shift(0xffd395,0xffefb7),

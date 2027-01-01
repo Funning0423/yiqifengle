@@ -167,7 +167,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -340,12 +340,12 @@ class Instruments {
   }
   this.anchor(this.slot('pause','pause'),px,py,41,w,h);
   if(away){
-   const lower=h-66-(data.inset||0);
+   const lower=h-66-(data.inset||0),edge=data.track?38:47;
    this.anchor(this.slot('guide','guide'),w-px,py,46,w,h);
-   this.anchor(this.slot('explore','explore'),47,lower,51,w,h);
-   this.anchor(this.slot('hint','hint'),w-47,lower,48,w,h);
-   this.anchor(this.slot('sand','sand',moves),w/2-(data.tool?49:0),lower,40,w,h,0,-2.2);
-   if(data.tool)this.anchor(this.slot('tool',data.tool,data.charges),w/2+49,lower,40,w,h,0,2.2)
+   this.anchor(this.slot('explore','explore'),edge,lower,51,w,h);
+   this.anchor(this.slot('hint','hint'),w-edge,lower,48,w,h);
+   this.anchor(this.slot('sand','sand',moves),w/2-(data.tool&&!data.track?49:0),lower,40,w,h,0,-2.2);
+   if(data.tool)this.anchor(this.slot('tool',data.tool,data.charges),w/2+(data.track?82:49),lower,40,w,h,0,2.2)
   }
  }
  returnModel(){

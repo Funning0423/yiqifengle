@@ -117,6 +117,45 @@ CCProgram wake-fs %{
       sky=mix(sky,real,alive);
       windowLight=smoothstep(.23,.58,real.r-real.b)*real.g*alive;
     }
+    // A paddle packet on the freshwater reach. xy is the current
+    // axle centre, -z carries engine speed, -w the blade phase.
+    if(island.z<0.){
+      vec2 rel=p-island.xy;
+      float drive=sat(-island.z-.5), phase=-island.w-3.;
+      float sunShade=.13+.87*strand.b;
+      float nearBank=1.-smoothstep(.07,.91,strand.r+.026*small.b);
+      float diffuse=clamp(.07+.21*strand.g+.107*ripple.b+.56*nearBank,0.,1.);
+      vec3 depth=mix(vec3(.067,.287,.372),vec3(.108,.394,.454),tide.y);
+      vec3 bank=mix(vec3(.208,.553,.522),vec3(.273,.703,.656),tide.y);
+      vec3 body=mix(depth,bank,diffuse);
+      float beam=1.-smoothstep(3.8,7.15,abs(rel.x));
+      float side=abs(rel.y)-1.868;
+      float castShade=1.-smoothstep(.97,2.594,abs(rel.y-.506)*(.89+.156*abs(rel.x)/4.));
+      float hull=castShade*beam;
+      float vane=exp(-2.67*length(vec2(rel.x*.52,side*.78)));
+      float edge=exp(-5.21*abs(abs(rel.y)-(.904+.533*beam)))*beam;
+      float wake=max(0.,-rel.x);
+      float train=exp(-.17*wake)*smoothstep(.3,1.26,wake);
+      float crossWave=side-.19-.203*wake+.29*ripple.b;
+      float arm=exp(-3.9*abs(crossWave))*train;
+      float pulse=.5+.5*cos(phase*10.+3.19*rel.x+2.38*ripple.b);
+      float cloud=edge*.174+drive*(vane*(.462+.87*pulse)+.637*arm+.186*train*sat(.43-side));
+      float stern=abs(rel.x-5.75)+2.31*abs(abs(rel.y)-1.05);
+      cloud+=.557*drive*exp(-1.84*stern);
+      body*=(.728+.272*sunShade)*(1.-.428*hull);
+      // The actual passenger vessel, viaduct and distant ridges replace
+      // the sky lobe below fifty degrees. The overhead camera has no pass.
+      float reflectivity=sat((.167+.83*fresnel)*alive+.031);
+      reflectivity*=1.-.48*drive*sat(vane+arm);
+      vec3 tone=mix(body,sky,reflectivity);
+      float sparkle=pow(glint,47.)*.067+pow(glint,728.)*.612+pow(glint,1973.)*.718;
+      float chop=smoothstep(.093,.437,ripple.b+.79*small.b);
+      tone+=vec3(1.,.917,.746)*(sparkle*(.24+.78*chop)+chop*(.031+.14*fresnel))*sunShade*reach*(1.-hull);
+      float lace=sat(.59+.626*ripple.b+.781*small.b);
+      tone=mix(tone,vec3(.828,.954,.929),sat(cloud*lace+.328*ring));
+      vec3 fog=mix(vec3(.835,.808,.72),vec3(.723,.865,.901),tide.y);
+      return vec4(mix(tone,fog,smoothstep(34.,82.,dist)*.664),1.);
+    }
     if(island.w<0.){
       float day=tide.y;
       float d=strand.r*12.-1.6;

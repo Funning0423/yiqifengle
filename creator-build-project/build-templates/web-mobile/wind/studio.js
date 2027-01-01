@@ -360,7 +360,7 @@ const carved={
  atoll:[28,27,37,26,22,14],kitehouse:[23,23,14,19,34,10],
  airfield:[33,28,16,29,7,23],millrace:[26,31,17,20,9,20],
  glasshouse:[11,8,17,22,13,17],whitesail:[5,8,10,7,17,13],reedbank:[9,7,13,12,5,12],glowwood:[2,10,11,7,3,5],kilnyard:[3,14,7,4,6,6],starcape:[5,9,6,4,9,8],
- bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13]};
+ bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13],cloudrail:[13,8,7,8,11,5],steamer:[10,6,12,10,12,7]};
 
 // A single soft footprint mesh follows the real pieces. Disappearing
 // pieces must not leave a dark hole where a collectible used to sit.
@@ -423,12 +423,13 @@ function groundLight(view){
 // The shoals under the arch are fully modelled. Prepare just the static
 // mesh buffers on visible approach frames. They have no actor, camera,
 // input or clock. Ownership moves once for the exact Shape on arrival.
-function tideMeshes(cc,art){
+function tideMeshes(cc,art,budget=5242880){
  const made=new Map(),parts=art.parts;
  let ended=false,index=0,bytes=0;
  return {
   art,cc,
   get length(){return made.size},
+  get bytes(){return bytes},
   get complete(){return ended||index>=parts.length},
   advance(){
    if(ended)return;
@@ -436,8 +437,9 @@ function tideMeshes(cc,art){
    while(index<parts.length){
     const g=parts[index++];
     if(!g.positions?.length||g.positions.length>65535*3||made.has(g))continue;
-    const weight=4*(g.positions.length+g.colors.length+g.indices.length);
-    if(weight>2097152||bytes+weight>5242880)continue;
+    if(g.handwork&&art.summer?.prints||g.soil&&art.summer?.grove)continue;
+    const weight=4*(g.positions.length+g.colors.length+g.indices.length+(g.uvs?.length||0));
+    if(weight>2097152||bytes+weight>budget)continue;
     const mesh=cc.utils.createMesh(g,undefined,{calculateBounds:true});
     made.set(g,mesh);bytes+=weight;
     if(performance.now()-at>=4)break
@@ -457,6 +459,43 @@ function tideMeshes(cc,art){
   }
  }
 }
+// Only an earned onward route may use the end-of-level camera time.
+// One destination, one use, no second scene and no independent clock.
+// A skipped trip continues from the last finished strip, never from zero.
+function nextStop(cc,row){
+ let jobs=W.approaches[row.region](row),art=null,rack=null;
+ let ticks=0,steps=0,peak=0;
+ const build=()=>{
+  const q=jobs.next();steps++;
+  if(q.done){art=q.value;jobs=null}
+ };
+ return {
+  advance(){
+   const at=performance.now();ticks++;
+   if(jobs){
+    do{build()}while(jobs&&performance.now()-at<3.7);
+   }else{
+    rack??=tideMeshes(cc,art,11*1024*1024);
+    rack.advance()
+   }
+   peak=max(peak,performance.now()-at);
+   return !!rack?.complete
+  },
+  take(s){
+   if(s.stageId!==row.id||s.region!==row.region||s.ordinal!==row.ordinal||!art&&!jobs)return null;
+   const ready=!!art;
+   while(jobs)build();
+   const delivery={art,rack,stats:{ticks,steps,ready,peak:Math.round(peak*10)/10,
+    count:rack?.length??0,total:art.parts.length,bytes:rack?.bytes??0}};
+   rack=art=null;
+   return delivery
+  },
+  close(){
+   jobs?.return?.();rack?.close();
+   jobs=art=rack=null
+  }
+ }
+}
 class ChapterSpace{
  static tideMeshes(cc,art){return tideMeshes(cc,art)}
  static async load(key,stage,reserve=0,shared=null,prepared=null,berth=null){
@@ -466,7 +505,7 @@ class ChapterSpace{
   if(!scene)throw Error('世界还未就绪');
   const view=new ChapterSpace(cc,key);
   view.reserve=reserve;view.state.trim=reserve;
-  const rack=key==='coast'&&berth?.art===art&&berth.cc===cc?berth:null;
+  const rack=berth?.art===art&&berth.cc===cc?berth:null;
    if(rack)view.landingMeshes=rack;
    try{view.mount(scene,art);return view}catch(error){view.dispose();throw error}
    finally{if(rack){view.landingMeshes=null;rack.close()}}
@@ -526,7 +565,7 @@ class ChapterSpace{
    const mat=brushed?brushed:(cove&&part.cove)?cove[part.cove]:wash?pigment.get(wash):fades?this.own(W.paint(cc,true)):part.transparent?this.glass:this.solid;
    // The rail, boom, deck and cloth leave under one rigid transform.
    // Tokens remain on the ordinary picking plane until the last pickup.
-   const parent=part.restOn?.anchor??(part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root);
+   const parent=part.restOn?.anchor??(part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.cloudrail?'高架线 · 车组':art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root);
    const n=part.handwork&&art.summer?.prints?W.mountHandwork(this,part,mat,parent):
            part.soil&&art.summer?.grove?W.mountMoss(this,part,mat,parent):this.draw(part.name||key,part,mat,parent);
    if(part.localService)art.station.local.push(n);
@@ -559,7 +598,7 @@ class ChapterSpace{
   }
   if(this.hullRoot){
    const body=art.summer;
-   const launch=(node,t=this.clock)=>body.bouquet?body.cartFrame(node,t):node.setPosition(0,body.moor?.height||0,-(body.way||0));
+   const launch=(node,t=this.clock)=>body.cartFrame?body.cartFrame(node,t):node.setPosition(0,body.moor?.height||0,-(body.way||0));
    launch(this.hullRoot);this.moving.push({n:this.hullRoot,run:launch})
   }
   if(art.summer?.grove||art.summer?.hand)this.grass=art.summer.prints;
@@ -601,7 +640,7 @@ class ChapterSpace{
   // Leave a clear opening above row one. The rack is a lintel over the
   // moving feeder, with the same projected size as before. Do not move
   // targets when the feeder opens or when a second cascade starts.
-  this.shelfRow=key==='rail'?286:key==='bakehouse'||key==='flowercart'?234:224;
+  this.shelfRow=key==='rail'?286:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'?234:224;
   const lip=max(...this.cells.slice(0,7).map(p=>p[1]));
   this.shelf=max(lip+2.217,this.shelfHeight(art));
   this.setLens(0);
@@ -627,6 +666,11 @@ class ChapterSpace{
   this.boardHorizon=near;
   for(const body of art.parts){
    if(body.animate||body.transparent||body.celestial)continue;
+   // Only world-space terrain can fix the skyline. In both stops
+   // the rolling stock and boat are built at their own origin, then
+   // carried by a moving parent behind the last rank of the board.
+   // Treating e.g. the whistle as a tree at (0,0) forced a 40° lens.
+   if((art.summer?.packet||art.summer?.cloudrail)&&(body.onDeck||body.restOn))continue;
    const p=body.positions;
    for(let i=0;i<p.length;i+=3){
     const y=p[i+1],w=p[i+2],z=w-this.aim;
@@ -690,7 +734,11 @@ class ChapterSpace{
   return need
  }
  orbit(yaw,pitch,distance){
-  this.yaw=clip(yaw,-56,56);this.pitch=clip(pitch,10,61);this.distance=clip(distance,12.5,this.art.summer?.bouquet?30.5:this.art.summer?.cape?24:22);
+  // Do not clamp the mountain lens from 31.74 or 28.919 to 22
+  // on the first pointer move (or the first frame of an arrival).
+  const s=this.art.summer;
+  const limit=s?.packet||s?.cloudrail?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
+  this.yaw=clip(yaw,-56,56);this.pitch=clip(pitch,10,61);this.distance=clip(distance,12.5,limit);
   this.setLens(0);this.returnModel?.()
  }
  setLens(t){
@@ -698,6 +746,9 @@ class ChapterSpace{
   // Spend the longer part of the crane move turning towards the light,
   // then let the last part glide to the boat. Both ends have zero speed.
   const x=smooth(basin?t-.367*t*(1-t):t);
+  // The counterweight drops before the near row meets the horizon.
+  // Hand controls are upright only when the player can touch them.
+  if(this.art.summer?.extendControl)this.art.summer.extendControl(smooth((x-.61)/.339));
   // The telescope orbits the lantern boat. Elevation reveals the
   // neighbouring pools. Never pass through the tokens during a swipe.
   const yaw=this.yaw*RAD*(basin?.631*pow(1-x,2.16):1-x);
@@ -720,10 +771,12 @@ class ChapterSpace{
   // Lead the clearance gently and preserve the view from the stern.
   const gunwale=this.studying&&this.art.summer?.sail?smooth(clip((abs(this.yaw)-8)/23.6)):0;
   const morning=this.art.summer?.pastry||this.art.summer?.bouquet;
+  const sideTilt=this.art.summer?.cloudrail?14.31+25.8*smooth((-this.yaw-16)/31)+14.977*smooth((this.yaw-22)/31):
+     this.art.summer?.packet?11.021+9.32*smooth((-this.yaw-32)/23):0;
    // At the lowest orbit, look over the cup rim nearest the viewer.
    // The opening shot remains at the height of the ferry in the window.
    const ledge=this.studying&&this.art.summer?.pastry?max(0,20.628-this.pitch):0;
-   const orbitPitch=this.pitch+ledge+grove*max(0,21.4-this.pitch)+side*max(0,(reed?28.9:25.9)-this.pitch)
+   const orbitPitch=max(this.pitch,sideTilt)+ledge+grove*max(0,21.4-this.pitch)+side*max(0,(reed?28.9:25.9)-this.pitch)
     +gunwale*max(0,18.62-this.pitch)+(reserve?max(0,21.96+lateralRise*5.66+(this.key==='bamboo'?5.03*shoulder:0)-this.pitch):glass?max(0,10+lateralRise*16.78-this.pitch):runway?max(0,10+13.63*shoulder-this.pitch):0);
   // A portrait crop cannot follow a window deep in the room and a
    // table at the viewer's feet from the same side angle. Orbit around
@@ -892,7 +945,7 @@ class ChapterSpace{
 
  slot(tile,pool=this.stock){
   const blue=(this.key==='canal'||this.key==='cliffmarket')&&tile.post==='cart'&&tile.id===this.blueId;
-  const scope=tile.post==='cart'&&(this.key==='starcape'||this.key==='bakehouse')&&this.state.initialGoals?.deliveries===1;
+  const scope=tile.post==='cart'&&(this.key==='starcape'||this.key==='bakehouse'||this.key==='cloudrail'||this.key==='steamer')&&this.state.initialGoals?.deliveries===1;
   const k=keyOf(tile)+(blue?':blue':scope?':scope':'');
   const mesh=this.cache('tile '+k,()=>{
    const g=tile.post?localPost(blue||scope?{...tile,blue,scope}:tile,this.key):W.gem(tile.type,tile.special,this.key),p=g.positions;
@@ -974,7 +1027,7 @@ class ChapterSpace{
   const pieces=v.piecesAfter??v.regionPieces??[];
   if(this.strands||pieces.some(t=>t.mate!=null))this.tieBells(pieces);
   let names=[...[...(v.rootsAfter??v.roots??[])].map(([i,l])=>[i,(this.key==='windcourt'?'seal':'root')+l]),
-    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
+    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
     ...(v.piecesAfter??v.regionPieces??[]).filter(t=>!t.done).map(t=>[t.index,'bell'+max(1,t.hits-t.progress)])];
   let b=('beaconTargetAfter' in v)?v.beaconTargetAfter:v.beaconTarget;
   if(b&&b.index>=0&&b.index<49)names.push([b.index,'beacon'+(b.type??6)]);
@@ -1108,6 +1161,18 @@ class ChapterSpace{
   const t=clip((this.clock-job.start)/job.length);
   try{job.fn(t);if(t===1){this.pending=null;job.ok(true)}}catch(e){this.pending=null;job.no(e)}
  }
+ prepareStop(row){
+  this.clearStop();
+  if(this.disposed||this.reduced||!row||this.key===row.region||!W.approaches?.[row.region])return;
+  this.nextStop=nextStop(this.cc,row);this.preparing=true
+ }
+ clearStop(){
+  this.nextStop?.close();this.nextStop=null;this.preparing=false
+ }
+ takeStop(s){
+  try{return this.nextStop?.take(s)}
+  finally{this.clearStop()}
+ }
  run(time){
   if(!this.running)return;
   const dt=clip((time-this.last)/1000,0,.053);this.last=time;
@@ -1140,6 +1205,10 @@ class ChapterSpace{
    if(this.pickups)this.advancePickups(t);
    this.surfaceContact?.(this.tokens);
    this.sand?.advance(t);
+   if(this.preparing){
+    try{this.preparing=!this.nextStop.advance()}
+    catch(err){this.clearStop();console.warn('提前准备下一站失败',err)}
+   }
   }
   this.frame=requestAnimationFrame(this.run);
  }
@@ -1183,7 +1252,7 @@ class ChapterSpace{
    const lanes=s.postRoutes||[s.postRoute];
    this.tracks=lanes.filter(l=>l?.length).map((lane,index)=>{
      const shape=W.serviceTrack?.(this.cells,lane,this.key,index)??mailTrack(this.cells,lane);
-     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
+     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
    });
   }
   this.showRoutes(s.board);
@@ -1215,6 +1284,10 @@ class ChapterSpace{
    if(!fast&&!this.reduced&&this.strands&&s.turn===0)for(const f of this.strands)this.relay(f,clip((t-.55)/.45),false);
    this.setLens(fast?1:incoming?smooth(clip(t/.91)): .02+.98*min(1,t/.886));this.ao.active=fast||t>.622;
    for(const f of this.tokens.values()){
+    if(!fast&&s.board[f.i]?.post==='cart'&&this.art.summer?.receive?.(s,t,f)){
+     if(staged)appearAt[f.i]=1;
+     continue
+    }
     if(incoming&&incoming.place(f,poured,poured,poured,1,0)){
      if(staged)appearAt[f.i]=smooth((poured-.727)/.273);
      continue
@@ -1327,18 +1400,22 @@ class ChapterSpace{
     const from=this.crease?creaseAngle(this.crease,a):0;
     const turn=this.crease?((creaseAngle(this.crease,b)-from+540)%360)-180:0;
     let arrived=false;
-    await this.tween(leave?547:394,t=>{
-     const p=smooth(min(1,t*(leave?1.35:1))),hop=sin(PI*p),q=leave?max(.002,1-smooth((t-.68)/.32)):1;
+    const freight=leave&&line>=0&&this.art.summer?.freight;
+    await this.tween(freight?(this.key==='steamer'?2092:1917):leave?547:394,t=>{
+     const p=smooth(min(1,t*(freight?5.834:leave?1.35:1))),hop=sin(PI*p),q=leave&&!freight?max(.002,1-smooth((t-.68)/.32)):1;
      if(lane&&this.state.travel)this.state.travel[line]=(step+p)/max(1,lane.length-1);
-     cart.n.setPosition(x+(u-x)*p,y+(h-y)*p+(this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'||this.key==='glasshouse'||this.key==='whitesail'||this.key==='reedbank'||this.key==='glowwood'||W.atDesk?.(this.key) ? .018 : .095)+.075*hop+(leave?.4*p:0),z+(v-z)*p);
+     if(freight)freight(cart.n,t,line,x+(u-x)*p,y+(h-y)*p+.018+.075*hop,z+(v-z)*p,this.clock);
+     else{
+      cart.n.setPosition(x+(u-x)*p,y+(h-y)*p+(this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'||this.key==='glasshouse'||this.key==='whitesail'||this.key==='reedbank'||this.key==='glowwood'||W.atDesk?.(this.key) ? .018 : .095)+.075*hop+(leave?.4*p:0),z+(v-z)*p);
      cart.n.setScale(q,q*(1+.062*sin(PI*p*3)),q);
      cart.n.setRotationFromEuler(6*(v-z)*hop,from+turn*smooth((p-.35)/.62),-6*(u-x)*hop);
+     }
      if(!leave)parcel.n.setPosition(u+(x-u)*p+.26*(v-z)*hop,h+(y-h)*p+.786*hop,v+(z-v)*p-.26*(u-x)*hop);
-     if(!arrived&&p>.84){
-       arrived=true;this.burst(b,0,leave?17:6);if(leave)observer?.('delivered',frame,combo)
+     if(!arrived&&(freight?t>.964:p>.84)){
+       arrived=true;if(!freight)this.burst(b,0,leave?17:6);if(leave)observer?.('delivered',frame,combo)
      }
     });
-    if(leave)this.showRoutes(after)
+    if(leave){this.showRoutes(after);if(freight)cart.n.active=false}
    }else if(kind==='action'||kind==='drop'||kind==='shuffle'){
     const old=new Map(before.map((g,i)=>[g?.id,i]));
     let maxDrop=1,moves=[];
@@ -1449,7 +1526,7 @@ class ChapterSpace{
   }
  }
  dispose(){
-  if(this.disposed)return;this.disposed=true;this.running=this.ready=false;
+  if(this.disposed)return;this.disposed=true;this.running=this.ready=false;this.clearStop();
   this.platform?.release();this.stopWheel();this.rain?.close();this.rain=null;
   this.reflection?.close();this.reflection=null;this.pawnLight=null;this.tideField=null;this.sand=null;this.grass=null;this.tideRay=null;this.surfaceContact=null;
   cancelAnimationFrame(this.frame);if(this.pending){this.pending.ok(false);this.pending=null}
