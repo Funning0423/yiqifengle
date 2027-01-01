@@ -47,4 +47,6 @@ module.exports = [
   ['steamer', '山湖轮渡', '轮渡', 5, ['cloudrail'], '舷窗里的雏菊'],
   ['darkroom', '山影照相馆', '相馆', 5, ['steamer'], '一对会动的相片'],
   ['playhouse', '木偶剧场', '剧场', 5, ['darkroom'], '纸做的帆'],
+  ['boatlift', '云舟水梯', '水梯', 5, ['playhouse'], '把小船举起来'],
+  ['springsteps', '白玉泉阶', '泉阶', 5, ['boatlift'], '花开的时候'],
 ].map(([id,name,short,count,requires,memento])=>({id,name,short,count,requires,memento}));

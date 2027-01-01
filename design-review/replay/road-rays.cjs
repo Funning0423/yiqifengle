@@ -153,11 +153,22 @@ for(let i=0;i<=230;i++){
 }
 // Physical occluders used by the short turns live on the same
 // projection on both sides. Test every pixel of the central draw.
+async function inspect(){
+const banks=[];
 let ordinal=18;
 totals.turns=0;
 for(const c of chapters)for(let i=1;i<=c.count;i++){
  ordinal++;
  if(i===1||c.id==='bakehouse'||restrict&&c.id!==restrict)continue;
+ if(c.id==='boatlift'||c.id==='springsteps'){
+  // No occluder: the camera moves on the same terrain.
+  if(i===2){
+   const q=await require('./bank-turns.cjs')(c.id);
+   A.equal(q.legs.length,c.count-1);
+   banks.push(q);totals.turns+=q.legs.length
+  }
+  continue
+ }
  const {piece,route,f}=W.localTurnProfile;
  const p=piece(c.id,ordinal,i);A(p,'No short path in '+c.id);
  const maps=[p.g,p.loose];
@@ -240,5 +251,7 @@ if(!restrict||['flowercart','cloudrail','steamer'].includes(restrict)){
   totals.airPoses++
  }
 }
-console.log(JSON.stringify({totals,issues}));
-if(issues.length&&local)process.exitCode=1;
+console.log(JSON.stringify({totals,issues,banks}));
+if(issues.length&&local)process.exitCode=1
+}
+inspect().catch(error=>{console.error(error);process.exitCode=1});

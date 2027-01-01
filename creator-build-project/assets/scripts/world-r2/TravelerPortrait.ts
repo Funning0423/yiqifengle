@@ -235,12 +235,27 @@ function breezeBob(g:Surface){
   const radius=curve(.095+(.812+.053*lock)*v,1,pear);
   const b=radius+2.12*w+2.17*rib-14.5+16.1*lock-7.8*(1-lock)**3-31*(2*back-back**2)-3.6*(1-lock)**5*curl;
   const width=curve(v,1,pear)-29.5*(2*back-back**2)+(4.58*f+2.11*sin(7*a+.3))*sin(PI*v);
-  const x=fade(b,width)*sin(a);
+  // Continuous, curved bunches. Their ridges turn out over the ear
+  // and tuck in under the jaw. Narrow valleys replace dark outlines.
+  // Fade to the same shared nape and leave the cheek boundary alone.
+  const band=blend((u-.016)/.064)*blend((.954-u)/.169)*blend((v-.178)/.216);
+  const sweep=u+.030*sin(PI*2.31*v+2*u-.31*side)+.029*curl+.004*side;
+  const phase=tau*(4.77*sweep+.179*sin(6.372*sweep-.4)+.236);
+  const ridge=.5-.5*cos(phase),part=(1-ridge)**3;
+  const root=blend((v-.216)/.424),turn=blend((v-.67)/.33);
+  const wavelet=band*(1-back*.83);
+  const sideLight=wavelet*root;
+  const round=wavelet*(.623+.377*root)*(4.73*ridge-2.32*part+.711*turn);
+  const under=wavelet*turn*(1.73+2.68*part-3.59*ridge+2.32*cos(12.4*sweep+.4*side));
+  const x=(fade(b,width)+round)*sin(a);
   const z=fade(b*cos(a)+2.68*sin(PI*v)+1.08*curl+2.28*curl*(1-lock)**6,
-    width*(.934-.064*cos(a))*cos(a)-6.4+2.7*v);
-  const gloss=fade(.42+.564*luster,.62+.37*f);
-  const tint=silk(a,h,gloss,u*12.87+side*.49,v,1-.95*back);
-  return [x,h,z,mul(tint,1-.19*back)];
+    width*(.934-.064*cos(a))*cos(a)-6.4+2.7*v)+round*cos(a);
+  const gloss=clamp(fade(.42+.564*luster,.62+.37*f)+wavelet*(.223*ridge-.347*part));
+  const tint=silk(a,h+under,gloss,u*12.87+side*.49,v,1-.95*back);
+  const bend=ell((h-102+11*cos(4.1*a)+7*ridge)/17.17,0);
+  const gleam=wavelet*ridge*ridge*(.088*bend+.069*ell((h-48-3*ridge)/11,0));
+  const light=mix(tint,pearl,gleam);
+  return [x,h+under,z,mul(light,(1-.19*back)*(1-.112*sideLight*part))];
  });
  // The fringe sweeps over a close-fitting indigo crown. It must
  // cover the skin at both temples even as the hair sways under the hat.
@@ -260,11 +275,12 @@ function breezeBob(g:Surface){
  g.patch(126,24,(u,v)=>{
   const a=(u-.5)*3.12,t=min(v*24/20,1),hem=clamp((v*24-20)/4);
   const tip=curve(a,1,arc),heft=sin(PI*t),side=blend((abs(a)-.59)/.7);
+  const fork=ell((a+.639-.106*(1-t))/.062,0)+ell((a-.711+.048*(1-t))/.079,0);
   const flow=a-(.251+.139*sin(2.41*a+.47))*heft-.153*(1-t)*cos(a);
   const wave=cos(15.32*a+1.27*t+.59*cos(a*8)),crest=cos(6.41*a-.58*t);
-  const h=185*(1-t)+t*tip+.47*wave*t**5+5.4*hem*hem;
-  const r=90.7+2.84*side-23.3*((1-t)**2)+heft*5.7+1.36*wave+1.11*crest-3.18*t**6-10.8*hem;
-  const c=silk(flow,h,.53+.22*wave+.22*crest,5*a+.92*t,t,.84-.31*side);
+  const h=185*(1-t)+t*tip+(.69*wave+2.64*fork)*t**5+5.4*hem*hem;
+  const r=90.7+2.84*side-23.3*((1-t)**2)+heft*5.7+1.46*wave+1.16*crest-3.18*t**6-10.8*hem-1.221*fork*t;
+  const c=silk(flow,h,.53+.22*wave+.22*crest-.216*fork,5*a+.92*t,t,.84-.31*side);
   return [r*sin(flow),h,r*cos(flow)-4.2+3.3*side,mul(c,1-.16*hem)];
  });
  // Short curl swept to her own left. Edges meet the underlying fan

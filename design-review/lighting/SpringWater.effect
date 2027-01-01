@@ -1,0 +1,188 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: spring-vs:vert
+      frag: spring-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      properties:
+        sunField: { value: black }
+        afternoon: { value: [.53,.44,.7,.001953125] }
+        crystal: { value: grey }
+        mirrorMap: { value: grey }
+        displacementMap: { value: grey }
+        meniscus: { value: grey }
+        sunTime: { value: [0, 1, 0.25, 0] }
+        mirrorLens: { value: [0, 0, 0, 0] }
+        trickle: { value: [0, -6, -4, 0] }
+}%
+CCProgram limestone %{
+  uniform Spring {
+    vec4 sunTime;
+    vec4 mirrorLens;
+    vec4 trickle;
+  };
+  float sat(float t){return clamp(t,0.,1.);}
+  vec3 waves(vec2 p,float t){
+    vec3 a=vec3(dot(vec2(1.68,3.42),p)-t*.952,dot(vec2(-3.133,1.93),p)-t*1.314,
+                dot(vec2(4.518,.872),p)+t*.833);
+    vec3 h=vec3(.0059,.0037,.0025),n=h*cos(a);
+    return vec3(dot(h,sin(a)),dot(n,vec3(1.68,-3.133,4.518)),dot(n,vec3(3.42,1.93,.872)));
+  }
+}%
+CCProgram spring-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  #include <limestone>
+  in vec3 a_position;
+  in vec4 a_color;
+  out vec3 place;
+  out vec4 column;
+  out vec4 screen;
+  vec4 vert(){
+    vec4 p=cc_matWorld*vec4(a_position,1.);
+    column=a_color;
+    p.y+=waves(p.xz,sunTime.x).x*column.g;
+    place=p.xyz;
+    vec4 projected=cc_matViewProj*p;
+    screen=projected;
+    vec2 focal=abs(vec2(cc_matProj[0][0],cc_matProj[1][1]));
+    if (mirrorLens.y>0.)screen.xy*=mirrorLens.xy/max(focal,vec2(.001));
+    return projected;
+  }
+}%
+CCProgram spring-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <limestone>
+  in vec3 place;
+  in vec4 column;
+  in vec4 screen;
+  uniform sampler2D crystal;
+  uniform sampler2D mirrorMap;
+  uniform sampler2D displacementMap;
+  uniform sampler2D meniscus;
+  uniform Hill {
+    vec4 afternoon;
+  };
+  uniform sampler2D sunField;
+  float beam(vec2 texel,vec2 d,float y){
+    vec4 sampleAt=texture(sunField,texel);
+    float z=dot(sampleAt.rg,vec2(31.875486, .124514))-8.;
+    // Slope in metres per texel. Reconstruct the plane through the
+    // sample, not a staircase of heights on each diagonal brace.
+    vec2 g=(sampleAt.ba*255.-128.)/63.;
+    float inclined=dot(g*abs(g),d);
+    float above=z-y+clamp(inclined,-1.021,1.021);
+    return smoothstep(.048,.164,above);
+  }
+  float shelter(vec3 p){
+    vec2 q=(p.xz+p.y*afternoon.xy+vec2(22.,32.48))/44.;
+    vec2 edge=min(q,1.-q);
+    float faraway=smoothstep(.001,.039,min(edge.x,edge.y));
+    float side=afternoon.w;
+    vec2 a=q/side-.5,f=fract(a),lo=(floor(a)+.5)*side;
+    float x=beam(lo,f,p.y);
+    float y=beam(lo+vec2(side,0.),f-vec2(1.,0.),p.y);
+    float u=beam(lo+vec2(0.,side),f-vec2(0.,1.),p.y);
+    float v=beam(lo+vec2(side),f-1.,p.y);
+    return mix(mix(x,y,f.x),mix(u,v,f.x),f.y)*faraway;
+  }
+  vec4 frag(){
+    vec2 p=place.xz;
+    float t=sunTime.x,day=sunTime.y;
+    float pool=smoothstep(.02,.98,column.a);
+    float dist=length(cc_cameraPos.xyz-place);
+    vec3 V=normalize(cc_cameraPos.xyz-place);
+    // A narrow sheet leaves the notched lip in each live lane. In the
+    // falls column.g is the measured downhill slope, not water depth.
+    if(column.a>.38&&column.a<.62){
+      float u=column.r,v=column.b;
+      vec2 st=vec2(p.x*.789+u*.189,v*.224-t*.891);
+      vec4 flow=texture(crystal,st+vec2(.063*sin(4.26*v-p.x),0.));
+      float edge=smoothstep(.29,.492,abs(u-.5));
+      vec3 N=normalize(vec3(.118*(flow.x-.5),1.,column.g*1.541+.126*(flow.y-.5)));
+      float grazing=1.-sat(dot(V,N));
+      float sheen=smoothstep(.54,.935,.517+.324*sin(31.67*u+.71*v+t*.671)+.318*(flow.z-.341));
+      float foam=smoothstep(.71,1.,v)*(.325+.677*flow.z)+.345*edge;
+      vec3 colour=mix(vec3(.246,.649,.681),vec3(.817,.959,.925),.162+.564*grazing+.296*sheen);
+      colour+=vec3(.087,.102,.112)*(flow.z-.24)+vec3(.107,.092,.036)*day;
+      return vec4(mix(colour,vec3(1.,.999,.929),sat(foam)),1.);
+    }
+    float bank=shelter(place);
+    float thick=column.r*1.209;
+    float touch=pool*(1.-smoothstep(4.721,4.983,max(abs(p.x),abs(p.y))));
+    vec4 cap=texture(meniscus,p*.1+.5);
+    vec4 ripple=(texture(displacementMap,p/12.+.5)-vec4(.50196))*pool;
+    // The main basin is still enough to see the bottom through the
+    // glint. A single volume carries the boat, the finger and its wake.
+    vec2 w=p*vec2(.221,.286)+t*vec2(.021,-.017);
+    vec4 fine=texture(crystal,w);
+    vec4 small=texture(crystal,vec2(-w.y,w.x)*1.37-t*vec2(.019,.013));
+    vec2 rough=(fine.xy+small.yx-1.)*.053;
+    vec2 slope=waves(p,t).yz+rough+ripple.xy*.236+(cap.zw-.50196)*touch*.218;
+    float age=t-trickle.z;
+    float radial=length(p-trickle.xy);
+    float tail=radial-1.639*age;
+    float sameShelf=(1.-smoothstep(.031,.079,abs(place.y-trickle.w)))*step(0.,age);
+    float pulse=sameShelf*exp(-abs(tail)*4.197)*(1.-smoothstep(.39,2.154,age));
+    slope+=.082*pulse*sin(28.13*tail)*(p-trickle.xy)/max(.017,radial);
+    vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
+    vec3 refracted=refract(-V,N,.7502);
+    float path=(thick+.031)/max(.36,-refracted.y);
+    vec2 floorAt=p+refracted.xz*path;
+    // Flicker the caustics with the refracted ray instead of panning
+    // a white mask over the board. The limestone pattern stays put.
+    vec2 pull=.086*slope+.037*(fine.yx-.5);
+    vec4 stripe=texture(crystal,floorAt*.387+pull+t*vec2(.01,-.028));
+    vec4 glint=texture(crystal,floorAt.yx*.311-pull-t*vec2(.023,-.014));
+    float beam=smoothstep(.422,.934,.663*stripe.z+.422*glint.z);
+    float pore=texture(crystal,floorAt*vec2(.627,.738)).w;
+    float shore=1.-column.g;
+    float shadow=cap.r*touch;
+    float rim=cap.g*touch;
+    vec3 honey=mix(vec3(.963,.87,.695),vec3(1.,.973,.836),day);
+    vec3 chalk=mix(vec3(.73,.949,.863),honey,.646*shore+.124+.116*pore);
+    // The upper terraces rinse a warm bed in very little water.
+    // Optical path and reflected sky cool the foot of the stair.
+    float shelfDepth=smoothstep(-2.31,3.614,place.y);
+    vec3 attenuate=exp(-vec3(1.418,.743,.473)*path);
+    vec3 deep=mix(vec3(.042,.398,.54),vec3(.036,.483,.626),day)
+      +shelfDepth*vec3(.061,.102,.047);
+    vec3 bed=chalk*attenuate+deep*(vec3(1.)-attenuate);
+    bed*=.956+.079*pore+.017*sin(floorAt.x*3.1+floorAt.y*6.13+.32*pore);
+    float glow=mix(.44,1.,smoothstep(.073,.81,path));
+    bed+=mix(vec3(.126,.118,.091),vec3(.219,.17,.128),day)*beam*column.g*glow*(1.-.358*pool);
+    bed*=1.-.089*smoothstep(.68,1.32,path);
+    bed*=column.b*(1.-.584*shadow)*mix(vec3(1.),vec3(.629,.811,.908),bank);
+    vec3 ray=reflect(-V,N);
+    float fresnel=pow(1.-sat(dot(N,V)),3.32);
+    vec3 blue=mix(vec3(.446,.667,.752),vec3(.709,.906,.892),day);
+    vec3 sky=mix(vec3(.998,.896,.73),blue,sat(1.186*ray.y));
+    vec2 uv=.5+screen.xy/screen.w*.5;
+    float live=(1.-smoothstep(.51,.801,sunTime.z))*pool;
+    live*=smoothstep(.006,.096,min(uv.y,1.-uv.y));
+    if(live>.004){
+      vec2 q=clamp(vec2(uv.x,1.-uv.y)+slope*vec2(.715,.43),vec2(.009),vec2(.991));
+      vec2 ring=vec2(.0041,.0038);
+      vec3 mirror=.582*texture(mirrorMap,q).rgb+.209*(texture(mirrorMap,q-ring).rgb+texture(mirrorMap,q+ring).rgb);
+      sky=mix(sky,mirror,.814*live);
+    }
+    vec3 colour=mix(bed,sky,(.036+.61*fresnel)*(.975-.24*shadow));
+    vec3 sun=normalize(vec3(-.524,.66,-.897));
+    float dazzle=sat(dot(ray,sun));
+    // Break the reflection into small suns. A broad white disk would
+    // swallow the yellow ladle on a three-quarter view of the harbour.
+    float speck=smoothstep(.214,.711,small.z*.4+fine.z*.681);
+    float highlight=(pow(dazzle,964.)*(.082+.397*speck)+pow(dazzle,117.)*.051)*(1.-.33*pool);
+    float foam=smoothstep(.053,.583,abs(ripple.w)+.36*abs(ripple.z));
+    colour+=vec3(1.,.957,.843)*((.061+.161*day)*rim+.417*foam+.32*pulse+highlight*(1.-.896*bank))*(.99-.421*shadow);
+    colour+=vec3(.102,.143,.138)*shore*(.163+.589*beam);
+    // Soft shoulder preserves the water colour under overlapping glints.
+    vec3 excess=max(vec3(0.),colour-vec3(.886));
+    colour=colour-excess+excess/(vec3(1.)+excess*8.);
+    colour=mix(colour,vec3(.837,.916,.933),.347*smoothstep(32.,76.,dist));
+    return vec4(clamp(colour,0.,1.),1.);
+  }
+}%

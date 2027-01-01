@@ -1,0 +1,77 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: valley-vs:vert
+      frag: valley-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      properties:
+        sunField: { value: black }
+        paperDay: { value: [1.,0.,0.,0.] }
+        afternoon: { value: [.53,.44,.7,.001953125] }
+}%
+CCProgram valley-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  in vec4 a_color;
+  out vec3 pointInValley;
+  out vec4 pigment;
+  vec4 vert(){
+    vec4 p=cc_matWorld*vec4(a_position,1.);
+    pointInValley=p.xyz;
+    pigment=a_color;
+    return cc_matViewProj*p;
+  }
+}%
+CCProgram valley-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <legacy/output-standard>
+  in vec3 pointInValley;
+  in vec4 pigment;
+  uniform Hill {
+    vec4 afternoon;
+    vec4 paperDay;
+  };
+  uniform sampler2D sunField;
+  float beam(vec2 texel,vec2 d,float y){
+    vec4 sampleAt=texture(sunField,texel);
+    float z=dot(sampleAt.rg,vec2(31.875486, .124514))-8.;
+    // Slope in metres per texel. Reconstruct the plane through the
+    // sample, not a staircase of heights on each diagonal brace.
+    vec2 g=(sampleAt.ba*255.-128.)/63.;
+    float inclined=dot(g*abs(g),d);
+    float above=z-y+clamp(inclined,-1.021,1.021);
+    return smoothstep(.048,.164,above);
+  }
+  float shelter(vec3 p){
+    vec2 q=(p.xz+p.y*afternoon.xy+vec2(22.,32.48))/44.;
+    vec2 edge=min(q,1.-q);
+    float faraway=smoothstep(.001,.039,min(edge.x,edge.y));
+    float side=afternoon.w;
+    vec2 a=q/side-.5,f=fract(a),lo=(floor(a)+.5)*side;
+    float x=beam(lo,f,p.y);
+    float y=beam(lo+vec2(side,0.),f-vec2(1.,0.),p.y);
+    float u=beam(lo+vec2(0.,side),f-vec2(0.,1.),p.y);
+    float v=beam(lo+vec2(side),f-1.,p.y);
+    return mix(mix(x,y,f.x),mix(u,v,f.x),f.y)*faraway;
+  }
+  vec4 frag(){
+    vec3 p=pointInValley;
+    float shadow=shelter(p);
+    vec3 sun=mix(vec3(1.033,1.012,.973),vec3(1.012,1.022,1.016),afternoon.z);
+    vec3 reflected=vec3(.046,.082,.109);
+    vec3 light=mix(pigment.rgb*sun,pigment.rgb*vec3(.712,.784,.876)+reflected*.524,shadow);
+    float d=distance(cc_cameraPos.xyz,p);
+    vec3 colour=mix(light,vec3(.69,.839,.832),.258*smoothstep(31.,65.,d));
+    // Match the previous paper cut-out exactly, including Creator's
+    // active tone mapper. Only the sail enters the daylight gradually.
+    if (paperDay.x < 1.) {
+      vec4 cutout = CCFragOutput(vec4(SRGBToLinear(pigment.rgb), 1.));
+      colour = mix(cutout.rgb, colour, paperDay.x);
+    }
+    return vec4(colour,1.);
+  }
+}%

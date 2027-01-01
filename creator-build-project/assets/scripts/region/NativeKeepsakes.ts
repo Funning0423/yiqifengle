@@ -60,7 +60,9 @@ const theme={
  cloudrail:[45,0xa3cdd1,0x326377,0xb09577,0x574031,0xffcf7e,0x537d62],
  steamer:[46,0xa5d4da,0x236375,0xc08956,0x653d33,0xffbf5b,0x467a61],
  darkroom:[47,0xa5d4db,0x27647b,0xca843b,0x654831,0xfabe72,0x558f81],
- playhouse:[48,0xdbb788,0x2e676a,0xb9784f,0x613e39,0xffc35e,0x396c62]
+ playhouse:[48,0xdbb788,0x2e676a,0xb9784f,0x613e39,0xffc35e,0x396c62],
+ boatlift:[49,0xbeced0,0x346570,0xc68454,0x523b31,0xe8a34e,0x42745e],
+ springsteps:[50,0xcfe5df,0x278882,0xffebcc,0x715638,0xf2c269,0x608b5a]
 };
 const ids=Object.keys(theme);
 class Shape{
@@ -2762,7 +2764,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -2930,8 +2932,13 @@ class Instruments {
   this.root.active=true;
   for(let i=0;i<count;i++){
     const [k,v,figure]=i<goals.length?goals[i]:['sand',moves];
-    const xx=x+(i-(count-1)*.5)*s*pitchX;
-    this.anchor(this.slot(k,figure||k,v),xx,y+((i%2)*2-1)*2,s,w,h,away?near:0,(i%2?1:-1)*2.7)
+    // A clear channel down the middle for the paddle steamer, then
+    // a low arch with the middle count to starboard, clear of the stern.
+    const lock=this.site==='boatlift'&&away&&count>1&&count<=3;
+    const xx=lock?x+(count===3?[-123,49,137][i]:(i-.5)*246):x+(i-(count-1)*.5)*s*pitchX;
+    const anchorY=lock?y+(i===1&&count===3?11:-8):y+((i%2)*2-1)*2;
+    const plane=lock?(this.cam.node.worldPosition.y-(data.shelf||.235))/(sin(pitch)-(h*.5-anchorY)/f*cos(pitch)):near;
+    this.anchor(this.slot(k,figure||k,v),xx,anchorY,s,w,h,away?plane:0,(i%2?1:-1)*2.7)
   }
   this.anchor(this.slot('pause','pause'),px,py,41,w,h);
   if(away){

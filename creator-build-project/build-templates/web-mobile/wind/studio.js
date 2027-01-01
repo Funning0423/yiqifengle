@@ -360,7 +360,8 @@ const carved={
  atoll:[28,27,37,26,22,14],kitehouse:[23,23,14,19,34,10],
  airfield:[33,28,16,29,7,23],millrace:[26,31,17,20,9,20],
  glasshouse:[11,8,17,22,13,17],whitesail:[5,8,10,7,17,13],reedbank:[9,7,13,12,5,12],glowwood:[2,10,11,7,3,5],kilnyard:[3,14,7,4,6,6],starcape:[5,9,6,4,9,8],
- bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13],cloudrail:[13,8,7,8,11,5],steamer:[10,6,12,10,12,7],darkroom:[8,5,6,9,8,11],playhouse:[11,5,7,9,6,12]};
+ bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13],cloudrail:[13,8,7,8,11,5],steamer:[10,6,12,10,12,7],darkroom:[8,5,6,9,8,11],playhouse:[11,5,7,9,6,12],
+ boatlift:[10,7,9,6,8,5],springsteps:[6,11,8,10,4,7]};
 
 // Project the local, *solid* triangles down the direction of the window.
 // The silhouettes live in a single scene-owned 192 x 96 atlas. No extra
@@ -541,14 +542,47 @@ function groundLight(view){
 // is alive during the approach. A skipped ride consumes the same arrays.
 function skyDome(art,palette){
   const g=new Shape(),sky=art.sky??0x4b9ee2,fog=art.fog??palette[1];
+  // The canal ridges extend 88.2 units from the world origin. The
+  // previous 84-unit shell clipped them into a pair of hard wedges.
+  const radius=art.summer?.boatlift||art.summer?.springsteps?94:84;
   g.patch(50,30,(u,v)=>{
-   let a=u*TAU,b=(v-.5)*PI,r=84*cos(b);
+   let a=u*TAU,b=(v-.5)*PI,r=radius*cos(b);
    let lit=clip((art.lakeMirror?abs(sin(b)):sin(b))*(art.skySlope??1.85)),col=mix(fog,sky,Math.sqrt(lit));
    const light=clip(-cos(a+.72)*.87-sin(b)*.22);
-   return [r*sin(a),84*sin(b),r*cos(a),mix(col,art.sunTint??palette[5],light**9*.34)]
+   return [r*sin(a),radius*sin(b),r*cos(a),mix(col,art.sunTint??palette[5],light**9*.34)]
   });
   return g
  }
+// The receivers never move relative to their floor. Measure the narrow
+// strip for the two counters in the approach, on the same bounded turns
+// as the skyline. No extra camera, renderer, texture or interval.
+function rackScan(art,pitch,row){
+ const p=pitch*RAD,si=sin(p),co=cos(p),f=422/Math.tan(14.5*RAD),d=f/49.58;
+ const low=422-row-52,high=422-row+61;
+ let y=.235,part=0,start=0;
+ function finish(until){
+  while(part<art.parts.length){
+   const g=art.parts[part],v=g.positions;
+   if(g.animate||g.transparent||!v?.length||g.worldRack===false){part++;continue}
+   // A single patch can carry 26,000 vertices. Resume inside it.
+   let end=min(v.length,start+3*1536);
+   for(let i=start;i<end;i+=3){
+    const h=v[i+1];
+    if(h+.175<=y)continue;
+    const z=v[i+2]+1.48;
+    if(z>-.1||z<-9||abs(v[i])>4.85)continue;
+    const depth=d-h*si-z*co;if(depth<1)continue;
+    const above=(h*co-z*si)*f/depth;
+    if(above<low||above>high||abs(v[i])*f/depth>189)continue;
+    y=max(y,h+.175)
+   }
+   if(end===v.length){part++;start=0}else start=end;
+   if(until&&performance.now()>=until)break
+  }
+  return part>=art.parts.length
+ }
+ return {pitch,row,finish,get value(){return min(6,y)}}
+}
 function skyline(art,aim){
   const bins=new Float32Array(151*23),near=new Float32Array(211*23);
   let i=0;
@@ -566,7 +600,7 @@ function skyline(art,aim){
    // the rolling stock and boat are built at their own origin, then
    // carried by a moving parent behind the last rank of the board.
    // Treating e.g. the whistle as a tree at (0,0) forced a 40° lens.
-   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse)&&(body.onDeck||body.restOn))return;
+   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse||art.summer?.boatlift||art.summer?.springsteps)&&(body.onDeck||body.restOn))return;
    const p=body.positions;
    for(let i=0;i<p.length;i+=3){
     const y=p[i+1],w=p[i+2],z=w-aim;
@@ -593,21 +627,86 @@ function skyline(art,aim){
   }
   return {finish,aim,bins,near};
  }
-// The shoals under the arch are fully modelled. Prepare just the static
-// mesh buffers on visible approach frames. They have no actor, camera,
-// input or clock. Ownership moves once for the exact Shape on arrival.
-function tideMeshes(cc,art,budget=5242880){
- const made=new Map(),parts=art.parts;
- const light=art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':null;
+// Assemble GPU buffers in small batches. The four long optical matches
+// also prepare detached nodes, without a second scene, camera or clock.
+// A node acquires its real material before it enters the player scene.
+// Cocos creates the submodels and pipeline bindings when the renderer
+// becomes active in the scene, not when the mesh bytes are uploaded.
+// Prepare only earned crossings to the canal. There is no second lens,
+// update loop or render pass. Never choose a layer visible to a live camera.
+function chapterWater(cc,own,art,reduced){
+ const s=art.summer;
+ if(s?.cape||s?.openSea)return W.capeWater(cc,own,art,reduced);
+ if(art.blue||art.strait||art.brine||art.sand||s?.stream||s?.springsteps)return W.azurite(cc,own,art,reduced);
+ return null
+}
+function reserveBank(cc,art){
+ const site=art.summer,scene=cc.director?.getScene?.();
+ if(!(site?.springsteps||site?.boatlift)||!scene||!cc.Material||!cc.EffectAsset)return;
+ const visible=scene.getComponentsInChildren(cc.Camera)
+  .filter(cam=>cam.enabled&&cam.node.activeInHierarchy).reduce((mask,cam)=>mask|cam.visibility,0);
+ const layer=[15,14,13,12].map(bit=>1<<bit).find(bit=>!(bit&visible));
+ if(!layer)return;
+ const stack=[],own=a=>{stack.push(a);return a};
+ const storage=createNode(cc,scene,'Wind·过闸前的零件');
+ storage.layer=layer;storage.setPosition(0,-512,0);
+ const m={};let taken=false;
+ function* paints(){
+  m.solid=own(W.paint(cc));m.glass=own(W.paint(cc,true));
+  yield;
+  m.cove=chapterWater(cc,own,art,false);
+  yield;
+  m.valley=W.valleySun.shade(cc,own,art,m.cove?.water);
+ }
+ const tasks=paints();
+ let ready=false;
+ return {
+  prepare(){return ready||(ready=tasks.next().done)},
+  store(n,g){
+   if(g.pigment||g.leafWash||Number.isFinite(g.opacity))return;
+   const mat=bankPigment(m.valley,site,g)??m.cove?.[g.cove]??(g.transparent?m.glass:m.solid);
+   if(mat){
+    n.layer=layer;
+    n.getComponent(cc.MeshRenderer).setSharedMaterial(mat,0);
+    storage.addChild(n)
+   }
+  },
+  take(view){
+   if(taken||!ready)return;
+   taken=true;
+   for(const r of stack)view.own(r);
+   stack.length=0;
+   return m
+  },
+  close(){
+   tasks.return?.();
+   if(storage.isValid!==false){storage.active=false;storage.destroy()}
+   for(let i=stack.length-1;i>=0;i--)if(stack[i].isValid!==false)stack[i].destroy();
+   stack.length=0
+  }
+ }
+}
+function bankPigment(valley,site,g){
+ if(!valley||g.farMountain||g.transparent||g.cove||g.pigment)return null;
+ return g.sailprint&&site.paperLight?site.paperLight:valley
+}
+function tideMeshes(cc,art,budget=5242880,earned=false){
+ const made=new Map(),dry=new Map(),parts=art.parts;
+ const light=art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':art.summer?.springsteps?'springsteps':art.summer?.boatlift?'boatlift':null;
  const horizon=light?skyline(art,art.aim??-3.6):null;
- let mapped=!light,dome=null;
- let ended=false,index=0,bytes=0;
+ const tray=light?rackScan(art,art.playPitch??74.5,light==='darkroom'?234:light==='boatlift'||light==='springsteps'?218:254):null;
+ let mapped=!light,height=!tray,dome=null;
+ let ended=false,index=0,bytes=0,warmed=0;
+ const bank=earned?reserveBank(cc,art):null;
  return {
   art,cc,
   get length(){return made.size},
+  get readyNodes(){return dry.size},
+  get warmed(){return warmed},
+  pigments(view){return bank?.take(view)},
   get bytes(){return bytes},
-  get complete(){return ended||mapped&&index>=parts.length&&(!light||!!dome)},
-  horizon,get dome(){return dome},
+  get complete(){return ended||mapped&&height&&index>=parts.length&&(!light||!!dome)},
+  horizon,tray,get dome(){return dome},
   advance(){
    if(ended)return;
    const at=performance.now();
@@ -615,10 +714,15 @@ function tideMeshes(cc,art,budget=5242880){
     mapped=horizon.finish(at+3.51);
     if(!mapped||performance.now()-at>3.51)return
    }
+   if(!height){
+    height=tray.finish(at+3.51);
+    if(!height||performance.now()-at>3.51)return
+   }
    if(light&&!dome){
     dome=skyDome(art,theme[light]);
     if(performance.now()-at>3.51)return
    }
+   if(bank&&(!bank.prepare()||performance.now()-at>=3.5))return;
    while(index<parts.length){
     const g=parts[index++];
     if(!g.positions?.length||g.positions.length>65535*3||made.has(g))continue;
@@ -627,11 +731,29 @@ function tideMeshes(cc,art,budget=5242880){
     if(weight>2097152||bytes+weight>budget)continue;
     const mesh=cc.utils.createMesh(g,undefined,{calculateBounds:true});
     made.set(g,mesh);bytes+=weight;
+    if(light&&cc.Node&&cc.MeshRenderer&&dry.size<144){
+     const n=new cc.Node('Wind·'+(g.name||light));
+     dry.set(g,n);n.layer=1<<16;
+     n.addComponent(cc.MeshRenderer).mesh=mesh;
+     bank?.store(n,g);if(n.parent)warmed++
+    }
     if(performance.now()-at>=4)break
    }
   },
+  attach(g,mat,parent,own){
+   const n=dry.get(g);
+   if(!n||ended)return;
+   const render=n.getComponent(cc.MeshRenderer);
+   if(!n.parent||render.getSharedMaterial(0)!==mat)render.setSharedMaterial(mat,0);
+   if(n.parent){n.setParent(parent);n.layer=1<<16}
+   else parent.addChild(n);
+   own(made.get(g));made.delete(g);dry.delete(g);
+   return n
+  },
   take(g){
    if(ended)return;
+   const node=dry.get(g);
+   if(node){node.destroy();dry.delete(g)}
    const m=made.get(g);
    if(m)made.delete(g);
    return m
@@ -639,6 +761,8 @@ function tideMeshes(cc,art,budget=5242880){
   close(){
    if(ended)return;
    ended=true;
+   for(const n of dry.values())if(n.isValid!==false)n.destroy();
+   dry.clear();bank?.close();
    for(const m of made.values())if(m.isValid!==false)m.destroy();
    made.clear();dome=null
   }
@@ -660,7 +784,7 @@ function nextStop(cc,row){
    if(jobs){
     do{build()}while(jobs&&performance.now()-at<3.7);
    }else{
-    rack??=tideMeshes(cc,art,11*1024*1024);
+    rack??=tideMeshes(cc,art,11*1024*1024,true);
     rack.advance()
    }
    peak=max(peak,performance.now()-at);
@@ -671,7 +795,7 @@ function nextStop(cc,row){
    const ready=!!art;
    while(jobs)build();
    const delivery={art,rack,stats:{ticks,steps,ready,peak:Math.round(peak*10)/10,
-    count:rack?.length??0,total:art.parts.length,bytes:rack?.bytes??0}};
+    count:rack?.length??0,nodes:rack?.readyNodes??0,warmed:rack?.warmed??0,total:art.parts.length,bytes:rack?.bytes??0}};
    rack=art=null;
    return delivery
   },
@@ -706,8 +830,10 @@ class ChapterSpace{
  mesh(g){return this.own(this.landingMeshes?.take(g)??this.cc.utils.createMesh(g,undefined,{calculateBounds:true}))}
  cache(name,make){let a=this.meshes.get(name);if(!a){a=this.mesh(make());this.meshes.set(name,a)}return a}
  draw(name,g,mat=this.solid,parent=this.root){
+  const dry=this.landingMeshes?.attach(g,mat,parent,m=>this.own(m));
+  if(dry)return dry;
   const n=createNode(this.cc,parent,'Wind·'+name),renderer=n.addComponent(this.cc.MeshRenderer);
-  renderer.mesh=g.positions?this.mesh(g):g;renderer.setSharedMaterial(mat,0);
+  renderer.setSharedMaterial(mat,0);renderer.mesh=g.positions?this.mesh(g):g;
   return n;
  }
  mount(scene,art){
@@ -720,8 +846,9 @@ class ChapterSpace{
   cam.projection=cc.Camera.ProjectionType.PERSPECTIVE;
   cam.clearFlags=cc.Camera.ClearFlag.SOLID_COLOR;
   const tint0=this.palette[1];cam.clearColor=new cc.Color(tint0>>16,tint0>>8&255,tint0&255,255);
-  this.solid=this.own(W.paint(cc));
-  this.glass=this.own(W.paint(cc,true));
+  const stored=this.landingMeshes?.pigments?.(this);
+  this.solid=stored?.solid??this.own(W.paint(cc));
+  this.glass=stored?.glass??this.own(W.paint(cc,true));
   this.cells=art.cells;this.art=art;
   if(art.cells.length!==49||art.cells.some(row=>row.length!==3||row.some(a=>!Number.isFinite(a))))throw Error('地形缺失');
   this.yaw=art.yaw??-12;this.pitch=art.pitch??18;this.distance=art.distance??16.45;this.aim=art.aim??-3.6;
@@ -732,7 +859,8 @@ class ChapterSpace{
   const rain=this.rain=art.summer?.rainlight?W.rainPass(this):null;
   const sun=art.paper?W.sunlitBench(cc,v=>this.own(v),art,this.reduced):
    art.summer?.air?W.summerLight(cc,v=>this.own(v),art,this.reduced):null;
-  const cove=art.summer?.cape||art.summer?.openSea?W.capeWater(cc,v=>this.own(v),art,this.reduced):art.blue||art.strait||art.brine||art.sand||art.summer?.stream?W.azurite(cc,v=>this.own(v),art,this.reduced):null;
+  const cove=stored?.cove??chapterWater(cc,v=>this.own(v),art,this.reduced);
+  const valley=stored?stored.valley:W.valleySun?.shade(cc,v=>this.own(v),art,cove?.water);
   if(cove?.water){
    this.reflection=W.cavernMirror(cc,this,cove.water);
    this.pawnLight=cove.pawn;this.tideField=cove.waves;this.surfaceContact=cove.contacts;this.sand=cove.prints;
@@ -747,7 +875,8 @@ class ChapterSpace{
    const brushed=rain?.dyes[part.wash]??sun?.dyes[part.washi??part.airbrush];
    const wash=brushed?null:part.leafWash?'leaves':part.pigment;
    if(wash&&!pigment.has(wash))pigment.set(wash,leafWash(cc,o=>this.own(o),wash));
-   const mat=brushed?brushed:(cove&&part.cove)?cove[part.cove]:wash?pigment.get(wash):fades?this.own(W.paint(cc,true)):part.transparent?this.glass:this.solid;
+   const lit=bankPigment(valley,art.summer,part);
+   const mat=lit?lit:brushed?brushed:(cove&&part.cove)?cove[part.cove]:wash?pigment.get(wash):fades?this.own(W.paint(cc,true)):part.transparent?this.glass:this.solid;
    // The rail, boom, deck and cloth leave under one rigid transform.
    // Tokens remain on the ordinary picking plane until the last pickup.
    const parent=part.restOn?.anchor??(part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.cloudrail?'高架线 · 车组':art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root);
@@ -786,7 +915,7 @@ class ChapterSpace{
    const launch=(node,t=this.clock)=>body.cartFrame?body.cartFrame(node,t):node.setPosition(0,body.moor?.height||0,-(body.way||0));
    launch(this.hullRoot);this.moving.push({n:this.hullRoot,run:launch})
   }
-  if(art.summer?.grove||art.summer?.hand)this.grass=art.summer.prints;
+  if(art.summer?.grove||art.summer?.hand&&!art.summer?.springsteps)this.grass=art.summer.prints;
   if(rain){this.grass=rain.prints;rain.frame(this.root,0,this.state);this.moving.push({n:this.root,run:rain.frame})}
   if(sun){this.grass=sun.prints;sun.frame(this.root,0);this.moving.push({n:this.root,run:sun.frame})}
   const feet=cove?.contacts?null:groundLight(this);
@@ -827,7 +956,7 @@ class ChapterSpace{
   // Leave a clear opening above row one. The rack is a lintel over the
   // moving feeder, with the same projected size as before. Do not move
   // targets when the feeder opens or when a second cascade starts.
-  this.shelfRow=key==='rail'?286:key==='playhouse'?254:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
+  this.shelfRow=key==='rail'?286:key==='playhouse'?254:key==='boatlift'||key==='springsteps'?218:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
   const lip=max(...this.cells.slice(0,7).map(p=>p[1]));
   this.shelf=max(lip+2.217,this.shelfHeight(art));
   this.setLens(0);
@@ -890,7 +1019,7 @@ class ChapterSpace{
   // Do not clamp the mountain lens from 31.74 or 28.919 to 22
   // on the first pointer move (or the first frame of an arrival).
   const s=this.art.summer;
-  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
+  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse||s?.boatlift||s?.springsteps?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
   this.yaw=clip(yaw,-56,56);this.pitch=clip(pitch,10,61);this.distance=clip(distance,12.5,limit);
   this.setLens(0);this.returnModel?.()
  }
@@ -924,7 +1053,12 @@ class ChapterSpace{
   // Lead the clearance gently and preserve the view from the stern.
   const gunwale=this.studying&&this.art.summer?.sail?smooth(clip((abs(this.yaw)-8)/23.6)):0;
   const morning=this.art.summer?.pastry||this.art.summer?.bouquet;
-  const sideTilt=this.art.summer?.cloudrail?14.31+25.8*smooth((-this.yaw-16)/31)+14.977*smooth((this.yaw-22)/31):
+  // Ease over the bollards and treetops while rounding the quay.
+   // Keep the arrival lens at its original height, even at orbit entry.
+   const bankView=this.studying&&this.art.summer;
+   const sideTilt=bankView?.boatlift?15.31+6.62*smooth((32-this.distance)/10)+13.03*smooth((abs(this.yaw)-14)/21):
+     bankView?.springsteps?10+14.41*smooth((abs(this.yaw)-24.7)/17):
+     this.art.summer?.cloudrail?14.31+25.8*smooth((-this.yaw-16)/31)+14.977*smooth((this.yaw-22)/31):
      this.art.summer?.packet?11.021+9.32*smooth((-this.yaw-32)/23):0;
    // At the lowest orbit, look over the cup rim nearest the viewer.
    // The opening shot remains at the height of the ferry in the window.
@@ -1058,21 +1192,9 @@ class ChapterSpace{
  // A bridge, lantern or flower pot may be taller than the ground; position
  // the carrier above those solids, independently of the model's footprint.
  shelfHeight(art){
-   const p=this.playPitch*RAD,si=sin(p),co=cos(p),f=422/Math.tan(14.5*RAD),d=f/49.58;
-   let y=.235;
-  for(const part of art.parts){
-    if(part.animate||part.transparent||!part.positions?.length)continue;
-    const v=part.positions;
-    for(let i=0;i<v.length;i+=3){
-      const h=v[i+1],z=v[i+2]+1.48;
-      if(h+.175<=y||z>-.1||z<-9||abs(v[i])>4.85)continue;
-      const depth=d-h*si-z*co;if(depth<1)continue;
-      const above=(h*co-z*si)*f/depth;
-      if(above<422-this.shelfRow-52||above>422-this.shelfRow+61||abs(v[i])*f/depth>189)continue;
-      y=max(y,h+.175)
-    }
-   }
-   return min(6,y)
+  const a=this.landingMeshes?.art===art&&this.landingMeshes.tray;
+  const measure=a&&a.pitch===this.playPitch&&a.row===this.shelfRow?a:rackScan(art,this.playPitch,this.shelfRow);
+  measure.finish();return measure.value
  }
  mapBoard(){
   const cam=this.cam.camera,p=new this.cc.Vec3();
@@ -1099,7 +1221,7 @@ class ChapterSpace{
  slot(tile,pool=this.stock){
   const blue=(this.key==='canal'||this.key==='cliffmarket')&&tile.post==='cart'&&tile.id===this.blueId;
   const second=(this.key==='darkroom'||this.key==='playhouse')&&tile.id===this.blueId;
-  const scope=tile.post==='cart'&&(second||(this.key==='starcape'||this.key==='bakehouse'||this.key==='cloudrail'||this.key==='steamer')&&this.state.initialGoals?.deliveries===1);
+  const scope=tile.post==='cart'&&(second||(this.key==='starcape'||this.key==='bakehouse'||this.key==='cloudrail'||this.key==='steamer'||this.key==='boatlift'||this.key==='springsteps')&&this.state.initialGoals?.deliveries===1);
   const k=keyOf(tile)+(blue?':blue':scope?':scope':'');
   const mesh=this.cache('tile '+k,()=>{
    const g=tile.post?localPost(blue||scope?{...tile,blue,scope}:tile,this.key):W.gem(tile.type,tile.special,this.key),p=g.positions;
@@ -1181,7 +1303,7 @@ class ChapterSpace{
   const pieces=v.piecesAfter??v.regionPieces??[];
   if(this.strands||pieces.some(t=>t.mate!=null))this.tieBells(pieces);
   let names=[...[...(v.rootsAfter??v.roots??[])].map(([i,l])=>[i,(this.key==='windcourt'?'seal':'root')+l]),
-    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
+    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
     ...(v.piecesAfter??v.regionPieces??[]).filter(t=>!t.done).map(t=>[t.index,'bell'+max(1,t.hits-t.progress)])];
   let b=('beaconTargetAfter' in v)?v.beaconTargetAfter:v.beaconTarget;
   if(b&&b.index>=0&&b.index<49)names.push([b.index,'beacon'+(b.type??6)]);
@@ -1229,14 +1351,14 @@ class ChapterSpace{
   const k=(friend.y+.117-ray.o.y)/ray.d.y;
   return k>0&&friend.touch(ray.o.x+k*ray.d.x,ray.o.z+k*ray.d.z,this.clock)
  }
- rippleAt(x,y,trail=false){
+ rippleAt(x,y,trail=false,play=false){
   const splash=this.art.summer?.splash;
   if((!splash&&!this.tideField)||this.stop||!this.running)return;
   const c=this.cam.camera;if(!c)return;
   const ray=this.tideRay??(this.tideRay=new this.cc.geometry.Ray());
   c.screenPointToRay(ray,x*c.width/390,(1-y/844)*c.height);
   if(!trail&&this.art.sand&&this.beachAt(x,y))return;
-  if(splash)return splash(ray,this.clock,trail);
+  if(splash)return splash(ray,this.clock,trail,play);
   if(this.art.blue?.touch)return this.art.blue.touch(ray,this.tideField,this.clock,trail);
   if(ray.d.y>=-.014)return;
   const k=-(ray.o.y+(this.art.summer?.stream||this.art.summer?.rainlight?0:.059))/ray.d.y;
@@ -1342,7 +1464,7 @@ class ChapterSpace{
    const s=this.art.summer;
    if(s?.hand){
     const speed=this.ready?clip(abs(s.spin??0)/8)*(s.held?1-smooth((t-s.lastWhirl-.055)/.093):1):0;
-    if(speed>0||this.turning)window.__windHost?.turn?.(this.key,speed,.43);
+    if(speed>0||this.turning)window.__windHost?.turn?.(this.key,speed,s.beckon?clip(s.beckon[0]/5.7,-.577,.577):.43);
     this.turning=speed>0
    }
    if(!this.reduced){
@@ -1388,6 +1510,22 @@ class ChapterSpace{
  updateState(s){
   Object.assign(this.state,{turn:s.turn,status:s.status,phase:s.scene.phase,goals:s.goals,tool:!!s.tool?.kind,initialGoals:s.initialGoals,reduced:this.reduced});
  }
+ turnAtBank(next){
+  const land=this.art,s=land.summer;
+  if(next.region!==this.key||!s||(!s.boatlift&&!s.springsteps)||s.k+2!==next.ordinal)
+   throw Error('水岸的关卡顺序不一致');
+  // Only per-board cues retire. Tokens use the existing stock. Reset
+  // both ends of a chime and all lanes before indexing the next board.
+  for(const {cord,star} of this.strands||[]){cord.destroy();star.destroy()}
+  for(const a of this.tracks||[])a.node.destroy();
+  this.strands=this.tracks=null;
+  this.sync([]);this.updateState(next);
+  Object.assign(this.state,{docked:[],travel:[],pulse:0,lastCell:-1,hit:0,combo:0,supply:null});
+  this.yaw=land.yaw;this.pitch=land.pitch;this.distance=land.distance;this.aim=land.aim;
+  s.k=next.ordinal-1;
+  s.reset(next,this.clock);s.step(this.clock,this.state);
+  this.setLens(0)
+ }
  async enter(s,fast=false,approach){
   this.updateState(s);
   this.art.summer?.reset?.(s,this.clock);
@@ -1406,7 +1544,7 @@ class ChapterSpace{
    const lanes=s.postRoutes||[s.postRoute];
    this.tracks=lanes.filter(l=>l?.length).map((lane,index)=>{
      const shape=W.serviceTrack?.(this.cells,lane,this.key,index)??mailTrack(this.cells,lane);
-     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
+     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='boatlift'?'闸绳':this.key==='springsteps'?'水脉':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
    });
   }
   this.showRoutes(s.board);
@@ -1423,16 +1561,19 @@ class ChapterSpace{
    for(const a of this.tracks)a.node.active=false;
    for(const a of this.ornaments)if(a.active)a.setScale(.001,.001,.001)
   }
-  const incoming=fast?null:W.arrivingOrder?.(this,s);
+  const seed=this.seedOrder;this.seedOrder=null;
+  if(fast)seed?.end();
+  const incoming=fast?null:seed??W.arrivingOrder?.(this,s);
   this.entering=false;
   const served=this.art.summer?.transfer!=null;
   if(served)this.art.summer.transfer=null;
   const start=served?0:.145,finish=served?.606:.663;
-  if(incoming)incoming.stage(served?1:0);
+  const born=seed?clip(seed.progress+1):0;
+  if(incoming)incoming.stage(served?1:born);
   const active=await this.tween(fast?391:1440,t=>{
    const poured=clip((t-start)/(finish-start));
    if(incoming){
-    if(t<start)incoming.stage(t/start);
+    if(t<start)incoming.stage(born+(1-born)*t/start);
     else incoming.send(poured)
    }
    if(!fast&&!this.reduced&&this.strands&&s.turn===0)for(const f of this.strands)this.relay(f,clip((t-.55)/.45),false);
@@ -1518,7 +1659,7 @@ class ChapterSpace{
      let q=min(1,t*1.31),s=max(.002,1+.27*sin(q*PI*1.19)-smooth((q-.39)/.61));
      if(!sprayed&&q>.45){
       sprayed=true;Object.assign(this.state,{pulse:1,hit:this.state.hit+1,combo,lastCell:items[0]?.i??-1});
-      if((this.key==='bluegrotto'||this.art.summer?.stream)&&!this.reduced&&items.length)
+      if((this.key==='bluegrotto'||this.art.summer?.stream||this.art.summer?.springsteps)&&!this.reduced&&items.length)
        this.state.clearWater={id:this.state.hit,cell:items[items.length>>1].i};
       for(let f of items)if(!sweeping){
        if(this.sand)this.sand.settle(f.x,f.z,this.clock);
@@ -1590,7 +1731,7 @@ class ChapterSpace{
     const fall=kind==='drop',swap=kind==='action';
     const brine=this.key==='saltmirror';
     let touch=null,impact=0;
-    if((brine||this.key==='bluegrotto'||this.art.summer?.stream)&&!this.reduced&&moves.length&&(fall||swap)){
+    if((brine||this.key==='bluegrotto'||this.art.summer?.stream||this.art.summer?.springsteps)&&!this.reduced&&moves.length&&(fall||swap)){
      // Choose the sliding half of a swap or the piece that fell the
      // furthest. Match dry salt to the actual squash / settling frame.
      const span=a=>abs(a.toZ-a.start[2]);
@@ -1681,6 +1822,7 @@ class ChapterSpace{
  }
  dispose(){
   if(this.disposed)return;this.disposed=true;this.running=this.ready=false;this.clearStop();
+  this.seedOrder?.end();this.seedOrder=null;
   this.platform?.release();this.stopWheel();this.rain?.close();this.rain=null;
   this.reflection?.close();this.reflection=null;this.pawnLight=null;this.tideField=null;this.sand=null;this.grass=null;this.tideRay=null;this.surfaceContact=null;
   cancelAnimationFrame(this.frame);if(this.pending){this.pending.ok(false);this.pending=null}

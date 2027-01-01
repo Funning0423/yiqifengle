@@ -4,11 +4,12 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
+const nursery=site=>site==='boatlift'||site==='springsteps';
 const paperStage=site=>site==='darkroom'||site==='playhouse';
-W.atDesk=site=>paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
+W.atDesk=site=>nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
 W.dispatchFigure=(k,v)=>{
  if(k!=='deliveries'||(v?.postRoutes?.length??(v?.postRoute?.length?1:0))!==1)return k;
- return v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':alpine(v.region)?'deliveriesFlowers':k
+ return nursery(v.region)?'deliveriesSeeds':v.region==='starcape'?'deliveriesScope':v.region==='bakehouse'?'deliveriesLoaf':alpine(v.region)?'deliveriesFlowers':k
 };
 function mount(g,m,x,y,z,r,turn=0,up=r){
  const start=g.positions.length/3,a=cos(turn),b=sin(turn),p=m.positions;
@@ -174,6 +175,7 @@ function marking(key,site,held){
  return g
 }
 W.deskMark=(key,site,held=false)=>{
+ if(nursery(site))return W.nursery.mark(site,key,held);
  if(paperStage(site))return W.paperMarks.mark(site,key,held);
  if(alpine(site))return stationMark(key,site,held);
  if(morningSite(site))return marking(key,site,held);
@@ -220,6 +222,7 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(nursery(site))return W.nursery.load(scope);
  if(paperStage(site))return W.studioPaper.small(scope?1:0);
  if(alpine(site)){
   const g=new Shape,small=site==='cloudrail'?(scope?.658:.858):(scope?.657:.864);
@@ -259,6 +262,7 @@ W.deskDispatch=(site,scope=false)=>{
  return g
 };
 W.deskBox=site=>{
+ if(nursery(site))return W.nursery.crate(site);
  if(paperStage(site))return W.paperMarks.box(site==='playhouse');
  const g=new Shape();
  if(alpine(site)){
@@ -295,6 +299,28 @@ W.deskTrack=(site,cells,list,lane=0)=>{
  for(let j=1;j<list.length;j++){
   const [x,y,z]=cells[list[j-1]],[X,Y,Z]=cells[list[j]];
   const dx=X-x,dz=Z-z,p=(u,v,h)=>[x+u*dx+v*dz,y+h,z+u*dz-v*dx];
+  if(nursery(site)){
+   const lift=site==='boatlift',colour=lane?0xa54926:0x1a5d65,light=lane?0xffdc83:0xa3e1da;
+   if(lift){
+    // Mooring rope with two strands crossing at the pickup.
+    for(const d of [-1,1])g.patch(26,6,(u,v)=>{
+     const a=T*v,b=smooth(u)*T*2;
+     return [...p(u,d*.024*cos(b)+.019*cos(a),.039+d*.016*sin(b)+.017*sin(a)),d>0?colour:light]
+    })
+   }else{
+    // A curved train of pebbles just breaking through the shallow water.
+    for(let i=0;i<4;i++){
+     const w=.047+.008*i,u=.084+.252*i;
+     g.ball(...p(u,.057*sin(u*T),.021),w,.027,w,colour,9,5);
+     g.ball(...p(u,.057*sin(u*T),.046),w*.622,.013,w*.647,light,8,4)
+    }
+   }
+   for(const d of [-1,1])g.tube(p(.378,.121*d,.062),p(.546,0,.062),.025,.023,colour,7);
+   if(j===list.length-1){
+    const end=p(1,.086,.032);g.turned(...end,[[.148,0,colour],[.146,.067,light],[.124,.081,colour],[0,.079,colour]],15)
+   }
+   continue
+  }
   if(paperStage(site)){
    const sound=site==='playhouse',ink=lane?0xb04c37:0x216875;
    if(sound){
@@ -341,7 +367,7 @@ W.deskTrack=(site,cells,list,lane=0)=>{
 W.deskRest=site=>{
  const g=new Shape(),kiln=site==='kilnyard';
  const a=morningSite(site)?0x664133:kiln?0x614033:0x264366,
-  b=site==='playhouse'?0x6d3931:site==='darkroom'?0x346773:alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
+  b=site==='boatlift'?0x315b59:site==='springsteps'?0x30797b:site==='playhouse'?0x6d3931:site==='darkroom'?0x346773:alpine(site)?0x365e5e:site==='bakehouse'?0x4f7166:site==='flowercart'?0x466369:kiln?0x557567:0x3b637e,
   lip=morningSite(site)?0xe0b16b:kiln?0x8eb299:0x84a6ac;
  g.patch(50,10,(u,v)=>{
   const h=T*u,r=.971+.024*cos(2*h)+.009*sin(4*h);

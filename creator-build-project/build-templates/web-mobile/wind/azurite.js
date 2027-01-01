@@ -213,7 +213,7 @@ function soundings(cc,own){
 // the extra pass as soon as the overhead view has no reflective strip.
 const poolLayer=1<<11;
 function mirror(cc,view,water){
- const doubled=(view.art.summer?.cape||view.art.summer?.openSea)?2*view.art.summer.sea:view.art.strait?-7.764:view.art.sand?-.126:view.art.summer?.stream?0:-.137;
+ const doubled=(view.art.summer?.cape||view.art.summer?.openSea)?2*view.art.summer.sea:view.art.strait?-7.764:view.art.sand?-.126:view.art.summer?.stream||view.art.summer?.springsteps?0:-.137;
  const tex=view.own(new cc.RenderTexture());
  tex.reset({width:234,height:506});tex.setFilters?.(2,2);
  const node=W.createNode(cc,view.root,'潮线 · 反射机位');
@@ -224,14 +224,14 @@ function mirror(cc,view,water){
  camera.fovAxis=cc.Camera.FOVAxis.VERTICAL;
  camera.near=.08;camera.far=146;camera.visibility=poolLayer;
  camera.clearFlags=cc.Camera.ClearFlag.SOLID_COLOR;
- camera.clearColor=view.art.summer?.openSea?new cc.Color(154,215,221,255):view.art.summer?.stream?new cc.Color(187,222,201,255):view.art.sand?new cc.Color(173,226,242,255):new cc.Color(12,29,78,255);
+ camera.clearColor=view.art.summer?.openSea?new cc.Color(154,215,221,255):view.art.summer?.springsteps?new cc.Color(192,221,217,255):view.art.summer?.stream?new cc.Color(187,222,201,255):view.art.sand?new cc.Color(173,226,242,255):new cc.Color(12,29,78,255);
  view.cam.visibility|=poolLayer;
  water.setProperty('mirrorMap',tex);
  const target=new cc.Vec3();
  // One reflection for both the player's camera and the exposed plate.
  // Pass its real focal lengths. On phones the display need not share
  // the reflection texture's fixed aspect ratio.
- const lens=view.art.summer?.openSea||view.art.summer?.cape?new cc.Vec4():null;
+ const lens=view.art.summer?.openSea||view.art.summer?.cape||view.art.summer?.springsteps?new cc.Vec4():null;
  let visible=false,dirty=true,behind=-1,lastFov=-1;
  const show=(x,y,z,fov,aim,angle)=>{
   visible=angle<54;
@@ -559,6 +559,7 @@ function sandspit(cc,own,art,reduced,tex,fx){
 }
 function azurite(cc,own,art,reduced){
  if(!cc.EffectAsset||!cc.Texture2D)return null; // offline projection harness
+ if(art.summer?.springsteps)return W.springMaterial(cc,own,art,reduced,{contactField});
  if(art.summer?.stream)return W.creekMaterial(cc,own,art,reduced,{N,lake,tideField,stillSurface,contactField});
  let fx=cc.EffectAsset.get('qf-tide-cavern');
  if(!fx){

@@ -12,8 +12,12 @@ const ramp=(a,b,t)=>smooth((t-a)/(b-a));
 W.fitPantry=view=>{
  const make=W.pantrySources?.[view.key];
  if(!make||view.reduced)return;
+ // Seven identical bobbins can share one immutable vertex/index buffer.
+ // Only transforms and active states belong to an individual column.
+ const buffers=new Map();
  const socket=(name,shape,clear=false)=>{
-  const n=view.draw('来处 · '+name,shape,clear?view.glass:view.solid);
+  if(view.mesh&&!buffers.has(shape))buffers.set(shape,view.mesh(shape));
+  const n=view.draw('来处 · '+name,buffers.get(shape)??shape,clear?view.glass:view.solid);
   n.active=false;return n
  };
  view.pantry=make(view,socket);
@@ -65,7 +69,7 @@ class Batch{
    for(const [j,b] of lane.entries()){
     const dock=gate>=0,cell=v.cells[b.to],start=dock?v.cells[gate]:top;
     const k={col:c,type:b.type,to:b.to,id:b.id,gate,j,n:lane.length,step,
-     x:cell[0],y:cell[1],z:cell[2],depth:start[2],edge:dock?start[2]+.45*step:top[2]-(W.paperFeed?.paths[v.key]?.reach??.86)*step,
+     x:cell[0],y:cell[1],z:cell[2],depth:start[2],edge:dock?start[2]+.45*step:top[2]-(this.source?.route?.reach??W.paperFeed?.paths[v.key]?.reach??.86)*step,
      under:dock,full};
     this.entries.set(b.id,k);
     if(dock){
@@ -104,9 +108,9 @@ class Batch{
   if(!this.live)return;
   this.progress=t;
   if(!this.voiced&&this.index===0&&this.top&&t>=.079&&
-    (this.key==='bakehouse'||this.key==='flowercart')){
+    (this.key==='bakehouse'||this.key==='flowercart'||this.key==='boatlift'||this.key==='springsteps')){
    this.voiced=true;
-   if(typeof window!=='undefined')window.__windHost?.sceneAccent?.(this.key,this.key==='flowercart'?-.137:this.loaves?-.361:.267)
+   if(typeof window!=='undefined')window.__windHost?.sceneAccent?.(this.key,this.source?clip(this.mean/5.5,-.443,.443):this.key==='flowercart'?-.137:this.loaves?-.361:.267)
   }
   this.pull=(this.waiting?1:.89+.11*ramp(0,.19,t))*(this.hold?1:1-ramp(.43,1,t));
   this.puff=(.83+.17*ramp(0,.17,t))*(1-ramp(.34,.86,t));
@@ -169,9 +173,9 @@ function deliver(b,k,f,t,p,q,press){
  const move=b.source?.flight??(b.key==='bakehouse'?breadFlight:flowerFlight);
  // One arc becomes the continuation of a column. All tokens in a lane
  // share one distance clock, including the stack from -1, -8, -15 ...
- const route=W.paperFeed?.paths[b.key],lip=route?.reach??.86;
+ const route=b.source?.route??W.paperFeed?.paths[b.key],lip=route?.reach??.86;
  const span=route?.span??2.66+.04*abs(k.col-3),run=span+(k.n-1)+lip;
- const delay=.011*Math.min(3,route?k.col:k.order)+.015*abs(k.col-3);
+ const delay=k.spring?0:.011*Math.min(3,route?k.col:k.order)+.015*abs(k.col-3);
  const u=clip((t-delay)/(.834-delay));
  const progress=smooth(u);
  const d=run*progress-k.j;
@@ -182,13 +186,17 @@ function deliver(b,k,f,t,p,q,press){
  const arc=d<span;
  const tail=clip((t-.834)/.166);
  const spring=sin(tail*PI),squash=.081*sin(2*tail*PI)*(1-tail);
- const scale=max(.001,show*(.588+.412*ramp(.032,1,hand)));
+ const sprout=k.spring?.588*ramp(-.994,-.402,b.progress):0;
+ const scale=max(.001,sprout+show*(.588+.412*ramp(.032,1,hand)-sprout));
  const pose=arc?move(b,k,hand,d):[k.x,k.y+(1-tailProgress)*(route?.release??.082)+.032*spring,mix(k.edge,k.z,tailProgress),0,0,0];
  const [x,h,z,rx,ry,rz]=pose;
  f.n.setPosition(x,h,z);
  f.n.setScale(scale*(1+squash),scale*(1-squash),scale*(1+squash));
  f.n.setRotationFromEuler(rx,ry,rz);
- if(arc)b.source?.grip?.(k,d,pose,scale)
+ if(arc)b.source?.grip?.(k,d,pose,scale);
+ if(!arc&&!k.touched&&b.source?.join){
+  k.touched=true;b.source.join(k)
+ }
 }
 // Only the first one to three real pieces on the unobstructed lip
 // introduce a new order. All the other tokens keep the game's quick
@@ -215,7 +223,16 @@ W.arrivingOrder=(view,s)=>{
   }
  }
  if(!choice.length)return;
- return new Batch(view,choice,0)
+ const order=new Batch(view,choice,0);
+ if(view.key==='springsteps'&&view.art.summer.carriedSeed){
+  const water=view.art.summer,drop=water.carriedSeed;
+  water.carriedSeed=null;
+  const first=choice.reduce((a,b)=>abs(a.to-1)<=abs(b.to-1)?a:b);
+  const k=order.entries.get(first.id);
+  k.spring=drop;
+  // Its ripple was started by the impact, on the crossing clock.
+ }
+ return order
 };
 W.orderBatches=orders;
 })(window.WindSpace);

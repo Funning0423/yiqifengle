@@ -201,15 +201,22 @@ function greens(g:Paint,shade:Paint){
  // A single trailing vine with two branches. Leaves are folded around their veins.
  function leaf(o:P,angle:number,size:number,width:number,seed:number){
   const dir=sin(angle),down=cos(angle);
-  const point=(v:number,u:number):P=>{
-   const l=size*v,w=width*u*pow(max(0,sin(PI*pow(v,.72))),.72);
-   const z=.008*v+.018*sin(PI*v)-.008*abs(u)+.003*u;
-   return shelf(o[0]+dir*l+down*w,o[1]-down*l+dir*w,o[2]+z);
-  };
-  const colors=[0x4c8965,0x78a34d,0x448471,0xa8b959,0x5d994b];
-  g.patch(4,7,(u,v)=>[point(v,u*2-1),colors[seed%5],.75+.25*(1-u)+.14*sin(PI*v)+.16*abs(2*u-1)]);
-  g.line(point(.04,0),point(.48,0),.0014,0xcada82,4);
-  g.line(point(.48,0),point(.80,0),.0009,0xcada82,4);
+  // The midrib and the lamina share a single curved surface. Two
+  // straight segments through this arch only appeared as broken dots.
+  const colors=[0x548962,0x80a458,0x488373,0x9ab757,0x68954a];
+  const dye=colors[seed%5],twist=sin(seed*4.725+.32);
+  const frame=[-1,-.58,-.074,0,.074,.58,1];
+  g.patch(6,9,(u,v,i)=>{
+   const bow=sin(PI*v);
+   const taper=pow(max(0,sin(PI*pow(v,.753))),.762);
+   const l=size*v+.0043*bow*bow*twist;
+   const a=frame[i],w=width*taper*a+.0064*bow*twist;
+   const rib=pow(1-abs(a),20)*(1-v*v);
+   const z=.009*v+.017*bow+taper*((.003+.003*twist)*a-.0076*abs(a)+.00097*rib);
+   const p=shelf(o[0]+dir*l+down*w,o[1]-down*l+dir*w,o[2]+z);
+   const k=.94-.104*a+.102*bow+.041*twist*a*bow+.213*rib;
+   return [p,dye,k];
+  });
  }
  const vine=(i:number,t:number):P=>i===0?
   [.579-.232*min(1,t*2.75)+.032*sin(t*10),1.923-.59*pow(t,1.27),-.111+.151*clamp(t*4.4)+.014*sin(t*9)]:

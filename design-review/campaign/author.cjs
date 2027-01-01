@@ -3,7 +3,7 @@
 // interaction and a short sample of aimless play to detect automatic wins.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const useTide=!!(process.env.WIND_WINDWARD||process.env.WIND_TIDEWAY);
-const waterSet=process.env.WIND_WINDWARD==='theatre'?'wind-theatre-1':process.env.WIND_WINDWARD==='mountain'?'wind-mountain-1':process.env.WIND_WINDWARD==='dawn'?'wind-dawn-1':process.env.WIND_WINDWARD==='firing'?'wind-firing-1':process.env.WIND_WINDWARD==='glowwood'?'wind-glowwood-1':process.env.WIND_WINDWARD==='reedbank'?'wind-reedbank-1':process.env.WIND_WINDWARD==='rainlight'?'wind-rainlight-1':process.env.WIND_WINDWARD==='airmail'?'wind-airmail-1':process.env.WIND_WINDWARD?'wind-windward-1':'wind-tideway-1';
+const waterSet=process.env.WIND_WINDWARD==='upstream'?'wind-upstream-1':process.env.WIND_WINDWARD==='theatre'?'wind-theatre-1':process.env.WIND_WINDWARD==='mountain'?'wind-mountain-1':process.env.WIND_WINDWARD==='dawn'?'wind-dawn-1':process.env.WIND_WINDWARD==='firing'?'wind-firing-1':process.env.WIND_WINDWARD==='glowwood'?'wind-glowwood-1':process.env.WIND_WINDWARD==='reedbank'?'wind-reedbank-1':process.env.WIND_WINDWARD==='rainlight'?'wind-rainlight-1':process.env.WIND_WINDWARD==='airmail'?'wind-airmail-1':process.env.WIND_WINDWARD?'wind-windward-1':'wind-tideway-1';
 if(process.argv[2]==='--export'){
  const {bundle,rows}=require('./build.cjs');
  const authored=rows.filter(s=>s.contentRevision==='wind-passage-1');

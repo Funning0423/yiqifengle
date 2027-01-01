@@ -328,7 +328,7 @@ function pulse(o,target){
   const share=first?left(first)/max(1,b[first]):0;
   if(share>s.gathered)s.recent=t;
   s.gathered=share;
-  s.progress=k===0?share:k===1?s.clean:k===2?s.lit/3:s.delivered/max(1,b.deliveries||0)
+  s.progress=s.k===0?share:s.k===1?s.clean:s.k===2?s.lit/3:s.delivered/max(1,b.deliveries||0)
  };
  s.begin=t=>{
   s.exitAt=t;s.prints.clear();s.held=false;s.spin=0;

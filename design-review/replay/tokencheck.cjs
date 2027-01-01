@@ -7,9 +7,9 @@ global.window=globalThis;
 require('./landscape.js');require('./souvenirs.js');
 const W=global.WindSpace;
 require('./album.js');
-for(const file of ['tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse'])require('./'+file+'.js');
+for(const file of ['tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse','tokens-boatlift','tokens-springsteps'])require('./'+file+'.js');
 const regions=['island','beach','meadow','skycity','lakeside','coast','snow','rail',
- 'cloud','spring','fjord','oasis','harbor','mossgarden','falls','summit','paddy','lagoon','clocktown','lavender','mirrorice','bamboo','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse'];
+ 'cloud','spring','fjord','oasis','harbor','mossgarden','falls','summit','paddy','lagoon','clocktown','lavender','mirrorice','bamboo','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'];
 const variants=['row','column','bomb','color'];
 const backgrounds=[[249,234,202],[36,47,79]];
 const stats={regions:0,models:0,variants:0,icons:0,lightSamples:0,darkSamples:0,maxVertices:0,
@@ -80,6 +80,8 @@ function pigment(k,r,g,b,region){
  if(region==='bakehouse')k=[4,0,4,3,2,0][k];
  else if(region==='cloudrail')k=[4,2,5,1,4,0][k];
  else if(region==='darkroom')k=[4,4,0,2,3,5][k];
+ else if(region==='boatlift')k=[0,5,3,4,1,2][k];
+ else if(region==='springsteps')k=[0,2,3,4,1,6][k];
  else if(region==='playhouse')k=[4,0,3,1,6,2][k];
  else if(region==='steamer')k=[4,1,4,2,0,3][k];
  else if(region==='flowercart')k=[0,3,0,2,1,4][k];

@@ -120,13 +120,21 @@ function littleBoat(){
 }
 function paddle(){
  const g=new Shape;
+ // A turned rim. The camera crosses the seam when this little cut-out
+ // fills the lens. Joining twelve separate rods left a notch per spoke.
+ const bands=[[.144,-.006,.64],[.144,.008,.79],[.149,.016,.92],
+  [.158,.019,1.09],[.174,.019,1],[.181,.015,.91],[.185,.006,.72],
+  [.185,-.008,.66],[.144,-.006,.64]];
+ g.patch(48,bands.length-1,(u,v,i,j)=>{
+  const a=u*turn,[r,z,l]=bands[j];
+  return [r*cos(a),r*sin(a),z,tint(coral,l*(.966+.085*sin(a-.5)))]
+ });
  for(let i=0;i<12;i++){
-  const a=i*turn/12,b=a+turn/12;
-  const p=t=>[.164*cos(t),.164*sin(t),0];
-  g.tube(p(a),p(b),.021,.021,coral,6);
-  g.tube([0,0,0],p(a),.011,.011,coral,6)
+  const a=i*turn/12;
+  g.tube([0,0,0],[.151*cos(a),.151*sin(a),0],.012,.0097,coral,6)
  }
  fan(g,0,0,.024,.046,.038,ink);
+ g.ball(0,0,.025,.021,.021,.007,ochre,12,6);
  return g
 }
 const ship=[-.982,-.293,.121],wheel=[-.014,.036,.057],perch=[1.269,.047,.122];

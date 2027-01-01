@@ -11,8 +11,8 @@ const samples=require('./witnesses.json');
 global.window=globalThis;
 global.requestAnimationFrame=()=>0;
 global.cancelAnimationFrame=()=>{};
-for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse',
-                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','cloudrail','lake-steamer','steamer-landing','steamer','gondola','rides','passenger','northern-supply','southern-supply','passage','field-camera','print-fx','lake-exposure','contact-tray','folio','actor-book','paper-marks','paper-feed','darkroom','playhouse','exposure-ride','book-ride','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
+for(const m of ['landscape','landmarks','souvenirs','tokens-bay','tokens-shore','tokens-mist','tokens-vale','tokens-delta','tokens-valley','tokens-solstice','tokens-postwood','tokens-windcourt','tokens-canal','tokens-bistro','tokens-citrus','tokens-library','tokens-glassbay','tokens-riverlight','tokens-dawnvale','tokens-saltmirror','tokens-orchard','tokens-tide','tokens-atoll','tokens-kitehouse','tokens-airfield','tokens-millrace','tokens-rainlight','tokens-glowwood','tokens-kilnyard','tokens-starcape','tokens-bakehouse','tokens-flowercart','tokens-cloudrail','tokens-steamer','tokens-darkroom','tokens-playhouse','tokens-boatlift','tokens-springsteps',
+                 'north','south','east','highlands','delta','valley','solstice','postwood','windcourt','canal','bistro','citrus','library','glassbay','riverlight','dawnvale','saltmirror','cliffmarket','blue-cavern-fx','azurite','bluegrotto','atoll','washi-fx','kitehouse','airbrush-fx','airfield','stream-fx','millrace','rainlight-fx','rainlight','reedbank','glowwood','workbench','kilnyard','moonwake-fx','starcape','breakfast','bakehouse','flowercart','cloudrail','lake-steamer','steamer-landing','steamer','gondola','rides','passenger','northern-supply','southern-supply','passage','field-camera','print-fx','lake-exposure','contact-tray','folio','actor-book','paper-marks','paper-feed','darkroom','playhouse','exposure-ride','book-ride','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','tilt-feed','nursery','lift-sequence','towpath','boatlift','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','sail-ride','parachute','skiff-propulsion','pilot','waygoods','waylands','way-platform','ferry-fx','ferry-lens','way-harbour','way-close','lake-route','upper-terminal','cable-approach','ways','provision','service-pieces','studio','charms','instruments'])require('./'+m+'.js');
 const W=window.WindSpace;
 const HEIGHT=844,WIDTH=390,MIN_TOUCH=44;
 const vec=(x,y,z)=>({x,y,z});
@@ -92,7 +92,7 @@ function mountedParts(view,nodes,row,controlsOnly=false){
   const anchored=g.restOn||g.onDeck;
   const prop=control(g);
   if(controlsOnly&&!prop)continue;
-  if(!(anchored||prop||g.animate&&(view.art.summer.darkroom||view.art.summer.playhouse))||g.transparent){bodies.push(g);continue}
+  if(!(anchored||prop||g.animate&&(view.art.summer.darkroom||view.art.summer.playhouse||view.art.summer.boatlift||view.art.summer.springsteps))||g.transparent){bodies.push(g);continue}
   const n=nodes.get(g);
   assert(n,'mounted mesh '+g.name);
   const p=g.positions.slice();
@@ -494,6 +494,53 @@ function surfaces(view,row){
   totals.maxNearestGap=max(worst,totals.maxNearestGap);
 }
 
+// Use the two real contact receivers. Clay keeps its shape with a
+// thin moving film. The spring sends a signed normal and height field.
+function waterSurface(art,s,mesh){
+ const pond=s.springsteps;
+ const {cell,tide,N}=W.springTide;
+ let field,peakError=0,minimum=Infinity,film=0,edges=0;
+ const b=pond?tide(true,z=>field=z):s.prints;
+ const p=pond?null:Float32Array.from(mesh.positions),c=pond?null:Float32Array.from(mesh.colors);
+ const p0=p?.slice(),c0=c?.slice();
+ const run=(x,z,drag)=>{
+  let err=Infinity,peak=0;
+  if(pond){
+   if(drag)assert(b.excite(...drag,.13,3.53,true));
+   assert(b.excite(x,z,.41,3.58,true),'dry '+[x,z]);
+   b.advance(3.606);
+   for(let k=0;k<N*N;k++){
+    const amp=abs(field[k*4+2]-128);
+    if(!amp||amp<peak)continue;
+    const d=hypot((k%N-(N-1)*.5)*cell-x,(floor(k/N)-(N-1)*.5)*cell-z);
+    err=amp===peak?min(err,d):d;peak=amp
+   }
+   assert(peak>8&&err<(drag?.91:.24),'no wave '+[x,z,peak,err]);
+   if(drag)b.advance(6.38);else b.clear();
+   assert(field.every(x=>x===128),'standing wave in still water')
+  }else{
+   if(drag)b.press(...drag,3.501);
+   b.press(x,z,3.57);assert(b.write(mesh,p,c,3.62));
+   for(let i=0,j=0;i<p.length;i+=3,j+=4){
+    const h=p[i+1]-mesh.positions[i+1];
+    assert(h>=-1e-6&&h<.00421,'moving bricks');
+    film=max(film,h);
+    const ink=mesh.colors[j]-c[j];
+    if(ink>peak){peak=ink;err=hypot(p[i]-x,p[i+2]-z)}
+   }
+   assert(peak>.131&&err<(drag?.81:.36),'no wet marks '+[x,z,peak,err]);
+   b.lift(3.651,!!drag);b.write(mesh,p,c,4.69);
+   assert(p.every((a,i)=>a===p0[i])&&c.every((a,i)=>a===c0[i]),'permanent damp')
+  }
+  minimum=min(minimum,peak);if(!drag)peakError=max(peakError,err)
+ };
+ for(const [x,y,z] of art.cells)run(x,z);
+ for(let i=-3;i<=3;i++)for(const d of [-1,1]){
+  run(i,d*3.58,[i,d*3]);run(d*3.58,i,[d*3,i]);edges+=2
+ }
+ if(!pond)assert(film>.0009);
+ return {cells:art.cells.length,edges,minimum:round(minimum),peakError:round(peakError),film:round(film),pond:!!pond}
+}
 function studioSurface(art,s,mesh){
  const b=s.prints,wet=s.darkroom;
  assert(mesh&&s.hand&&s.step&&b,'studio: no receiver');
@@ -662,6 +709,7 @@ function check(stage,index){
    const s=art.summer,base=art.parts.find(g=>g.handwork);
    s.reset(v,0);
    if(s.packet||s.cloudrail){row.orbit=mountainOrbit(art,view);row.workbench=mountainSurface(art,s,base)}
+   else if(s.boatlift||s.springsteps)row.workbench=waterSurface(art,s,base);
    else if(s.darkroom||s.playhouse)row.workbench=studioSurface(art,s,base);
    else{
    assert(base&&s.hand&&s.step&&s.prints,'desk and mechanism');
@@ -695,7 +743,7 @@ function check(stage,index){
    row.workbench={indent:round(indent),rim:round(rim),error:round(peakError),cells:49,edges,edgeIndent:round(edgeIndent),edgeRim:round(edgeRim)};
    }
    assert(W.deskRest(v.region).indices.length);
-    if(s.bouquet||s.pastry||s.packet||s.cloudrail||s.darkroom||s.playhouse){
+    if(s.bouquet||s.pastry||s.packet||s.cloudrail||s.darkroom||s.playhouse||s.boatlift||s.springsteps){
      // A pressed counter and its marker on the actual woven surface
      // follow different mesh paths. Run both before a long crossing.
      for(const key of ['mist','moss','beacon','beacon-active'])for(const held of [false,true]){
@@ -720,6 +768,10 @@ function check(stage,index){
    assert(!s.held&&!s.spin&&s.hitCount===1);
 
    s.reset(v,0)
+  }
+  if(art.summer?.boatlift||art.summer?.springsteps){
+   for(const {n,run} of view.moving)run(n,0,view.state);
+   view.survey=mountedParts(view,nodes,row)
   }
   if(art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse){
    for(const {n,run} of view.moving)run(n,0,view.state);
@@ -1282,7 +1334,7 @@ function check(stage,index){
     let y=Infinity;for(let k=1;k<p.length;k+=3)y=min(y,p[k]);
     const [x0,y0,z0]=view.cells[i];
     // On Postwood the cart rests on the rails, 9.5 cm above the boards.
-    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse'].includes(stage.region)?.018:.095):0;
+    const support=t.post==='cart'?(['canal','riverlight','bluegrotto','atoll','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'].includes(stage.region)?.018:.095):0;
     if(support)assert((v.postRoutes||[v.postRoute]).some(l=>l.includes(i)),'missing support under delivery');
     if(!n.active||max(abs(base.x-x0),abs(base.y+y-y0-support),abs(base.z-z0))>.00001)report(row,'tokenBase',{i,base,y});
     totals.tokens++;
@@ -1364,7 +1416,7 @@ function check(stage,index){
 }
 // Cloud workers bound each invocation to a contiguous inclusive range.
  // Normal invocation still validates the complete catalog on its own.
-assert.equal(Wind.catalog.length,245,'wrong campaign length');
+assert.equal(Wind.catalog.length,255,'wrong campaign length');
 const span=process.argv.slice(2);
 assert(span.length===0||span.length===2);
 const [first,last]=span.length?span.map(Number):[19,Wind.catalog.length+18];

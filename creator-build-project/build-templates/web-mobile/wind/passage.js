@@ -20,9 +20,9 @@ function seat(view){
  const e=v3(view.eye.worldPosition),v=v3(view.eye.forward);
  return {eye:e,focus:plus(e,v.map(x=>x*view.distance)),fov:view.cam.fov}
 }
-function shoot(view,pos,aim,fov){
+function shoot(view,pos,aim,fov,up){
  const {eye,cam,cc,state}=view;
- eye.setPosition(...pos);eye.lookAt(new cc.Vec3(...aim));cam.fov=fov;
+ eye.setPosition(...pos);eye.lookAt(new cc.Vec3(...aim),up?new cc.Vec3(...up):undefined);cam.fov=fov;
  const dir=minus(aim,pos);
  state.viewPitch=-asin(clip(dir[1]/max(.01,hypot(...dir)),-1,1))*D;
  const s=view.art.summer;
@@ -729,7 +729,9 @@ W.connectJourney=(view,s)=>{
   if(view.key==='flowercart'&&s.region==='cloudrail')return new Orchard(view,s.region);
   if(view.key==='cloudrail'&&s.region==='steamer')return new ParcelSail(view,s.region);
   if(view.key==='steamer'&&s.region==='darkroom')return W.ferryPhoto(view,s.region);
-  if(view.key==='darkroom'&&s.region==='playhouse')return W.openBook(view,s.region)
+  if(view.key==='darkroom'&&s.region==='playhouse')return W.openBook(view,s.region);
+  if(view.key==='playhouse'&&s.region==='boatlift')return W.passSail(view,s.region);
+  if(view.key==='boatlift'&&s.region==='springsteps')return W.followSeed(view,s.region,s)
  }
  return W.riding?.(view,s)??null
 };

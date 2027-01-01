@@ -167,7 +167,7 @@ function bank(site,pale=false){
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
-  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers')
+  if(k.startsWith('deliveries'))return W.deskDispatch(site,k==='deliveriesScope'||k==='deliveriesLoaf'||k==='deliveriesFlowers'||k==='deliveriesSeeds')
  }
  if(site==='glowwood'){
   if(k==='beacons')return W.treeLantern(true);
@@ -335,8 +335,13 @@ class Instruments {
   this.root.active=true;
   for(let i=0;i<count;i++){
     const [k,v,figure]=i<goals.length?goals[i]:['sand',moves];
-    const xx=x+(i-(count-1)*.5)*s*pitchX;
-    this.anchor(this.slot(k,figure||k,v),xx,y+((i%2)*2-1)*2,s,w,h,away?near:0,(i%2?1:-1)*2.7)
+    // A clear channel down the middle for the paddle steamer, then
+    // a low arch with the middle count to starboard, clear of the stern.
+    const lock=this.site==='boatlift'&&away&&count>1&&count<=3;
+    const xx=lock?x+(count===3?[-123,49,137][i]:(i-.5)*246):x+(i-(count-1)*.5)*s*pitchX;
+    const anchorY=lock?y+(i===1&&count===3?11:-8):y+((i%2)*2-1)*2;
+    const plane=lock?(this.cam.node.worldPosition.y-(data.shelf||.235))/(sin(pitch)-(h*.5-anchorY)/f*cos(pitch)):near;
+    this.anchor(this.slot(k,figure||k,v),xx,anchorY,s,w,h,away?plane:0,(i%2?1:-1)*2.7)
   }
   this.anchor(this.slot('pause','pause'),px,py,41,w,h);
   if(away){

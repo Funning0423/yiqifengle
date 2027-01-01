@@ -456,7 +456,70 @@ class SecondBatch extends Bridge{
  }
  note(){return {...super.note(),shovel:this.view?.art.summer?.transfer}}
 }
+// Same mooring, same body of water. The board changes while the actual
+// boat / spring and its camera, animated surface and light field stay put.
+// The little seed sack is still on its deck (or islet) after the pivot.
+function junction(key,k){
+ const lock=key==='boatlift';
+ const [eye,focus,fov,ms,leg]= (lock?[
+  [[-4.911,6.759,6.683],[.261,1.933,-13.374],39.44,1077,'watch-the-wheel'],
+  [[4.422,3.739,.915],[3.052,1.198,-11.476],38.437,1221,'reset-the-locks'],
+  [[-4.89,4.513,4.226],[-.285,.421,-7.541],42.19,1254,'under-the-sails'],
+  [[3.784,3.149,-.918],[.078,.187,-6.69],37.622,1836,'stow-the-seed']
+ ]:[
+  [[-3.466,6.184,2.93],[-.624,1.243,-12.774],38.608,1316,'through-the-falls'],
+  [[-4.532,4.026,-.511],[-1.173,.722,-7.883],40.228,1331,'dew-on-a-leaf'],
+  [[2.237,4.734,-1.122],[1.079,.758,-7.372],40.164,1490,'three-corks'],
+  [[2.617,3.298,-3.188],[1.188,.981,-7.214],41.014,1512,'by-the-water']
+ ])[k];
+ return {eye,focus,fov,ms,leg}
+}
+class Waterside extends Bridge{
+ constructor(v,to){
+  const s=v.art.summer,p=junction(v.key,s.k);
+  super(v,v.key,p.leg);
+  this.stay=true;this.shot=p;this.next=to;this.land=v.root;this.step=s.k;
+  this.previous=seat(v)
+ }
+ sight(v,a,b,u){
+  const t=smooth(u),mix=(l,r)=>l+(r-l)*t;
+  const at=(p,q)=>p.map((n,i)=>mix(n,q[i]));
+  const eye=at(a.eye,b.eye);
+  eye[1]+=1.036*sin(PI*t);
+  shoot(v,eye,at(a.focus,b.focus),mix(a.fov,b.fov))
+ }
+ async depart(v){
+  const s=v.art.summer,p=this.shot;
+  let cue=false;
+  await this.move(v,'tend',p.ms,t=>{
+   this.sight(v,this.previous,p,t);
+   s.handover=smooth(clip((t-.382)/.614));
+   if(!cue&&t>.627&&!this.fast){
+    cue=true;window.__windHost?.sceneAccent?.(v.key,s.springsteps?.166:-.27)
+   }
+  })
+ }
+ async arrive(v){
+  const p=this.shot,s=v.art.summer;
+  v.turnAtBank(this.next);
+  const end=seat(v);
+  if(!this.fast){
+   if(s.boatlift&&s.k===3)s.whistle=v.clock;
+   if(s.springsteps&&s.k===2)s.source(W.springRock.bowls[0],s.beckon[0],s.beckon[2],v.clock)
+  }
+  await this.move(v,'downstream',Math.ceil(.681*p.ms),t=>this.sight(v,p,end,t));
+  v.setLens(0)
+ }
+ note(){
+  const s=this.view?.art.summer;
+  return {...super.note(),sameRoot:this.land===this.view?.root,slot:s?.k,
+   seed:this.step===3,handed:s?.handover,time:this.view?.clock}
+ }
+}
+W.waterRoute={junction};
 W.roundTheBend=(v,s)=>{
+ if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps')&&s.ordinal===v.art.summer.k+2)
+  return new Waterside(v,s);
  if(s.region==='bakehouse'&&v.key===s.region)return new SecondBatch(v);
  if(v.key!==s.region)return null;
  const p=piece(s.region,s.number,s.ordinal);

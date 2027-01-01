@@ -236,13 +236,14 @@ class Lesson {
      const g=new Shape();
      for(let i=1;i<lane.path.length;i++){
       const loc=k=>{const [x,y]=point(lane.path[k]);return [x/hop,.03,-y/hop]};
-      const shade=site==='bakehouse'?(lane.id?0xa8462a:0x366e63):(site==='flowercart'||site==='cloudrail'||site==='steamer'||site==='darkroom'||site==='playhouse')?(lane.id?0x316c77:0xb13c36):site==='kilnyard'?(lane.id?0xa46146:0x468879):site==='starcape'?(lane.id?0xd69353:0x83c1c4):site==='glowwood'?(lane.id?0xf2ae58:0x9dddc0):site==='reedbank'?(lane.id?0xc56238:0x267e6d):site==='glasshouse'?(lane.id?0x246fb1:0x13887a):site==='whitesail'?0xc47833:site==='millrace'?0x379e97:site==='airfield'?(lane.id?0x17679a:0xe45225):site==='kitehouse'?(lane.id?0x128787:0xe45225):blue?0x62cfff:0xffba55;
+      const shade=site==='bakehouse'?(lane.id?0xa8462a:0x366e63):(site==='flowercart'||site==='cloudrail'||site==='steamer'||site==='darkroom'||site==='playhouse'||site==='boatlift'||site==='springsteps')?(lane.id?0x316c77:0xb13c36):site==='kilnyard'?(lane.id?0xa46146:0x468879):site==='starcape'?(lane.id?0xd69353:0x83c1c4):site==='glowwood'?(lane.id?0xf2ae58:0x9dddc0):site==='reedbank'?(lane.id?0xc56238:0x267e6d):site==='glasshouse'?(lane.id?0x246fb1:0x13887a):site==='whitesail'?0xc47833:site==='millrace'?0x379e97:site==='airfield'?(lane.id?0x17679a:0xe45225):site==='kitehouse'?(lane.id?0x128787:0xe45225):blue?0x62cfff:0xffba55;
       g.tube(loc(i-1),loc(i),.047,.047,shade,8);
       g.ball(...loc(i),.092,.056,.092,0xffedac,7,4)
      }
      return g
     },0,0,hop,stage,1.32).lane=j;
     add('flag','flag'+j,()=>{
+      if(site==='boatlift'||site==='springsteps')return W.nursery.landing(site);
       if(W.atDesk?.(site))return W.deskBox(site);
       if(site==='glowwood')return W.treeLantern();
       if(site==='reedbank')return W.reedLanding();
@@ -257,7 +258,7 @@ class Lesson {
       triangle(g,[-.17,.08,-.34],[.37,.08,-.196],[-.17,.08,-.061],col,col,0xffce52);
       g.ball(-.17,.07,-.35,.05,.05,.05,0xffe983);return g
     },...point(lane.path.at(-1)),hop,stage,1.151).lane=j;
-    add('cart','transit'+j,()=>W.servicePiece?.({post:'cart',blue,scope:(site==='starcape'||site==='bakehouse')&&rows.length===1&&(state.initialGoals?.deliveries??1)===1},site)??W.goalFigure(key,site),0,0,hop*1.09).lane=j;
+    add('cart','transit'+j,()=>W.servicePiece?.({post:'cart',blue,scope:(site==='starcape'||site==='bakehouse'||site==='cloudrail'||site==='steamer'||site==='springsteps'||site==='boatlift')&&rows.length===1&&(state.initialGoals?.deliveries??1)===1},site)??W.goalFigure(key,site),0,0,hop*1.09).lane=j;
    }
    for(const [j,step] of steps.entries()){
     this.actions.push({a:point(step.from),b:point(step.run[1])});
@@ -324,7 +325,7 @@ class Lesson {
     if(['roots','chimes','moss','beacons'].includes(key)){
      const t=n-i,mark=key==='roots'?(site==='windcourt'?'seal':'root')+min(3,t):
        key==='chimes'?'bell'+t:key==='beacons'?'beacon'+(state.beaconTarget?.type??6):
-       ['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse'].includes(site)?'mist':site==='mirrorice'?'rime':'moss';
+       ['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps'].includes(site)?'mist':site==='mirrorice'?'rime':'moss';
      const x=key==='beacons'?(i%2?H:-H):0;
      for(const side of linked?[-1,1]:[0]){
       const m=add('layer','mark'+mark,()=>W.cellMark(mark,site),linked?side*1.5*H:x,linked?H:0,linked?62:68,stage,1.052);
