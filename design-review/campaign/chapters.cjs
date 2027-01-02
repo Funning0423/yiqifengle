@@ -53,4 +53,6 @@ module.exports = [
   ['firclock', '枞林报时屋', '报时屋', 5, ['flowerclock'], '有花香的回信'],
   ['beegarden', '溪上蜂园', '蜂园', 5, ['firclock'], '一朵蜡花'],
   ['dyebrook', '染花溪', '染花溪', 5, ['beegarden'], '洗出来的晚霞'],
+  ['bambooyard', '竹骨伞院', '伞院', 5, ['dyebrook'], '刚好五瓣'],
+  ['elephantbend', '雨林象湾', '象湾', 5, ['bambooyard'], '水里的脚印'],
 ].map(([id,name,short,count,requires,memento])=>({id,name,short,count,requires,memento}));

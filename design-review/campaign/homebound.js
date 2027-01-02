@@ -160,6 +160,13 @@ var Homebound=(function(){
     (wave.postHits||[]).forEach(function(h){
       if(h.kind==='box')out.events.push({kind:h.after?'parcel-loosened':'parcel-opened',index:h.index,remaining:h.after});
     });
+    var route=e.config.runnel;
+    // A beacon is consumed once per committed wave. Water cannot
+    // run twice, even if the current clear also sweeps the exit.
+    if(route&&wave.beaconHit===route[0]){
+      out.events.push({kind:'catch-full',index:route[0]});
+      out.effects.push({kind:'rain-run',index:route[0],cells:route.slice()});
+    }
     var springs=e.config.springWind;
     if(!springs)return;
     var hits=wave.obstacleHits.filter(function(h){return h.kind==='roots'&&springs.includes(h.index);});

@@ -210,10 +210,12 @@ export function makeApricot(S:new()=>Surface,curve:Curve,head:Node){
   if(abs(brimCenter.x-hatMid.x)+abs(brimCenter.y-hatMid.y)+abs(brimCenter.z-hatMid.z)+abs(brimCenter.w-r)>.00018){
    brimCenter.set(hatMid.x,hatMid.y,hatMid.z,r);
    skinMaterial.setProperty('brimCenter',brimCenter);
+   hairMaterial.setProperty('brimCenter',brimCenter);
   }
   if(abs(brimPlane.x-axis.x)+abs(brimPlane.y-axis.y)+abs(brimPlane.z-axis.z)+abs(brimPlane.w-distance)>.0007){
    brimPlane.set(axis.x,axis.y,axis.z,distance);
    skinMaterial.setProperty('brimPlane',brimPlane);
+   hairMaterial.setProperty('brimPlane',brimPlane);
   }
  }
  function update(night:number,exterior=0){

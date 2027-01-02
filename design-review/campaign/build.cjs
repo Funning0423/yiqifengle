@@ -56,7 +56,7 @@ for(const c of chapters.slice(1,9)){
   }
   oldWitnesses.push(...w);
 }
-const rows=stages.concat(finale,passage,require('./homebound.cjs'),require('./invitation.cjs'),require('./album.cjs'),require('./breezes.cjs'),require('./highwind.cjs'),require('./tideway.cjs'),require('./windward.cjs'),require('./airmail.cjs'),require('./rainlight.cjs'),require('./reedbank.cjs'),require('./glowwood.cjs'),require('./firing.cjs'),require('./dawn.cjs'),require('./mountain.cjs'),require('./theatre.cjs'),require('./upstream.cjs'),require('./horology.cjs'),require('./wax.cjs')).map(stage=>({...stage,seedBank:stage.seedBank.slice()}));
+const rows=stages.concat(finale,passage,require('./homebound.cjs'),require('./invitation.cjs'),require('./album.cjs'),require('./breezes.cjs'),require('./highwind.cjs'),require('./tideway.cjs'),require('./windward.cjs'),require('./airmail.cjs'),require('./rainlight.cjs'),require('./reedbank.cjs'),require('./glowwood.cjs'),require('./firing.cjs'),require('./dawn.cjs'),require('./mountain.cjs'),require('./theatre.cjs'),require('./upstream.cjs'),require('./horology.cjs'),require('./wax.cjs'),require('./shelter.cjs')).map(stage=>({...stage,seedBank:stage.seedBank.slice()}));
 // Checkpoint signatures cover rules, goals and stage identity. An accepted
 // old seed keeps the original replay path even when the first draw changes.
 const openings=new Map(require('./opening-paths.json').map(x=>[x.id,x.witness[0]]));
@@ -64,7 +64,7 @@ for(const stage of rows){
  const opt=openings.get(stage.id);
  if(opt)stage.seedBank=[opt.seed,...stage.seedBank.filter(s=>s!==opt.seed)];
 }
-assert.equal(rows.length,275);
+assert.equal(rows.length,285);
 assert.equal(new Set(rows.map(s=>s.seedBank[0])).size,rows.length,'repeated fresh seed');
 assert.equal(new Set(rows.map(s=>s.id)).size,rows.length);
 for(const c of chapters)assert.deepEqual(rows.filter(s=>s.region===c.id).map(s=>s.ordinal), Array.from({length:c.count},(_,i)=>i+1));
@@ -73,6 +73,18 @@ for(const s of rows){
   assert((s.config.goals.moss||0)<=s.config.moss.length);
   assert((s.config.goals.roots||0)<=s.config.roots.length);
   assert((s.config.goals.beacons||0)===(s.config.beacons||[]).length);
+  if(s.config.runnel){
+    const lane=s.config.runnel;
+    assert(lane.length>=3 && s.config.beacons.length===3 && lane[0]===s.config.beacons[2],s.id);
+    assert.equal(new Set(lane).size,lane.length,'repeated cell in '+s.id);
+    for(const [j,index] of lane.entries()){
+      assert(Number.isInteger(index)&&index>=0&&index<49,s.id);
+      if(j){
+        const prev=lane[j-1];
+        assert(Math.abs(index%7-prev%7)+Math.abs(Math.floor(index/7)-Math.floor(prev/7))===1,s.id+' channel gap')
+      }
+    }
+  }
   const bells=s.rules.chimes||[];
   for(const t of bells)if(t.mate!==undefined){
     assert(t.index!==t.mate&&t.hits>0&&t.hits<=3);
@@ -139,7 +151,7 @@ ${code}
 }
 if(require.main===module){
   const extra=require('./charted.json');
-  const all=oldWitnesses.concat(extra,require('./passage-paths.json'),require('./homebound-paths.json'),require('./invitation-paths.json'),require('./album-paths.json'),require('./breezes-paths.json'),require('./highwind-paths.json'),require('./tideway-paths.json'),require('./windward-paths.json'),require('./airmail-paths.json'),require('./rainlight-paths.json'),require('./reedbank-paths.json'),require('./glowwood-paths.json'),require('./firing-paths.json'),require('./dawn-paths.json'),require('./mountain-paths.json'),require('./theatre-paths.json'),require('./upstream-paths.json'),require('./horology-paths.json'),require('./wax-paths.json'));
+  const all=oldWitnesses.concat(extra,require('./passage-paths.json'),require('./homebound-paths.json'),require('./invitation-paths.json'),require('./album-paths.json'),require('./breezes-paths.json'),require('./highwind-paths.json'),require('./tideway-paths.json'),require('./windward-paths.json'),require('./airmail-paths.json'),require('./rainlight-paths.json'),require('./reedbank-paths.json'),require('./glowwood-paths.json'),require('./firing-paths.json'),require('./dawn-paths.json'),require('./mountain-paths.json'),require('./theatre-paths.json'),require('./upstream-paths.json'),require('./horology-paths.json'),require('./wax-paths.json'),require('./shelter-paths.json'));
   const witnesses=rows.map(s=>{
     const w=all.find(w=>w.id===s.id);
     assert(w,'Missing witness '+s.id);

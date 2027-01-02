@@ -461,7 +461,17 @@ class SecondBatch extends Bridge{
 // The little seed sack is still on its deck (or islet) after the pivot.
 function junction(key,k){
  const lock=key==='boatlift';
- const [eye,focus,fov,ms,leg]= (key==='beegarden'?[
+ const [eye,focus,fov,ms,leg]= (key==='bambooyard'?[
+  [[-1.771,3.379,-3.029],[.191,1.685,-8.949],43.514,1356,'mark-the-selvedge'],
+  [[2.228,3.461,-3.296],[.376,1.041,-7.264],44.2,1436,'pick-a-rib'],
+  [[1.164,2.13,-3.184],[-.34,2.373,-8.913],45.899,1617,'wake-the-runner'],
+  [[-1.562,2.526,-3.248],[-.357,1.123,-6.543],42.61,1726,'thread-a-bow']
+ ]:key==='elephantbend'?[
+  [[1.527,3.818,-2.817],[-.497,.931,-12.617],43.72,1401,'a-ripple-on-the-water'],
+  [[-1.947,3.979,-3.042],[1.432,.911,-11.898],43.219,1623,'mud-on-your-toes'],
+  [[.485,2.987,-3.417],[-1.383,1.349,-10.411],45.036,1578,'raise-the-water'],
+  [[1.382,2.754,-3.692],[.199,.773,-6.461],43.814,1804,'draw-our-leaves-close']
+ ]:key==='beegarden'?[
   [[-2.474,3.641,-3.151],[.768,1.684,-9.547],44.724,1392,'wings-in-line'],
   [[2.269,3.094,-3.387],[.481,1.983,-9.527],42.17,1421,'wipe-the-resin'],
   [[-2.63,4.631,-3.117],[.419,1.615,-9.681],42.17,1557,'under-the-eaves'],
@@ -554,7 +564,7 @@ class Waterside extends Bridge{
 }
 W.waterRoute={junction};
 W.roundTheBend=(v,s)=>{
- if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps'||s.region==='flowerclock'||s.region==='firclock'||s.region==='beegarden'||s.region==='dyebrook')&&s.ordinal===v.art.summer.k+2)
+ if(v.key===s.region&&(s.region==='boatlift'||s.region==='springsteps'||s.region==='flowerclock'||s.region==='firclock'||s.region==='beegarden'||s.region==='dyebrook'||s.region==='bambooyard'||s.region==='elephantbend')&&s.ordinal===v.art.summer.k+2)
   return new Waterside(v,s);
  if(s.region==='bakehouse'&&v.key===s.region)return new SecondBatch(v);
  if(v.key!==s.region)return null;

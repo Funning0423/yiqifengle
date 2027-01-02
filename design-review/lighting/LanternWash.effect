@@ -12,6 +12,7 @@ CCEffect %{
         leftShoe: { value: [30,0,30,0] }
         heights: { value: [1,1,1,1] }
         stride: { value: [30,0,30,0] }
+        seatFrame: { value: [0,0,0,0] }
 }%
 
 CCProgram lantern-vs %{
@@ -46,6 +47,7 @@ CCProgram lantern-fs %{
     vec4 leftShoe;
     vec4 heights;
     vec4 stride;
+    vec4 seatFrame;
   };
   in vec3 v_uv;
   in vec3 v_p;
@@ -178,10 +180,39 @@ CCProgram lantern-fs %{
     vec3 sky=mix(vec3(1.,.822,.425),vec3(.532,.791,1.),dusk);
     return c+(1.-c*.87)*sky*pane*mix(.32,.078,dusk);
   }
+  // In the study the two bars share one solar projection. Keep the
+  // unlit boards cool where the cross throws a soft shadow. The
+  // seat's shadow softens away from the wood, even on a lamp-lit night.
+  vec3 windowStudy(vec3 wood, vec3 p, float dusk) {
+    vec2 q = p.xz-seatFrame.xy;
+    float foot=0.;
+    if(dot(seatFrame.zw,seatFrame.zw)>.01&&dot(q,q)<.32) {
+      vec2 local = vec2(dot(q,seatFrame.zw),dot(q,vec2(-seatFrame.w,seatFrame.z)));
+      vec2 rel=abs(local)-vec2(.14171,.122765);
+      float d=dot(rel,rel);
+      foot=.33*(1.-smoothstep(.00019,.00121,d))+.193*(1.-smoothstep(.0002,.0082,d));
+      float soft=1.-smoothstep(.103,.309,length(local));
+      wood*=1.-vec3(.91,1.,.89)*(foot+soft*.105);
+    }
+    if(dusk>.5)return sillLight(wood,p,dusk);
+    // The wall itself, lintel and side reveal are excluded. No screen
+    // coordinates, alpha quad or additional render pass.
+    float h=(p.z+5.046)*1.467+p.y;
+    float x=p.x-.05-.186*(h-p.y);
+    float rim=length(vec2(x,max(0.,h-2.125)));
+    float opening=smoothstep(1.152,1.266,h)*(1.-smoothstep(.506,.648,rim));
+    float nearWall=smoothstep(.96,1.49,h)*(1.-smoothstep(.58,1.02,rim));
+    float bars=min(abs(x)*.954,abs(h-1.941)*.712);
+    float sun=opening*(.19+.81*smoothstep(.007,.062,bars))*(1.-foot);
+    // Let the darker pores stay visible under warm spill. Modulate
+    // luminance and hue, preserving the colour of each individual plank.
+    vec3 pool=wood*(1.-vec3(.074,.081,.058)*nearWall);
+    return pool+(1.-.84*pool)*vec3(.551,.451,.258)*sun;
+  }
   vec3 indoors(vec3 rgb,vec3 p,float dusk){
     rgb*=mix(vec3(1.),vec3(.83137,.71765,.65882),dusk);
     if(v_n.y<.62||p.y<-.008||p.y>.024)return lime(rgb,p,dusk);
-    rgb=sillLight(rgb,p,dusk);
+    rgb=surface.z>.5?windowStudy(rgb,p,dusk):sillLight(rgb,p,dusk);
     vec2 sole=.25*(rightShoe.xy+rightShoe.zw+leftShoe.xy+leftShoe.zw);
     vec2 d=p.xz-sole;
     if(dot(d,d)>2.25)return rgb;

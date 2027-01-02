@@ -264,13 +264,7 @@ function mark(kind,site){
    g.tube(ripple(u),ripple((i+1)/14),.012+.044*sin(u*PI),.018+.041*sin(u*PI),i%3?0xc7f6fb:0xfaffef,6)
   }
  }else if(kind==='rime'){
-  for(let i=0;i<6;i++){
-   const a=i*TAU/6+.13;
-   const ray=(u,v)=>[u*cos(a)-v*sin(a),.12+.023*v,u*sin(a)+v*cos(a)];
-   g.tube(ray(.2,0),ray(.511,0),.064,.037,0x71c6e8,6);
-   for(let d of [-1,1])g.tube(ray(.32,0),ray(.419,d*.092),.035,.026,0xe1ffff,5);
-   g.ball(...ray(.473,0),.039,.038,.045,0xffffff,6,4);
-  }
+  return W.thinIce(false);
  }else if(kind==='moss'){
   g.ball(.018,.063,.009,.449,.033,.42,0x619434,13,5);
   for(let i=0;i<16;i++){
@@ -362,10 +356,12 @@ const carved={
  glasshouse:[11,8,17,22,13,17],whitesail:[5,8,10,7,17,13],reedbank:[9,7,13,12,5,12],glowwood:[2,10,11,7,3,5],kilnyard:[3,14,7,4,6,6],starcape:[5,9,6,4,9,8],
  bakehouse:[3,7,4,8,9,6],flowercart:[6,5,4,12,5,13],cloudrail:[13,8,7,8,11,5],steamer:[10,6,12,10,12,7],darkroom:[8,5,6,9,8,11],playhouse:[11,5,7,9,6,12],
  boatlift:[10,7,9,6,8,5],springsteps:[6,11,8,10,4,7],flowerclock:[3,9,6,8,6,11],firclock:[9,6,8,8,3,7],
- beegarden:[11,12,9,10,9,16],dyebrook:[6,11,11,9,12,9]};
+ beegarden:[11,12,9,10,9,16],dyebrook:[6,11,11,9,12,9],
+ bambooyard:[12,7,13,9,8,13],elephantbend:[9,7,8,10,13,8]};
 // Fold a little farther for taller objects. Only affects the low-angle
 // view. Resting contact, playing size and touch centres stay together.
-const keepsakeSize={beegarden:[.62,.572,.64,.65,.61,.622],dyebrook:[.52,.605,.624,.633,.525,.53]};
+const keepsakeSize={beegarden:[.62,.572,.64,.65,.61,.622],dyebrook:[.52,.605,.624,.633,.525,.53],
+ bambooyard:[.54,.594,.618,.619,.632,.56],elephantbend:[.581,.55,.631,.656,.58,.602]};
 
 // Project the local, *solid* triangles down the direction of the window.
 // The silhouettes live in a single scene-owned 192 x 96 atlas. No extra
@@ -568,7 +564,7 @@ function skyDome(art,palette){
   const g=new Shape(),sky=art.sky??0x4b9ee2,fog=art.fog??palette[1];
   // The canal ridges extend 88.2 units from the world origin. The
   // previous 84-unit shell clipped them into a pair of hard wedges.
-  const radius=art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology||art.summer?.waxValley?94:84;
+  const radius=art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology||art.summer?.waxValley||art.summer?.shelter?94:84;
   const [ox,oy,oz]=art.skyCentre??[0,0,0];
   g.patch(50,30,(u,v)=>{
    let a=u*TAU,b=(v-.5)*PI,r=radius*cos(b);
@@ -625,7 +621,7 @@ function skyline(art,aim){
    // the rolling stock and boat are built at their own origin, then
    // carried by a moving parent behind the last rank of the board.
    // Treating e.g. the whistle as a tree at (0,0) forced a 40° lens.
-   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse||art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology||art.summer?.waxValley)&&(body.onDeck||body.restOn))return;
+   if((art.summer?.packet||art.summer?.cloudrail||art.summer?.darkroom||art.summer?.playhouse||art.summer?.boatlift||art.summer?.springsteps||art.summer?.horology||art.summer?.waxValley||art.summer?.shelter)&&(body.onDeck||body.restOn))return;
    const p=body.positions;
    for(let i=0;i<p.length;i+=3){
     const y=p[i+1],w=p[i+2],z=w-aim;
@@ -667,7 +663,7 @@ function chapterWater(cc,own,art,reduced){
 }
 function reserveBank(cc,art){
  const site=art.summer,scene=cc.director?.getScene?.();
- if(!(site?.springsteps||site?.boatlift||site?.horology||site?.waxValley)||!scene||!cc.Material||!cc.EffectAsset)return;
+ if(!(site?.springsteps||site?.boatlift||site?.horology||site?.waxValley||site?.shelter)||!scene||!cc.Material||!cc.EffectAsset)return;
  const visible=scene.getComponentsInChildren(cc.Camera)
   .filter(cam=>cam.enabled&&cam.node.activeInHierarchy).reduce((mask,cam)=>mask|cam.visibility,0);
  const layer=[15,14,13,12].map(bit=>1<<bit).find(bit=>!(bit&visible));
@@ -682,14 +678,19 @@ function reserveBank(cc,art){
   m.cove=chapterWater(cc,own,art,false);
   yield;
   m.valley=W.valleySun.shade(cc,own,art,m.cove?.water);
+  if(site.shelter&&art.parts.some(g=>g.pigment==='distant')){
+   yield;
+   m.pigment=new Map([['distant',leafWash(cc,own,'distant')]])
+  }
  }
  const tasks=paints();
  let ready=false;
  return {
   prepare(){return ready||(ready=tasks.next().done)},
   store(n,g){
-   if(g.pigment||g.leafWash||Number.isFinite(g.opacity))return;
-   const mat=bankPigment(m.valley,site,g)??m.cove?.[g.cove]??(g.transparent?m.glass:m.solid);
+   const wash=m.pigment?.get(g.pigment);
+   if((g.pigment&&!wash)||g.leafWash||Number.isFinite(g.opacity))return;
+   const mat=wash??bankPigment(m.valley,site,g)??m.cove?.[g.cove]??(g.transparent?m.glass:m.solid);
    if(mat){
     n.layer=layer;
     n.getComponent(cc.MeshRenderer).setSharedMaterial(mat,0);
@@ -713,16 +714,20 @@ function reserveBank(cc,art){
 }
 function bankPigment(valley,site,g){
  if(!valley||g.farMountain||g.transparent||g.cove||g.pigment)return null;
+ if(site?.wetBank&&g.alluvium)return site.wetBank;
  if(site?.cutWood&&g.timber)return site.cutWood;
  if(site?.greenFelt&&g.baize)return site.greenFelt;
+ if(g.flex?.print&&site?.printSilk)return site.printSilk;
  if(g.weft&&site?.handDye)return site.handDye;
  if(g.handwork&&site?.workLight)return site.workLight;
  return g.sailprint&&site.paperLight?site.paperLight:valley
 }
 function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
  const contacts=earned&&cc.Texture2D&&art.summer?.hand&&carved[nextKey]?softPage(nextKey):null;
- const made=new Map(),dry=new Map(),parts=art.parts;
- const light=art.summer?.waxValley?'workshop':art.summer?.horology?'horology':art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':art.summer?.springsteps?'springsteps':art.summer?.boatlift?'boatlift':null;
+ const river=earned&&art.summer?.shelter;
+ const made=new Map(),dry=new Map(),parts=river?art.parts.slice():art.parts;
+ const motions=river&&cc.utils?.MeshUtils?.createDynamicMesh&&cc.Node&&cc.MeshRenderer?new Map():null;
+ const light=art.summer?.shelter||art.summer?.waxValley?'workshop':art.summer?.horology?'horology':art.summer?.playhouse?'playhouse':art.summer?.darkroom?'darkroom':art.summer?.springsteps?'springsteps':art.summer?.boatlift?'boatlift':null;
  const horizon=light?skyline(art,art.aim??-3.6):null;
  const tray=light?rackScan(art,art.playPitch??74.5,art.summer?.flowerclock?240:light==='darkroom'?234:light==='boatlift'||light==='springsteps'||light==='horology'||light==='workshop'?218:254):null;
  let mapped=!light,height=!tray,dome=null;
@@ -732,6 +737,9 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
   art,cc,contacts,
   get length(){return made.size},
   get readyNodes(){return dry.size},
+  get expected(){return parts.length},
+  get streams(){return motions?.size??0},
+  motion(g){return motions?.get(g)},
   get warmed(){return warmed},
   pigments(view){return bank?.take(view)},
   get bytes(){return bytes},
@@ -750,6 +758,10 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
    }
    if(light&&!dome){
     dome=skyDome(art,theme[nextKey]??theme[light]);
+    if(river){
+     dome.name='天穹散射';dome.farMountain=true;
+     parts.unshift(dome)
+    }
     if(performance.now()-at>3.51)return
    }
    if(bank&&(!bank.prepare()||performance.now()-at>=3.5))return;
@@ -757,10 +769,14 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
    while(index<parts.length){
     const g=parts[index++];
     if(!g.positions?.length||g.positions.length>65535*3||made.has(g))continue;
-    if(g.weft||g.handwork&&art.summer?.prints||g.soil&&art.summer?.grove)continue;
-    const weight=4*(g.positions.length+g.colors.length+g.indices.length+(g.uvs?.length||0));
+    if((g.flex&&(!motions||!bank||dry.size>=144))||g.weft||g.handwork&&art.summer?.prints||g.soil&&art.summer?.grove)continue;
+    // Cocos 3.8.8 createMesh writes uint16 indices for these bounded
+    // river meshes. Count the actual packed payload under the same cap.
+    const weight=4*(g.positions.length+g.colors.length+(g.uvs?.length||0))+(river?2:4)*g.indices.length;
     if(weight>2097152||bytes+weight>budget)continue;
-    const mesh=cc.utils.createMesh(g,undefined,{calculateBounds:true});
+    const stream=g.flex?W.rainMotion.stream(cc,g,!!art.summer.printSilk):null;
+    const mesh=stream?.mesh??cc.utils.createMesh(g,undefined,{calculateBounds:true});
+    if(stream)motions.set(g,stream);
     made.set(g,mesh);bytes+=weight;
     if(light&&cc.Node&&cc.MeshRenderer&&dry.size<144){
      const n=new cc.Node('Wind·'+(g.name||light));
@@ -778,7 +794,7 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
    if(!n.parent||render.getSharedMaterial(0)!==mat)render.setSharedMaterial(mat,0);
    if(n.parent){n.setParent(parent);n.layer=1<<16}
    else parent.addChild(n);
-   own(made.get(g));made.delete(g);dry.delete(g);
+   own(made.get(g));made.delete(g);dry.delete(g);motions?.delete(g);
    return n
   },
   take(g){
@@ -786,7 +802,7 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
    const node=dry.get(g);
    if(node){node.destroy();dry.delete(g)}
    const m=made.get(g);
-   if(m)made.delete(g);
+   if(m){made.delete(g);motions?.delete(g)}
    return m
   },
   close(){
@@ -795,15 +811,16 @@ function tideMeshes(cc,art,budget=5242880,earned=false,nextKey=''){
    for(const n of dry.values())if(n.isValid!==false)n.destroy();
    dry.clear();bank?.close();contacts?.close();
    for(const m of made.values())if(m.isValid!==false)m.destroy();
-   made.clear();dome=null
+   made.clear();motions?.clear();dome=null
   }
  }
 }
 // Only an earned onward route may use the end-of-level camera time.
 // One destination, one use, no second scene and no independent clock.
 // A skipped trip continues from the last finished strip, never from zero.
-function nextStop(cc,row){
- let jobs=W.approaches[row.region](row),art=null,rack=null;
+function nextStop(cc,row,previous){
+ let jobs=W.approaches[row.region](row,previous),art=null,rack=null;
+ previous=null;
  let ticks=0,steps=0,peak=0;
  const build=()=>{
   const q=jobs.next();steps++;
@@ -826,7 +843,7 @@ function nextStop(cc,row){
    const ready=!!art;
    while(jobs)build();
    const delivery={art,rack,stats:{ticks,steps,ready,peak:Math.round(peak*10)/10,
-    pools:rack?.contacts?.count??0,count:rack?.length??0,nodes:rack?.readyNodes??0,warmed:rack?.warmed??0,total:art.parts.length,bytes:rack?.bytes??0}};
+    bankReuse:art.summer?.bankReuse??0,streams:rack?.streams??0,pools:rack?.contacts?.count??0,count:rack?.length??0,nodes:rack?.readyNodes??0,warmed:rack?.warmed??0,total:rack?.expected??art.parts.length,bytes:rack?.bytes??0}};
    rack=art=null;
    return delivery
   },
@@ -885,7 +902,7 @@ class ChapterSpace{
   this.yaw=art.yaw??-12;this.pitch=art.pitch??18;this.distance=art.distance??16.45;this.aim=art.aim??-3.6;
   this.clearance=this.measureCanopy(art);
   this.buildSky(art);
-  const pigment=new Map();
+  const pigment=stored?.pigment??new Map();
   if(art.summer)art.summer.reduced=this.reduced;
   const rain=this.rain=art.summer?.rainlight?W.rainPass(this):null;
   const sun=art.paper?W.sunlitBench(cc,v=>this.own(v),art,this.reduced):
@@ -911,7 +928,8 @@ class ChapterSpace{
    // The rail, boom, deck and cloth leave under one rigid transform.
    // Tokens remain on the ordinary picking plane until the last pickup.
    const parent=part.restOn?.anchor??(part.onDeck?(this.hullRoot??=createNode(cc,this.root,art.summer?.cloudrail?'高架线 · 车组':art.summer?.bouquet?'花车 · 车架':'出航 · 船体')):this.root);
-   const n=part.weft?W.weftPath.rigging(this,part,mat,parent):
+   const n=part.flex?W.rainMotion.rig(this,part,mat,parent):
+           part.weft?W.weftPath.rigging(this,part,mat,parent):
            part.handwork&&art.summer?.prints?W.mountHandwork(this,part,mat,parent):
            part.soil&&art.summer?.grove?W.mountMoss(this,part,mat,parent):this.draw(part.name||key,part,mat,parent);
    if(part.localService)art.station.local.push(n);
@@ -990,7 +1008,7 @@ class ChapterSpace{
   // targets when the feeder opens or when a second cascade starts.
   // On the lake, leave the full sweep of both oars above the
   // counters, and the whole first row's touch height below them.
-  this.shelfRow=key==='bluegrotto'?279:key==='rail'?286:key==='playhouse'?254:key==='flowerclock'?240:key==='boatlift'||key==='springsteps'||key==='firclock'||key==='beegarden'||key==='dyebrook'?218:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
+  this.shelfRow=key==='bluegrotto'?279:key==='rail'?286:key==='playhouse'?254:key==='flowerclock'?240:key==='boatlift'||key==='springsteps'||key==='firclock'||key==='beegarden'||key==='dyebrook'||key==='bambooyard'||key==='elephantbend'?218:key==='bakehouse'||key==='flowercart'||key==='cloudrail'||key==='steamer'||key==='darkroom'?234:224;
   const lip=max(...this.cells.slice(0,7).map(p=>p[1]));
   this.shelf=max(lip+2.217,this.shelfHeight(art));
   this.setLens(0);
@@ -1015,7 +1033,11 @@ class ChapterSpace{
   if(!bounds)return 10;
   let need=10;
   const limit=Math.min(22,Math.ceil(distance+1));
-  for(let a=Math.floor(yaw)+60;a<=Math.ceil(yaw)+90;a++){
+  // The survey spans −75° … +75°. A story camera can turn past
+  // either edge (the leaf boats sail due east). Use just the overlap
+  // of the 30° cone and the survey. Never clamp the actual bearing.
+  const low=max(0,Math.floor(yaw)+60),high=min(150,Math.ceil(yaw)+90);
+  for(let a=low;a<=high;a++){
    const offset=Math.abs(a-yaw-75);
    if(offset>15)continue;
    const weight=1-smooth((offset-3)/12);
@@ -1053,7 +1075,7 @@ class ChapterSpace{
   // Do not clamp the mountain lens from 31.74 or 28.919 to 22
   // on the first pointer move (or the first frame of an arrival).
   const s=this.art.summer;
-  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse||s?.boatlift||s?.springsteps||s?.horology||s?.waxValley?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
+  const limit=s?.packet||s?.cloudrail||s?.darkroom||s?.playhouse||s?.boatlift||s?.springsteps||s?.horology||s?.waxValley||s?.shelter?this.art.distance+2:s?.bouquet?30.5:s?.cape?24:22;
   this.yaw=clip(yaw,-56,56);this.pitch=clip(pitch,10,61);this.distance=clip(distance,12.5,limit);
   this.setLens(0);this.returnModel?.()
  }
@@ -1086,12 +1108,12 @@ class ChapterSpace{
   // Ease above the low gunwale on lateral approaches to the sail.
   // Lead the clearance gently and preserve the view from the stern.
   const gunwale=this.studying&&this.art.summer?.sail?smooth(clip((abs(this.yaw)-8)/23.6)):0;
-  const morning=this.art.summer?.pastry||this.art.summer?.bouquet;
+  const morning=this.art.summer?.pastry||this.art.summer?.bouquet||this.art.summer?.shelter;
   // Ease over the bollards and treetops while rounding the quay.
    // Keep the arrival lens at its original height, even at orbit entry.
    const bankView=this.studying&&this.art.summer;
    const sideTilt=bankView?.boatlift?15.31+6.62*smooth((32-this.distance)/10)+13.03*smooth((abs(this.yaw)-14)/21):
-     bankView?.waxValley?12.65+6.71*smooth((23-this.distance)/11)+15.61*smooth((abs(this.yaw)-15)/28):
+     bankView?.shelter||bankView?.waxValley?12.65+6.71*smooth((23-this.distance)/11)+15.61*smooth((abs(this.yaw)-15)/28):
      bankView?.firclock?14.18+10.76*smooth((abs(this.yaw)-7)/23):
      bankView?.flowerclock?11.831+14.32*smooth((abs(this.yaw)-16)/23):
      bankView?.springsteps?10+14.41*smooth((abs(this.yaw)-24.7)/17):
@@ -1146,7 +1168,7 @@ class ChapterSpace{
   // Always resolve to the same exact centre at the play end of the move.
   if(this.celebrating&&this.art.summer?.finishX)lateral+=this.art.summer.finishX*(1-x);
   if(this.art.summer?.liftLens)focusY+=this.art.summer.liftLens*(1-x);
-  if((this.art.sand||this.art.summer)&&this.studying&&x<1){
+  if((this.art.sand||this.art.summer)&&!this.art.summer?.shelter&&this.studying&&x<1){
    // Solve the actual frustum at each point on the dolly. Fading the
    // distance constraint before the last turn hid the outer two pieces.
    const c=cos(yaw),s=sin(yaw),cs=cos(pitch),sn=sin(pitch);
@@ -1161,7 +1183,7 @@ class ChapterSpace{
    }
    d=max(d,fit)
   }
-  if((reserve||this.art.paper)&&this.studying&&x<1){
+  if((reserve||this.art.paper||this.art.summer?.shelter)&&this.studying&&x<1){
    // Fit the sheet in camera space, including the tilted relief. Centring
    // about the paper rather than the window keeps the far column visible
    // without zooming out to show most of the cabin. A sideways dolly in
@@ -1224,14 +1246,14 @@ class ChapterSpace{
    this.reflection.show(v.x,v.y,v.z,fov,at,pitch/RAD)
   }
   if(this.studying&&this.rest.size){
-   const dial=bankView?.flowerclock||bankView?.firclock||bankView?.waxValley;
+   const dial=bankView?.flowerclock||bankView?.firclock||bankView?.waxValley||bankView?.shelter;
    const progress=dial?smooth(1-x):smooth(clip((.86-x)/.81));
    // The flower lawn and the clock workshop can be viewed nearly edge-on.
    // Fold to miniature scale as we leave the playing camera. Keep the feet
    // planted and each object rigid, including the taller delivery parcels.
    for(const f of this.tokens.values()){
     const h=this.rest.get(f.key);
-    const miniature=bankView?.waxValley?(h?.size??.406):bankView?.flowerclock?(h ? .645 : .399):(h ? .675 : .439);
+    const miniature=bankView?.shelter||bankView?.waxValley?(h?.size??.406):bankView?.flowerclock?(h ? .645 : .399):(h ? .675 : .439);
     const scale=dial?1-(1-miniature)*progress:1;
     if(dial)f.n.setScale(scale,scale,scale);
     if(h)setRest(f,h,progress,scale)
@@ -1263,6 +1285,11 @@ class ChapterSpace{
   if(this.art.summer?.bindCentre){
    const [x,y,z]=W.flowerHill.pin;
    this.art.summer.bindCentre(...px(x,y-.162,z))
+  }
+  const stamp=this.art.summer;
+  if(stamp?.elephantbend&&stamp.printGround){
+   const [x,y,z]=stamp.printGround.foot;
+   stamp.touchCentre=px(x,y-.162,z)
   }
   this.points=area;this.hitSize=tight;
  }
@@ -1356,7 +1383,7 @@ class ChapterSpace{
  }
  trimKeys(v){
   let names=[...[...(v.rootsAfter??v.roots??[])].map(([i,l])=>[i,(this.key==='windcourt'?'seal':'root')+l]),
-    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
+    ...(v.mossAfter??v.moss??[]).map(i=>[i,['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror','bluegrotto','atoll','airfield','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook','bambooyard','elephantbend'].includes(this.key)?'mist':this.key==='mirrorice'?'rime':'moss']),
     ...(v.piecesAfter??v.regionPieces??[]).filter(t=>!t.done).map(t=>[t.index,'bell'+max(1,t.hits-t.progress)])];
   let b=('beaconTargetAfter' in v)?v.beaconTargetAfter:v.beaconTarget;
   if(b&&b.index>=0&&b.index<49)names.push([b.index,'beacon'+(b.type??6)]);
@@ -1392,13 +1419,22 @@ class ChapterSpace{
   if(this.turning)window.__windHost?.turn?.(this.key,0);
   this.turning=false
  }
- summerAt(x,y,apply){
+ summerAt(x,y,apply,wheelOnly=false){
   const touch=this.art?.summer?.touch;
   if(!touch||this.stop||!this.running)return false;
   const c=this.cam.camera;if(!c)return false;
+  const s=this.art.summer;
+  // The stream and the wheel nearly touch at the top-left of a short
+  // phone. Reserve the patch under the print before the round handle.
+  // Its centre comes from the same projection as the actual toes.
+  if(this.ready&&!this.studying&&s.touchCentre&&s.pressPrint&&
+     max(abs(s.touchCentre[0]-x),abs(s.touchCentre[1]-y))<27){
+   return !wheelOnly&&s.pressPrint(this.clock,apply)
+  }
   const ray=this.tideRay??(this.tideRay=new this.cc.geometry.Ray());
   c.screenPointToRay(ray,x*c.width/390,(1-y/844)*c.height);
-  return touch(ray,this.clock,apply)
+  const turn=s.turnAt;
+  return wheelOnly&&turn?turn(ray,this.clock):touch(ray,this.clock,apply)
  }
  beachAt(x,y){
   const friend=this.art.sand?.greeter;
@@ -1499,7 +1535,8 @@ class ChapterSpace{
  prepareStop(row){
   this.clearStop();
   if(this.disposed||this.reduced||!row||this.key===row.region||!W.approaches?.[row.region])return;
-  this.nextStop=nextStop(this.cc,row);this.preparing=true
+  const source=this.key==='bambooyard'&&row.region==='elephantbend'?this.art:null;
+  this.nextStop=nextStop(this.cc,row,source);this.preparing=true
  }
  clearStop(){
   this.nextStop?.close();this.nextStop=null;this.preparing=false
@@ -1570,6 +1607,26 @@ class ChapterSpace{
   if(this.art.summer?.horology&&Number.isInteger(s.petals))this.state.hit=s.petals;
   Object.assign(this.state,{turn:s.turn,status:s.status,phase:s.scene.phase,goals:s.goals,tool:!!s.tool?.kind,initialGoals:s.initialGoals,reduced:this.reduced});
  }
+ // At the far end of a bridge the board is still empty, but its own
+ // room, lighting and mesh pool are live. Prepare one missing mesh or
+ // one hidden token at a time. Walk backwards so sync() pops the right
+ // mesh for each cell. No game state, idle callbacks or spare pools.
+ *stageFreight(next){
+  if(next.region!==this.key||next.ordinal!==1||this.tokens.size||this.stock.length||
+     this.board||!next.board?.length||next.board.some(t=>t?.post))return;
+  const spare=[];
+  for(let i=next.board.length-1;i>=0;i--){
+   const tile=next.board[i];if(!tile)continue;
+   if(!this.running||this.reduced||this.board||this.tokens.size)return;
+   if(!this.meshes.has('tile '+keyOf(tile))){
+    this.slot(tile,spare,true);yield
+   }
+   if(!this.running||this.reduced||this.board||this.tokens.size)return;
+   const n=this.slot(tile,spare);
+   n.active=false;
+   this.stock.push(n);yield
+  }
+ }
  // Use the short move within a single place to line up the already
  // hidden tokens. Do not touch a live renderer, or dequeue or create
  // board nodes during the trip. Skipping is safe at any yield point.
@@ -1614,7 +1671,7 @@ class ChapterSpace{
  }
  turnAtBank(next){
   const land=this.art,s=land.summer;
-  if(next.region!==this.key||!s||(!s.boatlift&&!s.springsteps&&!s.horology&&!s.waxValley)||s.k+2!==next.ordinal)
+  if(next.region!==this.key||!s||(!s.boatlift&&!s.springsteps&&!s.horology&&!s.waxValley&&!s.shelter)||s.k+2!==next.ordinal)
    throw Error('景点的关卡顺序不一致');
   // Only per-board cues retire. Tokens use the existing stock. Reset
   // both ends of a chime and all lanes before indexing the next board.
@@ -1641,13 +1698,13 @@ class ChapterSpace{
     if(this.reduced||fast){this.clock=1.79;for(const {n,run} of this.moving)run(n,this.clock,this.state)}
     else if(!await this.tween((1.79-this.clock)*1000,()=>{}))return false;
   }
-  if(this.key==='canal'||this.key==='cliffmarket'||this.key==='darkroom'||this.key==='playhouse'||this.key==='flowerclock'||this.key==='beegarden'||this.key==='dyebrook')this.blueId=s.board[s.postRoutes?.[1]?.find(i=>s.board[i]?.post==='cart')]?.id;
+  if(this.key==='canal'||this.key==='cliffmarket'||this.key==='darkroom'||this.key==='playhouse'||this.key==='flowerclock'||this.key==='beegarden'||this.key==='dyebrook'||this.key==='bambooyard'||this.key==='elephantbend')this.blueId=s.board[s.postRoutes?.[1]?.find(i=>s.board[i]?.post==='cart')]?.id;
   this.sync(s.board);this.trims(s);
   if(!this.tracks){
    const lanes=s.postRoutes||[s.postRoute];
    this.tracks=lanes.filter(l=>l?.length).map((lane,index)=>{
      const shape=W.serviceTrack?.(this.cells,lane,this.key,index)??mailTrack(this.cells,lane);
-     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='boatlift'?'闸绳':this.key==='springsteps'?'水脉':this.key==='flowerclock'?'花径':this.key==='firclock'?'钟链':this.key==='beegarden'?'蜡盘':this.key==='dyebrook'?'水槽':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
+     return {lane,node:this.draw((this.key==='cliffmarket'?'缆绳':this.key==='canal'||this.key==='riverlight'||this.key==='bluegrotto'||this.key==='atoll'||this.key==='millrace'?'水路':this.key==='glasshouse'?'木槽':this.key==='whitesail'?'升帆索':this.key==='bakehouse'?'面包架':this.key==='cloudrail'?'行李轨':this.key==='steamer'?'系缆':this.key==='darkroom'?'晾片线':this.key==='playhouse'?'提线轨':this.key==='boatlift'?'闸绳':this.key==='springsteps'?'水脉':this.key==='flowerclock'?'花径':this.key==='firclock'?'钟链':this.key==='beegarden'?'蜡盘':this.key==='dyebrook'?'水槽':this.key==='bambooyard'?'伞线':this.key==='elephantbend'?'雨沟':this.key==='flowercart'?'缎带':this.key==='starcape'?'星轨':this.key==='kilnyard'?'装匣路线':this.key==='glowwood'?'寄信的树根':this.key==='reedbank'?'苇绳':this.key==='kitehouse'?'试飞路线':'邮路')+index,shape)}
    });
   }
   this.showRoutes(s.board);
@@ -1680,7 +1737,8 @@ class ChapterSpace{
     else incoming.send(poured)
    }
    if(!fast&&!this.reduced&&this.strands&&s.turn===0)for(const f of this.strands)this.relay(f,clip((t-.55)/.45),false);
-   this.setLens(fast?1:incoming?smooth(clip(t/.91)): .02+.98*min(1,t/.886));this.ao.active=fast||t>.622;
+   const lens=fast?1:incoming?smooth(clip(t/.91)):.02+.98*min(1,t/.886);
+   this.setLens(lens);this.ao.active=fast||t>.622;
    for(const f of this.tokens.values()){
     if(!fast&&s.board[f.i]?.post==='cart'&&this.art.summer?.receive?.(s,t,f)){
      if(staged)appearAt[f.i]=1;
@@ -1696,7 +1754,7 @@ class ChapterSpace{
     f.n.setScale(q,q,q);
     if(staged)appearAt[f.i]=p
    }
-   approach?.(t);
+   approach?.(t,lens>=1);
    if(staged){
     for(const a of this.ornaments)if(a.active){
      const r=max(.001,smooth((appearAt[a.windCell]-.27)/.42));
@@ -1740,6 +1798,7 @@ class ChapterSpace{
    if(kind==='clear'){
     let byId=new Map(frame.wave.removed.map(g=>[g.id,g]));
     combo++;let sprayed=false;
+    const flowing=this.art?.summer?.rill?.start(frame.wave,before);
     let loosen=[],sweeping=frame.wave.effects?.some(e=>e.kind==='season-wind')||frame.events?.some(e=>e.kind==='spring-open');
     for(let h of frame.wave.postHits||[])if(h.kind==='box'){
      let id=before[h.index]?.id;if(!h.after)byId.set(id,h);
@@ -1756,15 +1815,16 @@ class ChapterSpace{
       relays.push([f,echo?.from===f.b])
      }
     }
-    await this.tween(sweeping?663:relays.length?427:combo===1?252:205,t=>{
+    await this.tween(flowing?flowing.ms:sweeping?663:relays.length?427:combo===1?252:205,t=>{
+     flowing?.draw(t);
      order?.stage(t);
     if(relays.length)for(const [f,r] of relays)this.relay(f,clip((t-.09)/.85),r);
      let q=min(1,t*1.31),s=max(.002,1+.27*sin(q*PI*1.19)-smooth((q-.39)/.61));
-     if(!sprayed&&q>.45){
+     if(!sprayed&&(flowing?t>.121:q>.45)){
       sprayed=true;Object.assign(this.state,{pulse:1,hit:this.state.hit+1,combo,lastCell:items[0]?.i??-1});
       if((this.key==='bluegrotto'||this.art.summer?.stream||this.art.summer?.springsteps)&&!this.reduced&&items.length)
        this.state.clearWater={id:this.state.hit,cell:items[items.length>>1].i};
-      for(let f of items)if(!sweeping){
+      for(let f of items)if(!sweeping&&!flowing){
        if(this.sand)this.sand.settle(f.x,f.z,this.clock);
        this.burst(f.i,before[f.i]?.type)
       }
@@ -1775,7 +1835,14 @@ class ChapterSpace{
       f.n.setRotationFromEuler(0,8*sin(q*PI*3),-13*sin(q*PI))
      }
      for(let f of items){
-      if(sweeping){
+      if(flowing){
+       const w=flowing.fall(f.i,t),h=sin(w*PI);
+       if(w>.39&&!f.wet){this.burst(f.i,before[f.i]?.type,3);f.wet=true}
+       const m=max(.002,1+.114*h-smooth((w-.292)/.708));
+       f.n.setPosition(f.x,f.y+.192*h,f.z);
+       f.n.setRotationFromEuler(14*h,32*w,(f.i%2?-1:1)*18*h);
+       f.n.setScale(m,m,m)
+      }else if(sweeping){
        const radius=hypot(f.i%7-3,Math.floor(f.i/7)-3),v=clip((t-.114*radius)*1.93);
        if(v>.35&&!f.wind){f.wind=true;this.burst(f.i,5,2)}
        const b=sin(PI*v),m=max(.002,1+.16*b-smooth((v-.25)/.75));
@@ -1883,6 +1950,7 @@ class ChapterSpace{
   }
   if(!this.running)return false;
   }finally{
+   this.art?.summer?.rill?.clear();
    this.state.supply=null;this.pantry?.animate(null)
   }
   this.updateState(out.after);this.showRoutes(out.after.board);this.sync(out.after.board);this.trims(out.after);this.ready=true;return true
@@ -1896,8 +1964,12 @@ class ChapterSpace{
   // The top-down lens is yaw independent. Reuse the artist's opening
   // composition after a free orbit so a successful crossing stays in view.
   this.yaw=this.art.summer?.endYaw??this.art.yaw??-12;this.pitch=this.art.pitch??18;this.distance=this.art.distance??16.45;
-  await this.tween(987,t=>{
-    if(!this.reduced)this.setLens(1-smooth((t-.114)/.886));
+  const reveal=this.art.summer?.closingLens?.(this)??987;
+  await this.tween(reveal,u=>{
+    // Keep the little bounce on its own clock when the tracking shot
+    // has further to travel. Do not stretch the last move.
+    const t=clip(u*reveal/987);
+    if(!this.reduced)this.setLens(1-smooth((u-.114)/.886));
     if(t>.39)this.ao.active=false;
     for(let f of this.tokens.values()){
      const q=clip(t*2.86-.095*hypot(f.x,f.z)),s=max(.001,1-smooth((q-.35)/.65));
@@ -1914,7 +1986,11 @@ class ChapterSpace{
   const goodbye=this.art.summer?.begin?.(this.clock);
   if(goodbye&&this.running){
     const follow=this.art.summer.follow?.(this);
-    if(!this.reduced)await this.tween(goodbye,follow??(()=>{}));
+    if(!this.reduced){
+     const linger=this.art.summer.lastLook?.()||0;
+     const draw=follow??(()=>{});
+     await this.tween(goodbye+linger,linger?u=>draw(min(1,u*(goodbye+linger)/goodbye)):draw)
+    }
     else if(follow){
      // On a direct cut the lens and its subject must reach exactly the
      // same endpoint before drawing the results, including on a retry.

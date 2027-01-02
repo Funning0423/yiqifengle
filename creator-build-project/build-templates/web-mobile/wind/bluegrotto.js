@@ -29,25 +29,31 @@ function beyond(o){
   [.967,.922,.181,.73],[.981,.946,.278,.41],[1,.964,.663,.16],
   [1,.988,.913,.78],[1,1,1,.97],[1,1.053,1.46,1]
  ];
+ const easeCape=(x,v,k)=>smooth(.423+.358*cos(4.223*x+2.11*k+2.813*v)+.181*sin(9.113*x-v*.617-k));
  for(const [k,[z,sign,start,h]] of hills.entries()){
   const flank=mix([0xe3aa91,0xbf8b8c,0x906880,0x625573,0x414d72][k],
    [0x637cb5,0x4669a3,0x304c84,0x204273,0x192f54][k],day);
   const dusk=mix(0x9c6677,0x122855,day);
   const flash=mix(0xffce87,0x91b5db,day);
   const brine=mix(0xca8b7b,0x2a5684,day);
-  dust.patch(143,profiles.length-1,(u,_,i,j)=>{
+  dust.patch(159,profiles.length-1,(u,_,i,j)=>{
    const [v,b,l,toe]=profiles[j];
    const d=16*u,x=start+sign*d;
    const grit=.097*sin(2.64*x+k)+.093*cos(4.316*x-k)+.047*sin(8.81*x+k)+.023*cos(18.167*x+.5*k);
    const a=.52+(.357+.099*k)*sin(.66*d-.947*k)+.22*sin(1.229*x+k)+.117*cos(.913*x+1.247*k)+grit;
-   const peak=(.51+.671*a)*h*(1-exp(-d*.421))-.126+.044*grit;
+   // Two wind-carved saddles rather than a row of conical hills.
+   // Small cuts only on the skyline; the foot disappears in the tide.
+   const fold=.091*sin(1.543*d+1.887*k)+.054*sin(3.747*d-.56*k);
+   const saddle=exp(-(((d-(2.895+1.182*(k%3)))/.881)**2));
+   const erosion=.036*sin(14.86*x+1.816*k)+.017*sin(28.87*x+.314*k);
+   const peak=(.513+.627*a+fold-.117*saddle)*h*(1-exp(-d*.41))-.126+.047*grit;
    const shore=max(.013,peak+.115);
    const dz=2.872*sin(.373*x+k)+.546*cos(.526*x+1.254*k)+.332*grit;
    const bay=clip(.432+.316*sin(2.938*x+.92*k)+.147*cos(4.193*x+1.27*k)+.37*grit);
    const bar=clip(shore*3.32)*(.55+.46*sin(x*4.976+2.19*k)+.327*cos(10.46*x+7*k));
    const surf=.265+1.575*bay+.241*bar;
    const Z=z+dz+v*(1.303+2.892*shore)+.637*sin(3.12*x+k+.58*v)*v*(1-v)+l*surf;
-   const y=peak-b*shore+(j===16?-.336:j>=10?.075*bar+.037*cos(13.591*x+l*k)-.092*l+.049:0);
+   const y=peak-b*shore+(erosion+.023*grit)*(1-v)**2+(j===16?-.336:j>=10?.075*bar+.037*cos(13.591*x+l*k)-.092*l+.049:0);
    const face=.44*sin(1.438*x+v*.491+k)+.317*sin(3.326*x-v*1.541+.7*k)
     +.064*sin(11.774*x-v*3.86+2*k)+.41*grit;
    const side=smooth(.184+.74*(.46+face)-v*.181);
@@ -59,7 +65,12 @@ function beyond(o){
    col=mix(col,brine,.48*ledge);
    const light=.081*grit+.027*face+.027*(v-.53);
    col=tint(col,1+light+.051*ledge+.127*ledge*bar-toe*(.136+.056*k));
-   return [x,y,Z,mix(col,c,haze)]
+   // Fold light, then fade the base under a thin layer of sea mist.
+   // Preserve the unbroken water between the two spits of land.
+   const lee=easeCape(x+v*(.513+.208*k),v,k);
+   const veil=.054+.073*easeCape(x*.4,.12,.273*k);
+   const faceCol=mix(col,flash,.111*lee*edge+.046*lee*side);
+   return [x,y,Z,mix(faceCol,c,haze+veil*(.368+.632*easeCape(.62*x,v,k))*smooth(1-y*.991))]
   })
  }
  // A bank has one continuous wispy bottom. Merge the billows along
@@ -421,8 +432,8 @@ function tray(){
    return [w*f(cos(a))*swell,y,d*f(sin(a))*swell,tint(c,.847+.091*cos(a*4)+.091*sin(a))]
  });
  for(let j=0;j<2;j++){
-   const r=.08-j*.017;
-   g.ball(.864+.066*j,.198,.284-.091*j,r,r*.828,r*1.069,j===1?candle:0x76c6c3,9,6)
+   const r=.062-j*.013;
+   g.ball(.929+.053*j,.177,.204-.091*j,r,r*.828,r*1.069,j===1?candle:0x76c6c3,9,6)
  }
  return g
 }
@@ -596,16 +607,22 @@ function boat(o,stage){
   g.box(X,.271,Z,.076,.046,.055,tar);
   arc(g,t=>[X+.036*cos(t*PI),.301+.041*sin(t*PI),Z],9,.009,0xffc565,6);
   type(.353,()=>{
-   const p=t=>[X,.305,Z+side*t];
-   g.tube(p(-.241),p(.473),.015,.019,0xd78943,8);
-   g.tube(p(-.251),p(-.171),.021,.017,v,8);
-   g.ball(...p(-.251),.021,.021,.021,ash,9,5);
-   g.tube(p(-.035),p(.031),.021,.021,0xc8a363,8);
-   const blade=[[.374,.014,.017,wood],[.416,.029,.019,cedar],[.461,.054,.014,0xf2b065],
-    [.544,.058,.014,0xefba79],[.572,.057,.012,ash],[.603,.054,.011,0xebaf66],[.65,.045,.01,0xe39f58],[.667,.028,.007,0xc98749],[.671,0,0,wood]];
-   g.patch(12,blade.length-1,(u,v,i,j)=>{
-    const [w,r,h,c]=blade[j];
-    return [X+r*cos(T*u),.305+h*sin(T*u),Z+side*w,tint(c,.91+.09*sin(T*u))]
+   // One turned handle widening into the blade. Its tips keep the
+   // previous wet length, while the grips stop short of the glass.
+   const section=[
+    [-.202,0,0,ash],[-.199,.012,.012,ash],[-.193,.018,.018,ash],
+    [-.188,.019,.019,0xfedc93],[-.184,.019,.019,v],[-.143,.017,.017,rim],
+    [-.135,.017,.017,v],[-.132,.017,.017,ash],[-.128,.015,.015,0xf0a851],
+    [-.046,.016,.016,0xc67539],[-.036,.02,.02,ash],[-.028,.021,.021,0xa46633],
+    [.021,.021,.021,0xb07145],[.032,.02,.02,ash],[.043,.017,.017,0xffbc68],
+    [.295,.017,.017,0xdf803b],[.356,.017,.017,cedar],[.391,.021,.017,0xba562e],
+    [.412,.029,.017,0xe89551],[.45,.05,.015,0xf4b467],[.475,.054,.014,0xf0b475],
+    [.534,.057,.013,0xe9b379],[.59,.055,.012,0xf7c67a],[.63,.05,.011,0xf3b466],
+    [.651,.043,.01,0xe59b4e],[.665,.03,.008,0xd98539],[.67,.017,.005,0xda884d],[.671,0,0,0xbd6c45]
+   ];
+   g.patch(12,section.length-1,(u,v,i,j)=>{
+    const [w,r,h,c]=section[j],d=cos(T*u),a=sin(T*u);
+    return [X+r*d,.305+h*a,Z+side*w,tint(c,.984+.054*a-.092*d*d)]
    })
   })
  }

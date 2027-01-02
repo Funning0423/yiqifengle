@@ -284,7 +284,9 @@ class RegionalSound {
  // inactive sets. Restoring a saved pose never schedules an accent.
  sceneAccent(site:string,pan=0,motion=''){
   if(site!==this.name||site!==this.atlas||!this.running()||this.gain<=0)return;
-  const id=site==='beegarden'&&motion==='syrup'?'waxDrop':site==='beegarden'&&motion==='cap'?'waxCap':
+  const id=site==='bambooyard'&&motion==='slide'?'bambooSlip':
+   site==='elephantbend'&&motion==='chute'?'wetLeaf':
+   site==='beegarden'&&motion==='syrup'?'waxDrop':site==='beegarden'&&motion==='cap'?'waxCap':
    site==='dyebrook'&&motion==='roll'?'wetRoll':site==='dyebrook'&&motion==='press'?'dyePress':PROPS[site]?.accent;
   if(!id||this.voices.some(v=>v.lane==='accent'&&!v.cut))return;
   const t=this.c.currentTime;
@@ -340,7 +342,7 @@ class RegionalSound {
    this.trail=this.sound('surface',p.surface,clip,0,pan)
   }
   const g=this.trail;if(!g)return;
-  this.hush=t+.194;
+  this.hush=Math.max(this.hush,t+.194);
   const volume=(p.surface==='wetclay'?.201:p.surface==='chartcloth'?.212:p.surface==='water'?.161:p.surface==='cloth'?.272:p.surface==='wetwood'?.228:.181)*this.drift;
   const amp=g.volume.gain;g.amplitude=volume;
   amp.cancelScheduledValues(t);amp.setTargetAtTime(volume,t,.017);
@@ -406,7 +408,7 @@ class RegionalSound {
   if(!this.running())return true;
   const t=this.c.currentTime;
   if(this.lastWave>=0&&t-this.lastWave<.066)return true;
-  this.lastWave=t;this.hush=t+.305;
+  this.lastWave=t;this.hush=Math.max(this.hush,t+.305);
   const rank=Math.min(3,Math.floor(tier)-1);
   for(const q of this.voices.slice())if(q.lane==='hit'&&!q.cut)this.cut(q);
   const clip=this.clip('hit'+rank,()=>contact(p.surface,false,rank));
@@ -482,7 +484,9 @@ class RegionalSound {
    if(t>=s.tail&&!s.to){this.stopBed(i);continue}
    if(t<s.tail||Math.abs(s.fader.gain.value-s.to)>1e-6)s.fader.gain.setTargetAtTime(this.level(s,t),t,.016)
   }
-  if(this.name&&t-this.epoch>.226)this.scatter(PLACES[this.name],t)
+  // Keep the bed and fades running. Let a pending bird call or a single
+  // drop wait until the last deliberate contact has had room to decay.
+  if(!close&&this.name&&t-this.epoch>.226)this.scatter(PLACES[this.name],t)
  }
  dispose(){
   this.quiet();this.name=this.atlas='';this.remaining();this.short.clear();

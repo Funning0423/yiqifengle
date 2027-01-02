@@ -23,6 +23,12 @@ const path={
 };
 const ico=(name,size=22)=>'<svg viewBox="0 0 32 32" width="'+size+'" height="'+size+'" fill="'+(name==='star'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(name==='pause'?5:2.6)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path[name]+'"/></svg>';
 const specialShapes={
+  thinIce:'<path fill="#26719e" d="M2 9 7 4h18l5 5-1 16-6 4H7l-5-5z"/><path fill="#acf5ff" stroke="#edffff" stroke-width="2" d="M3 8 7 4h10l-9 12h9l-7 9H6l-3-3zM22 4h3l4 4-1 13-4 4h-9l9-12H14z"/>',
+  ribTip:'<path d="M8 28 24 4" stroke="#a65727" stroke-width="6" stroke-linecap="round"/><path fill="#1e6793" d="m18 7 5-7 8 4-5 7zM1 27l5-7 9 6-6 6z"/><circle fill="#ffd875" cx="16" cy="16" r="5"/>',
+  chalkDust:'<path fill="#a26340" d="m4 23 9-19 7 4-9 19zm11 4 12-14 4 5-11 13z"/><path d="m1 21 9-19 7 4-9 19zm11 4 12-14 5 5-11 13z" fill="#ffefcc"/>',
+  fullDew:'<path d="M16 1Q-5 22 11 29C27 34 32 18 16 1" fill="#1f81a5"/><path d="M9 19q0-3 4-6" fill="none" stroke="#fbffff" stroke-width="3.5" stroke-linecap="round"/>',
+  tinyTrack:'<path fill="#775643" d="M16 11C31 9 34 29 17 30 0 31-1 12 16 11"/><g fill="#9d7750"><circle cx="6" cy="9" r="4"/><circle cx="15" cy="5" r="4"/><circle cx="25" cy="8" r="4"/></g>',
+  rollLeaf:'<path fill="#389561" d="M2 29Q0-1 30 3 30 32 2 29"/><path d="M4 28 25 8" stroke="#e5ea86" stroke-width="2.5"/>',
   waxPrint:'<path d="M17 2a14 14 0 0 0 0 28" fill="#cf742a"/><path d="M17 6q-6-7-6 4-13-1-3 7-4 11 9 6Z" fill="#fff7d2"/>',
   waxDust:'<path fill="#e48e25" d="m9 14 7 3v9l-7 4-7-4v-9zm14-12 7 3v9l-7 4-7-4V5z"/><path fill="#ffe99f" d="m9 16 6 2-6 5-6-4zm14-12 6 2-6 5-6-4z"/>',
   shuttle:'<path d="M1 16q14-23 30 0Q16 39 1 16Z" fill="#9a5127"/><path d="M9 10h14v12H9z" fill="#20607a"/>',
@@ -105,7 +111,10 @@ function iconGoal(k,s=status,frame){
   const icon=W.tokenIcon(group,+k[4]);if(icon)return '<img width="32" height="32" draggable="false" alt="" src="'+icon.url()+'">'
  }
 
- const desk=group==='beegarden'?{moss:'waxDust',beacons:'bedWindow',deliveries:'waxPrint'}:
+ const desk=group==='mirrorice'?{moss:'thinIce'}:
+  group==='bambooyard'?{moss:'chalkDust',beacons:'fullDew',deliveries:'ribTip'}:
+  group==='elephantbend'?{moss:'tinyTrack',beacons:'fullDew',deliveries:'rollLeaf'}:
+  group==='beegarden'?{moss:'waxDust',beacons:'bedWindow',deliveries:'waxPrint'}:
   group==='dyebrook'?{moss:'collectedRain',beacons:'washFlower',deliveries:'shuttle'}:
   group==='flowerclock'?{moss:'collectedRain',beacons:'flowerCrown',deliveries:'seedNote'}:
   group==='firclock'?{moss:'curledBark',beacons:'bedWindow',deliveries:'coneCord'}:
@@ -387,6 +396,12 @@ async function enter(s,fast,onward=false){
      }finally{stop?.rack?.close()}
      soundPlace(studio.key);
      }
+     // Fit the first board only after leaving the former room. A
+     // short/aborted ride falls through to normal construction.
+     if(!ride.stay&&!ride.fast&&ride instanceof W.JourneyBridge.Bridge&&
+        (studio.art?.summer?.waxValley||studio.art?.summer?.shelter)){
+      ride.luggage=packArrival(studio,s)
+     }
      await ride.arrive(studio,ride.stay&&props?onTheWay(s,props):null);
      fast=ride.fast;studio.entering=!fast
     }finally{ride.dispose();crossing=null}
@@ -448,6 +463,31 @@ function counters(s){
 // The previous room's counters are offscreen. Fit the new woodwork
 // there, before all 49 renderers are reactivated. The ordinary descent
 // still finishes the job when a crossing is shortened or skipped.
+function* packArrival(view,s){
+ yield* view.stageFreight(s);
+ // An interrupted pass falls back to the same rack. Only build the
+ // next face when the previous one has been put away for a full frame.
+ const open=()=>view===studio&&view.running&&!view.reduced&&where==='crossing'&&s===status;
+ if(!open()||props||!W.Instruments)return;
+ let rack;
+ try{
+  rack=props=new W.Instruments(view.cc,view.cam,s.region,view.eye.layer);
+  rack.root.active=false;yield;
+  for(const entry of counters(s)){
+   if(!open()||props!==rack||rack.root.active)return;
+   const pieces=rack.cut(entry[1],entry[2]);
+   while(!pieces.next().done){
+    yield;
+    if(!open()||props!==rack||rack.root.active)return
+   }
+   rack.prepare(...entry);yield
+  }
+  if(open()&&props===rack&&!rack.root.active)rack.stow()
+ }catch(e){
+  console.warn('Entrance inlay',e);
+  if(rack&&rack===props){rack.dispose();props=null}
+ }
+}
 function* onTheWay(s,rack){
  try{
   for(const entry of counters(s)){
@@ -464,9 +504,9 @@ function* onTheWay(s,rack){
 function welcome(s,fast){
  if(studio.reduced||!W.Instruments)return;
  const plan=counters(s);
- let i=0,shown=false,failed=false;
+ let i=0,shown=false,failed=false,landed=0;
  const start=fast?.583:.886;
- return t=>{
+ return (t,atRest)=>{
   if(failed||!studio||where!=='playing')return;
   try{
    if(!shown&&t>.019&&t<start&&i<plan.length){
@@ -475,9 +515,11 @@ function welcome(s,fast){
     const row=plan[i++];
     props.prepare(...row)
    }
-   if(t<start)return;
-   if(!shown){displayModels(s);shown=true}
-   props?.arrive((t-start)/(1-start))
+   // A delivery flight settles after the ordinary descent. Old points
+   // can still belong to the last game during an in-room restart.
+   if(t<start||!atRest||!studio.points)return;
+   if(!shown){displayModels(s);shown=true;landed=t}
+   props?.arrive(t>=1?1:(t-landed)/(1-landed))
   }catch(e){
    failed=true;console.warn('Prop arrival',e);
    props?.dispose();props=null;surface.classList.remove('sculpted')
@@ -792,7 +834,7 @@ function journal(direction=0){
 // Select by region ID so the six newer routes and any future reordering
 // cannot pass an undefined index to the miniature mesh builder.
 const stampType={coast:2,snow:1,rail:0,cloud:0,spring:2,fjord:1,oasis:2,harbor:2,mossgarden:5,falls:4,summit:0,
- paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3,cloudrail:0,steamer:0,darkroom:0,playhouse:2,boatlift:2,springsteps:0,flowerclock:0,firclock:1,beegarden:0,dyebrook:4};
+ paddy:2,lagoon:1,clocktown:4,lavender:2,mirrorice:4,bamboo:2,postwood:3,windcourt:1,canal:1,bistro:5,citrus:4,library:0,glassbay:3,riverlight:2,dawnvale:2,saltmirror:0,cliffmarket:1,bluegrotto:2,atoll:5,kitehouse:4,airfield:4,millrace:0,glasshouse:0,whitesail:4,reedbank:1,glowwood:0,kilnyard:0,starcape:0,bakehouse:0,flowercart:3,cloudrail:0,steamer:0,darkroom:0,playhouse:2,boatlift:2,springsteps:0,flowerclock:0,firclock:1,beegarden:0,dyebrook:4,bambooyard:0,elephantbend:4};
 // The atlas only ever gets the numbers and stars of proven clears. A move
 // from the directory cannot mutate the trip, or borrow a trial's ledger.
 function visited(){
@@ -852,7 +894,7 @@ const shortPlace={coast:'灯塔',snow:'雪山',rail:'铁路',cloud:'云海',spri
  oasis:'绿洲',harbor:'白港',mossgarden:'苔庭',falls:'云瀑',summit:'茶室',paddy:'梯田',lagoon:'珊瑚湾',
  clocktown:'钟楼',lavender:'花坡',mirrorice:'冰湖',bamboo:'竹海',postwood:'邮局',windcourt:'风庭',canal:'水城',
  bistro:'餐厅',citrus:'橘园',library:'书屋',glassbay:'风铃铺',riverlight:'灯会',dawnvale:'岩谷',saltmirror:'盐湖',
- cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车',cloudrail:'云桥',steamer:'轮渡',darkroom:'相馆',playhouse:'剧场',boatlift:'水梯',springsteps:'泉阶',flowerclock:'花钟',firclock:'报时屋',beegarden:'蜂园',dyebrook:'染花溪'};
+ cliffmarket:'果市',bluegrotto:'蓝洞',atoll:'白沙岛',kitehouse:'纸坊',airfield:'飞行场',millrace:'水磨坊',glasshouse:'温室',whitesail:'白帆湾',reedbank:'浅滩',glowwood:'树谷',kilnyard:'陶窑',starcape:'观星台',bakehouse:'面包房',flowercart:'花车',cloudrail:'云桥',steamer:'轮渡',darkroom:'相馆',playhouse:'剧场',boatlift:'水梯',springsteps:'泉阶',flowerclock:'花钟',firclock:'报时屋',beegarden:'蜂园',dyebrook:'染花溪',bambooyard:'伞院',elephantbend:'象湾'};
 // Keep the name and the landform in one row on short phones, including
 // the last scroll position. The hit targets keep their physical size.
 function chartRibbon(){
@@ -1064,7 +1106,7 @@ root.addEventListener('pointerdown',e=>{
  if(where!=='playing'||!studio.ready||!e.target.closest('.w-playfield'))return;
  let [x,y]=point(e),from=studio.near(x,y);if(from<0){
   if(studio.art.summer&&studio.summerAt(x,y,false)){
-   const wheel=!!studio.art.summer.hand;
+   const wheel=!!studio.art.summer.hand&&(!studio.art.summer.turnAt||studio.summerAt(x,y,false,true));
    rotateDrag={id:e.pointerId,x,y,solo:true,wheel};
    if(wheel){
     clearTimeout(hintClock);removeMove();

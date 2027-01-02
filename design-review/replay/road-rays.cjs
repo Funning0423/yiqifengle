@@ -160,7 +160,7 @@ totals.turns=0;
 for(const c of chapters)for(let i=1;i<=c.count;i++){
  ordinal++;
  if(i===1||c.id==='bakehouse'||restrict&&c.id!==restrict)continue;
- if(c.id==='boatlift'||c.id==='springsteps'||c.id==='flowerclock'||c.id==='firclock'||c.id==='beegarden'||c.id==='dyebrook'){
+ if(c.id==='boatlift'||c.id==='springsteps'||c.id==='flowerclock'||c.id==='firclock'||c.id==='beegarden'||c.id==='dyebrook'||c.id==='bambooyard'||c.id==='elephantbend'){
   // No occluder: the camera moves on the same terrain.
   if(i===2){
    const q=await require('./bank-turns.cjs')(c.id);

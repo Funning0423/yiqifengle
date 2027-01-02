@@ -68,7 +68,11 @@ class Bridge{
  async move(v,leg,length,pose){
   this.leg=leg;this.view=v;
   if(v.reduced||this.fast){this.u=1;pose(1);return}
-  const job=v.tween(length,t=>{this.u=t;pose(t)});
+  const job=v.tween(length,t=>{
+   this.u=t;pose(t);
+   if(this.luggage&&t>.079&&t<.946&&!this.fast&&!v.reduced&&this.luggage.next().done)
+    this.luggage=null
+  });
   this.pending=v.pending;
   try{if(!await job)throw Error('旅途中的镜头已退出')}
   finally{this.pending=null}
@@ -77,6 +81,7 @@ class Bridge{
   return {from:this.from,to:this.to,plan:this.plan,leg:this.leg,u:this.u,prep:this.prep}
  }
  dispose(){
+  this.luggage?.return?.();this.luggage=null;
   if(!this.root)return;
   const g=this.root;this.root=null;this.pending=null;this.view=null;
   g.active=false;g.destroy();
@@ -734,6 +739,8 @@ W.connectJourney=(view,s)=>{
   if(view.key==='boatlift'&&s.region==='springsteps')return W.followSeed(view,s.region,s);
   if(view.key==='springsteps'&&s.region==='flowerclock')return W.followTuft(view,s);
   if(view.key==='firclock'&&s.region==='beegarden')return W.followApiary(view,s.region);
+  if(view.key==='dyebrook'&&s.region==='bambooyard')return W.followSelvedge(view,s.region);
+  if(view.key==='bambooyard'&&s.region==='elephantbend')return W.followDrop(view,s.region);
   if(view.key==='beegarden'&&s.region==='dyebrook')return W.followCloth(view,s.region);
   if(view.key==='flowerclock'&&s.region==='firclock')return W.followLetter(view,s.region)
  }

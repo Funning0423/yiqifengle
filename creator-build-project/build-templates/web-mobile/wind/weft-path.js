@@ -126,6 +126,13 @@ function rigging(view,g,mat,parent){
   // follow the same director clock as the shutters, with no timer.
   if(!r&&!still&&player&&t-site.flash>3.67&&!site.held&&t-last<.041)return;
   for(const f of g.weft)ripple(g,f,positions,colors,site,t,!!mat&&mat===site.handDye);
+  if(site.dyebrook){
+   // Lend the travel lens the real centre vertex. A cloth in the breeze
+   // can move more than the diameter of the close shot.
+   const f=g.weft[0],i=3*(f.base+(f.n+1)*(f.m>>1)+(f.n>>1));
+   const centre=site.resistAt??=[0,0,0];
+   for(let j=0;j<3;j++)centre[j]=positions[i+j]
+  }
   mesh.updateSubMesh(0,data);renderer.onGeometryChanged();
   last=t;still=r;flag=site.unroll
  };

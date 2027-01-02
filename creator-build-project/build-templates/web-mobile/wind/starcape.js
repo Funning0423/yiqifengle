@@ -88,16 +88,20 @@ W.capeWater=(cc,own,art,reduced)=>{
  tex.uploadData(spray||(spray=crests()));
  water.setProperty('swellMap',tex);
  const shore=s.openSea;
+ if(shore?.bend)water.setProperty('riverShift',new cc.Vec4(...shore.bend));
+ const leaves=s.elephantbend&&!reduced?new cc.Vec4():null;
  const height=shore?s.sea:SEA,light=shore?s.sun:s.night;
  water.setProperty('disk',new cc.Vec4(...(shore?shore.sun:LUNA)));
  const bank=new cc.Vec4(...(shore?shore.bank:ROCK));
  water.setProperty('island',bank);
- const tide=new cc.Vec4(0,light,.2,height),echo=new cc.Vec4(0,0,-10,0);
+ const tide=new cc.Vec4(0,s.riverLight??light,.2,height),echo=new cc.Vec4(0,0,-10,0);
  let last=-2,prev=-3,ringTime=-1;
  function frame(n,time,v){
-  const t=reduced?0:time,f=sin((v.viewPitch??14.54)*PI/180);
-  if(t!==last||f!==prev){
-   tide.set(t,light,f,height);last=t;prev=f;water.setProperty('tide',tide)
+  const phase=reduced?0:s.disturbance?.phase||0;
+  const t=reduced?0:time+phase,f=sin((v.viewPitch??14.54)*PI/180);
+  const wash=s.riverLight??light;
+  if(t!==last||f!==prev||wash!==tide.y){
+   tide.set(t,wash,f,height);last=t;prev=f;water.setProperty('tide',tide)
   }
   if(s.packet){
    const hull=s.shipFrame(time);
@@ -105,9 +109,19 @@ W.capeWater=(cc,own,art,reduced)=>{
     bank.set(hull.x,hull.z,-.5-s.engine,-3-s.paddleAngle);water.setProperty('island',bank)
    }
   }
+  // One transient uniform for the pair. The tide and the board's
+  // independent contact ring keep their own clock and origin.
+  if(leaves){
+   const b=s.skiff,strength=b?.wash||0;
+   if(strength||leaves.w){
+    if(strength)leaves.set(b.X,b.Z,b.heading,strength);
+    else leaves.set(0,0,0,0);
+    water.setProperty('twinHull',leaves)
+   }
+  }
   const ring=s.disturbance;
-  if(ringTime!==ring.t){
-   ringTime=ring.t;echo.set(ring.x,ring.z,ring.t,reduced?0:.919);
+  if(ringTime!==ring.t+phase){
+   ringTime=ring.t+phase;echo.set(ring.x,ring.z,ringTime,reduced?0:.919);
    water.setProperty('echo',echo)
   }
  }

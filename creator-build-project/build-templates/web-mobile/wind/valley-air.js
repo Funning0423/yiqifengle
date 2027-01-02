@@ -21,7 +21,7 @@ function cloud(g,x,y,z,w,h,r,seed){
   return [x+w*c*p,y+h*height,z+r*s*p,colour]
  })
 }
-function* mountains(o,centre,wideBend=false){
+function* mountains(o,centre,wideBend=false,estuary=false){
  const {part,shift}=o;
  const sky=shift(0xd1e5e6,0xa6d9e5);
  const hills=part('远岸 · 日光翻过山脊'),vapour=part('远岸 · 从水谷升起的白云');
@@ -45,7 +45,13 @@ function* mountains(o,centre,wideBend=false){
   }
   yield* hills.sheets(287,19,(u,v)=>{
    const {a,c,s,ink,line,left,crest, h}=ridge[Math.round(u*287)%287];
-   const high=crest+.082*(h-crest)-.326*cos(i*PI*.5);
+   let high=crest+.082*(h-crest)-.326*cos(i*PI*.5);
+   if(estuary){
+    const headland=.82*left+.097*cos(3*a-.716);
+    high=.611*high+1.483-.297*i+.369*headland;
+    const cut=ease(.727,.92,c)*(1-ease(.122+i*.018,.363+.03*i,abs(s+.068)));
+    high+=(-3.59-high)*cut
+   }
    const y=-6.4+(high+6.4)*v;
    const radius=67.126-i*11.737+2.937*left+2.527*line+2.841*ink+1.243*sin(5*a-v*.9)+1.373*v;
    const x=c*radius,z=s*radius+centre;
@@ -60,7 +66,8 @@ function* mountains(o,centre,wideBend=false){
    // Distant snow catches the sky on its upper edge. Keep the
    // reflected blue of the valley in the hollows below the snowline.
    const snow=ease(.84,.965,v+.061*(m-.33)+.077*sin(11*a+v*2.87)+.024*facing);
-   const glow=mix(soft,i===0?0xfff9e4:0xece9bd,i===0?.275*harvest+.53*snow:.277*harvest);
+   const glow=estuary?mix(soft,0xffedbf,.157*harvest+.064*snow):
+    mix(soft,i===0?0xfff9e4:0xece9bd,i===0?.275*harvest+.53*snow:.277*harvest);
    const haze=clip(.062+.104*(2-i)+.489*(1-ease(.144,.841,v+.231*n)));
    return [x,y,z,mix(glow,sky,haze)]
   })
@@ -77,7 +84,7 @@ function* mountains(o,centre,wideBend=false){
   for(let i=0;i<9;i++){
    const t=(i-4)*.251,reach=1-t*t;
    const b=w*(1.078+2.971*rng()+reach*1.817),size=w*(1.071+reach*(1.036+4.413*rng()));
-   cloud(vapour,x+t*10.273*w,y+reach*.877+rng()*.628,z+rng()*3.58,b,size,w*2.721,rng())
+   cloud(vapour,x+t*10.273*w,y+reach*.877+rng()*.628-(estuary?2.614:0),z+rng()*3.58,b,estuary?.685*size:size,w*2.721,rng())
   }
  }
 }

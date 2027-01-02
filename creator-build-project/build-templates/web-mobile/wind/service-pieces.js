@@ -462,6 +462,7 @@ function tideLane(cells,list){
  return g
 }
 W.servicePiece=function(tile,site){
+ if((site==='bambooyard'||site==='elephantbend')&&tile?.post==='box')return W.shelterTable.crate(site,tile.layers>=2);
  if((site==='beegarden'||site==='dyebrook')&&tile?.post==='box')return W.loomBank.crate(site,tile.layers>=2);
  if(W.atDesk?.(site)&&tile?.post==='cart')return W.deskDispatch(site,!!tile.scope);
  if(site==='airfield'&&tile?.post==='box')return W.airParcel(tile.layers>=2);

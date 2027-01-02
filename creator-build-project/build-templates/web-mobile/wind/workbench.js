@@ -4,15 +4,16 @@
 'use strict';
 const {PI,cos,sin,pow,abs,max,min}=Math,T=PI*2;
 const {Shape,tint,mix,clip,smooth}=W;
+const shelter=site=>site==='bambooyard'||site==='elephantbend';
 const wax=site=>site==='beegarden'||site==='dyebrook';
 const clocks=site=>site==='flowerclock'||site==='firclock';
 const nursery=site=>site==='boatlift'||site==='springsteps';
 const paperStage=site=>site==='darkroom'||site==='playhouse';
-W.atDesk=site=>wax(site)||clocks(site)||nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
+W.atDesk=site=>shelter(site)||wax(site)||clocks(site)||nursery(site)||paperStage(site)||site==='kilnyard'||site==='starcape'||morningSite(site)||alpine(site);
 // Keep the two-lane variant keyed to the original route. A lone second
 // parcel after the first dock is not a new one-route mission.
 function cargoRole(site,count,second=false){
- if(wax(site))return second?'deliveriesMate':null;
+ if(shelter(site)||wax(site))return second?'deliveriesMate':null;
  if(paperStage(site))return second?'deliveriesPaper':null;
  if(site==='flowerclock')return second||count===1?'deliveriesLetter':null;
  if(count!==1)return null;
@@ -226,6 +227,7 @@ function inlay(site,key,held){
  return g
 }
 W.deskMark=(key,site,held=false)=>{
+ if(shelter(site))return W.shelterTable.mark(key,site,held);
  if(wax(site))return W.loomBank.mark(key,site,held);
  if(clocks(site))return inlay(site,key,held);
  if(nursery(site))return W.nursery.mark(site,key,held);
@@ -275,6 +277,7 @@ W.deskMark=(key,site,held=false)=>{
  return g
 };
 W.deskDispatch=(site,scope=false)=>{
+ if(shelter(site))return W.shelterTable.dispatch(site,scope);
  if(wax(site))return W.loomBank.dispatch(site,scope);
  if(site==='flowerclock')return W.hourMail.packet(scope?1:0);
  if(site==='firclock')return W.woodBird.travellingCone();
@@ -318,6 +321,7 @@ W.deskDispatch=(site,scope=false)=>{
  return g
 };
 W.deskBox=site=>{
+ if(shelter(site))return W.shelterTable.crate(site,false);
  if(wax(site))return W.loomBank.crate(site,false);
  if(site==='flowerclock')return W.nursery.crate('springsteps');
  if(site==='firclock'){
@@ -361,6 +365,7 @@ W.deskBox=site=>{
  return g
 };
 W.deskTrack=(site,cells,list,lane=0)=>{
+ if(shelter(site))return W.shelterTable.track(site,cells,list,lane);
  if(wax(site))return W.loomBank.track(site,cells,list,lane);
  const g=new Shape(),kiln=site==='kilnyard';
  const ground=site==='bakehouse'?(lane?0xab4c33:0x37716b):site==='flowercart'?(lane?0x316c77:0xb13c36):kiln?(lane?0x974e39:0x3c7461):(lane?0xb78c5f:0x60abb2);
@@ -494,6 +499,7 @@ function clockBlock(){
  return g
 }
 W.deskRest=site=>{
+ if(shelter(site))return W.shelterTable.rest(site);
  if(wax(site))return W.loomBank.rest(site);
  if(clocks(site))return site==='flowerclock'?gardenLeaf():clockBlock();
  const g=new Shape(),kiln=site==='kilnyard';

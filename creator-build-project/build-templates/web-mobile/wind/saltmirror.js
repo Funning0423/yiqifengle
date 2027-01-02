@@ -477,8 +477,8 @@ function tray(pale=false){
   return [x,y,z,tint(hue,.977-(pale?.077:.167)*cos(a)+.072*sin(4*a))]
  });
  for(let j=0;j<3;j++){
-  const w=.071-.009*j;
-  g.turned(.857+j*.055,.167,.257-.081*j,[[w,0,0x7cc4ed],[.866*w,.095+.018*j,ice],[.001,.135+.024*j,white]],5,j*.5)
+  const w=.059-.009*j;
+  g.turned(.934+j*.034,.149,.191-.089*j,[[w,0,0x7cc4ed],[.866*w,.095+.018*j,ice],[.001,.135+.024*j,white]],5,j*.5)
  }
  return g
 }

@@ -6,7 +6,7 @@
 const A=require('node:assert/strict');
 const local=require('node:fs').existsSync(__dirname+'/../client/wind/landscape.js'),lib=local?'../client/wind/':'./';
 global.window=global;
-for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','loom-bank','wax-hollows','wax-drift','wax-reel','honey-flight','weft-path','wax-valley','wax-route','way-close','tokens-flowerclock','tokens-firclock','tokens-wax','tokens-boatlift','azurite','starcape','glowwood','provision','service-pieces','charms','instruments','studio']){
+for(const name of ['landscape','workbench','breakfast','souvenirs','tokens-playhouse','folio','valley-air','valley-sun','caisson-motion','lift-gears','lift-boat','lift-channel','nursery','towpath','lift-sequence','tilt-feed','cloudrail','lake-steamer','steamer','boatlift','tokens-springsteps','spring-rock','spring-tide','spring-water','spring-slide','spring-flow','spring-bloom','spring-rise','spring-banks','springsteps','passage','hour-field','flower-hill','garden-hour','hour-feed','hour-lake','hour-mail','fir-home','wood-bird','bird-house','horology','thistle-air','letter-ride','loom-bank','wax-hollows','wax-drift','wax-reel','honey-flight','weft-path','wax-valley','wax-route','rain-parasol','cove-elephant','stream-mesh','shelter-table','runnel','warm-rain','rain-feeder','rain-craft','streamside','shelter','shelter-ride','way-close','tokens-flowerclock','tokens-firclock','tokens-wax','tokens-shelter','tokens-boatlift','azurite','starcape','glowwood','provision','service-pieces','charms','instruments','studio']){
  require(lib+name+'.js')
 }
 const W=global.WindSpace;
@@ -51,6 +51,8 @@ async function passage(key){
  else if(key==='firclock')actors.splice(0,2,'窗台收到的邮斗','报时屋 · 备用松果');
  else if(key==='beegarden')actors.splice(0,2,'蜂园 · 木盘','蜂园 · 蜡印 左','蜂园 · 蜡印 右');
  else if(key==='dyebrook')actors.splice(0,2,'晒布架 · 梭匣','染花溪 · 小梭 左','染花溪 · 小梭 右');
+ else if(key==='bambooyard')actors.splice(0,2,'伞院 · 伞巢','伞院 · 赤竹骨','伞院 · 青竹骨');
+ else if(key==='elephantbend')actors.splice(0,2,'象湾 · 下水口','象湾 · 叶舟 左','象湾 · 叶舟 右');
  else if(!lock)actors.push('泉 · 漂走的小花托 1','泉 · 漂走的小花托 2');
  const actions=actors.map(name=>art.parts.find(g=>g.name===name).animate);
  const state={},root={},cam={},times=[];
@@ -128,4 +130,4 @@ async function passage(key){
  return {key,legs,times,samples:rows.reduce((a,x)=>a+x.steps+1,0)}
 }
 module.exports=passage;
-if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)(async()=>{for(const key of ['boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook','bambooyard','elephantbend'])console.log(JSON.stringify(await passage(key)))})().catch(e=>{console.error(e);process.exitCode=1});

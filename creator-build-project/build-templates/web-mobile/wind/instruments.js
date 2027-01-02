@@ -71,8 +71,8 @@ function localPlinth(site){
  };
  if(kind==='ice'||kind==='sky'){
   for(let s of [-1,1])for(let i=0;i<3;i++){
-   const x=s*(kind==='sky'?1.031-.028*i:.984-.087*i),z=s*(.077+.083*i);
-   if(kind==='ice')g.turned(x,.15,z,[[.088,0,0x578ed4],[.079,.138,0x79d3f1],[.001,.222+cos(2*i)*.064,edge]],5);
+   const x=s*(kind==='sky'?1.031-.028*i:.998-.019*i),z=s*(.077+.083*i);
+   if(kind==='ice')g.turned(x,.15,z,[[.064,0,0x578ed4],[.058,.085,0x79d3f1],[.001,.147+cos(2*i)*.049,edge]],5);
    else g.ball(x,.104,z,i===1?.115:.085,.091,.104,i===1?0xfff4de:0xd7eafa,8,5);
   }
  }else if(kind==='brick'){
@@ -88,16 +88,16 @@ function localPlinth(site){
   for(let i=0;i<3;i++)g.ball(.916+.039*i,.162,.155-.12*i,.059-i*.007,.055,.062,edge,8,5)
  }else{
   if(kind==='cane')for(let s of [-1,1]){
-    g.tube([.821*s,.064,-.385],[.804*s,.064,.402],.073,.09,0x486522);
-    for(let j of [-1,1])g.tube([s*(.797+.05*j),.173,-.371],[s*(.779+.05*j),.169,.366],.027,.025,j===1?0xb8903d:edge,6)
+    g.tube([.927*s,.064,-.385],[.919*s,.064,.402],.073,.09,0x486522);
+    for(let j of [-1,1])g.tube([s*(.922+.05*j),.173,-.371],[s*(.919+.05*j),.169,.366],.027,.025,j===1?0xb8903d:edge,6)
   }
   for(let j=0;j<4;j++){
    const ang=.78+j*.81;
    leaf(-.886,.128,-.047,.26*cos(ang),-.34*sin(ang),j%2?0x94d051:0x69a843);
-   leaf(.871,.128,.067,-.217*cos(ang),.28*sin(ang),j%2?0x81b949:0x549051);
+   leaf(.974,.115,.067,-.084*cos(ang),.24*sin(ang),j%2?0x81b949:0x549051);
   }
   if(kind==='herb'||kind==='shoot'){
-   for(let i=0;i<6;i++)g.ball(.806+i*.043,.185+i*.009,.181-i*.068,.056,.05,.063,kind==='herb'?(i%2?0x9775ec:0xcda5fb):i%2?0xffb533:0xffdf60,7,5)
+   for(let i=0;i<6;i++)g.ball(.916+i*.021,.174+i*.006,.181-i*.068,.044,.037,.042,kind==='herb'?(i%2?0x9775ec:0xcda5fb):i%2?0xffb533:0xffdf60,7,5)
   }else if(kind==='lily'){
    for(let i=0;i<5;i++)g.ball(.908+.105*cos(i*1.257),.186,.12+.091*sin(i*1.257),.084,.047,.091,0xffc7ca,7,5);
    g.ball(.914,.215,.126,.078,.064,.078,0xffe988,8,5)
@@ -164,6 +164,45 @@ function bank(site,pale=false){
  if(frost)for(let j=0;j<7;j++)g.ball(-.83+j*.19,.172,-.336,.14,.035,.058,0xeafaff);
  return g
 }
+// 117 asks for both thawing a cell and collecting loose snowflakes.
+// The thicker counter comes from the same two chipped slabs as the cell.
+// One uninterrupted fault is still legible at 20 pixels on the shelf.
+W.thinIce=up=>{
+ const g=new Shape(),high=up?.241:.116,low=up?.092:.034;
+ // z, outer banks, fault centre and separation. Clipped corners leave
+ // air between neighbouring sheets, even on the little lesson models.
+ const banks=[
+  [-.433,-.302,.294,.167,.059],[-.359,-.438,.376,.095,.037],
+  [-.204,-.463,.421,-.032,.033],[.007,-.459,.463,-.174,.044],
+  [.014,-.458,.462,.104,.045],[.239,-.424,.451,-.061,.029],
+  [.376,-.386,.362,-.128,.032],[.443,-.273,.229,-.148,.038]
+ ];
+ const wall=(a,b,u,d,h=high,l=low)=>g.panel([a[0],h,a[1]],[b[0],h,b[1]],[b[0],l,b[1]],[a[0],l,a[1]],u,d);
+ const layer=up?.94:1;
+ for(const left of [true,false]){
+  const side=left?-1:1;
+  const rows=banks.map(([z,x,v,t,w])=>[left?x:v,t+side*w,z]);
+  g.patch(3,rows.length-1,(_,v,i,j)=>{
+   const [x,k,z]=rows[j],rim=i===0||i===3;
+   const c=i===0?0xf3ffff:i===3?left?0x378dc0:0xfffff4:
+    mix(left?0xa6f7ff:0xabedff,left?0x42b7e2:0x53c9ef,Math.min(1,.823*v+.129*i));
+   return [layer*[x,x+(k-x)*Math.min(.27,.052/Math.abs(x-k)),k+(x-k)*Math.min(.27,.044/Math.abs(x-k)),k][i],high-(rim?.009:0),z*layer,c]
+  });
+  const pt=([x,k,z],n)=>[(n?k:x)*layer,z*layer];
+  const edge=(a,b)=>wall(a,b,0x52b7d5,0x15619a,high-.009);
+  edge(pt(rows[0]),pt(rows[0],1));
+  edge(pt(rows.at(-1)),pt(rows.at(-1),1));
+  for(let j=1;j<rows.length;j++){
+   edge(pt(rows[j-1]),pt(rows[j]));
+   wall(pt(rows[j-1],1),pt(rows[j],1),0x276186,0x184a77,high-.009)
+  }
+ }
+ // A darker bed in the split keeps the crack visible against snow.
+ g.patch(1,banks.length-1,(u,v,i,j)=>{
+  const [z,,,x,q]=banks[j];return [layer*(x+(2*i-1)*q),low+.012,z*layer,0x185583]
+ });
+ return g
+};
 function piece(k,site){
  if(W.atDesk?.(site)){
   if(k==='beacons'||k==='moss')return W.deskMark(k,site,true);
@@ -213,12 +252,7 @@ function piece(k,site){
    for(const j of [-1,1])g.ball(side*.33,.17,side*dir*.27+j*.082,.071,.06,.08,0xaddf34)
   }
  }else if(k==='moss'&&site==='mirrorice'){
-  for(let i=0;i<6;i++){
-   const a=PI*i/3,c=i%2?0xffffff:0xb1faff;
-   const ray=(x,z)=>[x*cos(a)-z*sin(a),.184,x*sin(a)+z*cos(a)];
-   stroke(g,ray(0,0),ray(.425,0),.053,c);
-   for(let sign of [-1,1])stroke(g,ray(.196,0),ray(.302,.104*sign),.039,c);
-  }
+  return W.thinIce(true);
  }else if(k==='moss'&&['falls','paddy','lagoon','windcourt','canal','citrus','glassbay','saltmirror'].includes(site)){
   for(let j=0;j<3;j++)stroke(g,[-.28,.155,.18*(j-1)],[.21+.1*(j%2),.155,.18*(j-1)],.063,0xb4ffff)
  }else if(k==='moss'||k==='blooms'){
@@ -255,6 +289,20 @@ function piece(k,site){
  }else return W.charm(k,site);
  return g
 }
+// The count rises from the inlay and settles. Growing both pieces
+// in the plane of the wood let the tool eat into the first digit.
+function settle(a,f){
+ a.factor=f;
+ const d=a.has?max(0,f-1):0,s=f-.827*d,k=s*a.iconSize;
+ a.icon.setScale(k,k,k);a.number?.setScale(s,s,s);
+ if(!a.has)return;
+ a.icon.setPosition(a.iconX,.187+.693*d,.076);
+ a.number?.setPosition(.388,.187+.835*d,.022)
+}
+function tally(key,count){
+ if(count==null)return '';
+ return count===0&&!['sand','rainVeil','sunSeed'].includes(key)?'tick':String(count)
+}
 class Instruments {
  constructor(cc,camera,site,layer){
   this.cc=cc;this.cam=camera;this.site=site;this.layer=layer;this.solid=W.paint(cc);this.soft=W.paint(cc,true);
@@ -277,9 +325,23 @@ class Instruments {
    a.base.active=false;
    a.born=a.size=0;
    a.armed=a.down=false;
-   a.factor=1;
-   a.icon.setScale(a.iconSize,a.iconSize,a.iconSize);
-   a.number?.setScale(1,1,1)
+   settle(a,1)
+  }
+ }
+ // Construct separate buffers on separate draws. Both layout() and
+ // fast-forward use these exact keys, even halfway through a counter.
+ *cut(key,count){
+  if(count!=null){
+   const salt=this.site==='saltmirror'&&key==='type3';
+   const face=salt?'Salt vein':'Jetty';
+   if(!this.buffers.has(face)){this.mesh(face,()=>bank(this.site,salt));yield}
+   const tag=tally(key,count);
+   if(!this.buffers.has('Amount-'+tag)){
+    this.mesh('Amount-'+tag,()=>numeral(count,tag==='tick'));yield
+   }
+  }
+  if(!this.buffers.has('Figure-'+key)){
+   this.mesh('Figure-'+key,()=>piece(key,this.site));yield
   }
  }
  prepare(id,key,count){
@@ -290,11 +352,11 @@ class Instruments {
   }
   // Buffer only. Creator needs an active renderer for the actual swap.
   if(count==null)return;
-  const tag=count===0&&!['sand','rainVeil','sunSeed'].includes(key)?'tick':String(count);
+  const tag=tally(key,count);
   if(tag!==a.value)this.mesh('Amount-'+tag,()=>numeral(count,tag==='tick'))
  }
  slot(id,key,count){
-  const has=count!=null,wide=has&&['sand','rainVeil','sunSeed'].includes(key)?false:has;
+  const has=count!=null;
   let item=this.slots.get(id);
   if(!item||item.key!==key){
     if(item){item.base.active=false;item.base.destroy()}
@@ -309,13 +371,14 @@ class Instruments {
      this.put(face,salt?'Salt vein':'Jetty',()=>bank(this.site,salt),0,.023,0)
     }
     const shore=has&&(this.site==='atoll'||this.site==='kitehouse'||this.site==='airfield'||this.site==='millrace'||this.site==='glasshouse'||this.site==='whitesail'||this.site==='reedbank'||this.site==='glowwood'||W.atDesk?.(this.site));
-    const icon=this.put(face,'Figure-'+key,()=>piece(key,this.site),has?(this.site==='airfield'?-.504:shore?-.521:-.478):0,has?.187:.054,has?.076:.043,has?(this.site==='airfield'?.882:shore?1.023:1.09):1);
-    this.slots.set(id,item={base,face,key,icon,iconSize:icon.scale.x,has,value:'',factor:1});
+    const iconX=has?(this.site==='airfield'?-.504:shore?-.527:-.554):0;
+    const icon=this.put(face,'Figure-'+key,()=>piece(key,this.site),iconX,has?.187:.054,has?.076:.043,has?(this.site==='airfield'?.882:shore?1.023:1.09):1);
+    this.slots.set(id,item={base,face,key,icon,iconX,iconSize:icon.scale.x,has,value:'',factor:1});
   }
   item.base.active=true;
-  const tag=has?(count===0&&wide?'tick':String(count)):'';
+  const tag=tally(key,count);
   if(tag!==item.value){
-   if(!item.number)item.number=this.put(item.face,'Amount-'+tag,()=>numeral(count,tag==='tick'),.388,.177,.022);
+   if(!item.number)item.number=this.put(item.face,'Amount-'+tag,()=>numeral(count,tag==='tick'),.388,.187,.022);
    else {
     item.number.getComponent(this.cc.MeshRenderer).mesh=this.mesh('Amount-'+tag,()=>numeral(count,tag==='tick'));
     item.number.name='Amount-'+tag;
@@ -396,7 +459,7 @@ class Instruments {
   for(const a of this.slots.values()){
    if(!a.base.active)continue;
    const t=(now-(a.born||0))/395,f=a.down?.82:a.armed?1.18:reduce||t>1?1:1+.116*sin(PI*t);
-   if(f!==a.factor){a.factor=f;const size=f*a.iconSize;a.icon.setScale(size,size,size);a.number?.setScale(f,f,f)}
+   if(f!==a.factor)settle(a,f)
   }
  }
  dispose(){
@@ -417,11 +480,11 @@ function rowGoals(s,frame){
  return s.targets.map(({key,remaining})=>[key,frame?.goalsAfter?.[key]??remaining,goalKey(s,key,frame)])
 }
 function railSpace(s,inset){
-  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
-  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook'].includes(s.region);
+  const room=['dawnvale','saltmirror','cliffmarket','bluegrotto','atoll','kitehouse','airfield','millrace','glasshouse','whitesail','reedbank','glowwood','kilnyard','starcape','bakehouse','flowercart','cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook','bambooyard','elephantbend'].includes(s.region)?Math.min(17,Math.max(0,(inset-36)*.455)):0;
+  const track=['cloudrail','steamer','darkroom','playhouse','boatlift','springsteps','flowerclock','firclock','beegarden','dyebrook','bambooyard','elephantbend'].includes(s.region);
   return {room,track,floorInset:inset-room}
 }
-W.playCounters=Object.freeze({goalKey,rowGoals,railSpace});
+W.playCounters=Object.freeze({goalKey,rowGoals,railSpace,settle});
 W.Instruments=Instruments;
 W.goalFigure=piece;
 W.reliefNumber=numeral;

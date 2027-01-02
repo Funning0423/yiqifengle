@@ -6,9 +6,9 @@
 const {abs,sin,cos,floor,PI,hypot,min,max,sqrt,exp}=Math,T=2*PI;
 const {mix,tint,random,clip,smooth,Shape}=W;
 const ease=(a,b,x)=>smooth((x-a)/(b-a));
-function morning(stage,pastry){
+function morning(stage,pastry,daylight){
  const k=clip((stage?.ordinal|0)-1,0,4);
- const sun=(pastry?[.039,.231,.437,.711,.917]:[.185,.395,.61,.84,1])[k];
+ const sun=(daylight||(pastry?[.039,.231,.437,.711,.917]:[.185,.395,.61,.84,1]))[k];
  const shift=(a,b)=>mix(a,b,sun);
  const list=[],part=(name,transparent=false,animate=null)=>{
   const g=new Shape;g.name=name;g.transparent=transparent;

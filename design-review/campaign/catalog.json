@@ -510,6 +510,26 @@
         "beegarden"
       ],
       "memento": "洗出来的晚霞"
+    },
+    {
+      "id": "bambooyard",
+      "name": "竹骨伞院",
+      "short": "伞院",
+      "count": 5,
+      "requires": [
+        "dyebrook"
+      ],
+      "memento": "刚好五瓣"
+    },
+    {
+      "id": "elephantbend",
+      "name": "雨林象湾",
+      "short": "象湾",
+      "count": 5,
+      "requires": [
+        "bambooyard"
+      ],
+      "memento": "水里的脚印"
     }
   ],
   "stages": [
@@ -14523,6 +14543,563 @@
       "tool": null,
       "note": "我把两片布晾在一起。湖上的风又吹来了。",
       "failHint": "让两把小梭子靠岸，洗出花纹，摇铃。"
+    },
+    {
+      "id": "r56-bambooyard-01",
+      "region": "bambooyard",
+      "ordinal": 1,
+      "name": "藏起来的一瓣",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        10101,
+        10112,
+        10116
+      ],
+      "config": {
+        "moves": 19,
+        "goals": {
+          "type0": 10,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "一瓣花藏在蓝布里。剪开一个小口，它就露头了。",
+      "failHint": "找剪刀和蓝布。"
+    },
+    {
+      "id": "r56-bambooyard-02",
+      "region": "bambooyard",
+      "ordinal": 2,
+      "name": "谁踩过纸样",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        10155,
+        10161,
+        10151
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "moss": 13,
+          "type3": 9
+        },
+        "roots": [],
+        "moss": [
+          10,
+          16,
+          17,
+          18,
+          22,
+          23,
+          24,
+          25,
+          26,
+          30,
+          31,
+          32,
+          38
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "纸样上有一行小白脚印。往上看，是谁蹲在竹梁上？",
+      "failHint": "抹开浮粉，找竹芽。"
+    },
+    {
+      "id": "r56-bambooyard-03",
+      "region": "bambooyard",
+      "ordinal": 3,
+      "name": "一根伞骨的雨",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        10202,
+        10204,
+        10220
+      ],
+      "config": {
+        "moves": 22,
+        "goals": {
+          "beacons": 3,
+          "type2": 11,
+          "type4": 9
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          15,
+          17,
+          18
+        ],
+        "starters": [
+          {
+            "index": 16,
+            "special": "row"
+          }
+        ],
+        "runnel": [
+          18,
+          25,
+          32,
+          39,
+          46
+        ]
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "花瓣一片一片接住了雨。第三滴顺着竹骨往下溜。",
+      "failHint": "接三滴雨，找紫扣和黄线。"
+    },
+    {
+      "id": "r56-bambooyard-04",
+      "region": "bambooyard",
+      "ordinal": 4,
+      "name": "托得住吗",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        10254,
+        10251,
+        10256
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "parcels": 3,
+          "type5": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 12,
+              "layers": 1
+            },
+            {
+              "index": 21,
+              "layers": 2
+            },
+            {
+              "index": 36,
+              "layers": 1
+            }
+          ],
+          "routes": [
+            [
+              37,
+              30,
+              23,
+              24,
+              17,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            30,
+            23,
+            24,
+            17,
+            18,
+            11,
+            4
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "细细的竹子，竟能托住一片天。",
+      "failHint": "送一根伞骨，开木匣，找红穗。"
+    },
+    {
+      "id": "r56-bambooyard-05",
+      "region": "bambooyard",
+      "ordinal": 5,
+      "name": "一弯屋檐",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "story",
+      "seedBank": [
+        10306,
+        10301,
+        10305
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "chimes": 2
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          22,
+          24,
+          26
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              36,
+              29,
+              30,
+              23,
+              16,
+              9,
+              2
+            ],
+            [
+              40,
+              33,
+              32,
+              25,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            36,
+            29,
+            30,
+            23,
+            16,
+            9,
+            2
+          ]
+        },
+        "runnel": [
+          26,
+          25,
+          24,
+          23,
+          22
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 38,
+            "mate": 10,
+            "hits": 2
+          },
+          {
+            "index": 10,
+            "mate": 38,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "竹伞一撑开，雨声都变圆了。伞檐下有一条小河。",
+      "failHint": "合上两根伞骨，接雨，摇铃。"
+    },
+    {
+      "id": "r57-elephantbend-01",
+      "region": "elephantbend",
+      "ordinal": 1,
+      "name": "叶子底下的河",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "introduce",
+      "seedBank": [
+        10359,
+        10360,
+        10357
+      ],
+      "config": {
+        "moves": 18,
+        "goals": {
+          "type0": 11,
+          "type2": 9
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "咕嘟，咕嘟。是小河在喝水，还是象鼻在喝水？",
+      "failHint": "找芭蕉和芋叶。"
+    },
+    {
+      "id": "r57-elephantbend-02",
+      "region": "elephantbend",
+      "ordinal": 2,
+      "name": "泥巴袜子",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "discover",
+      "seedBank": [
+        10403,
+        10404,
+        10406
+      ],
+      "config": {
+        "moves": 21,
+        "goals": {
+          "moss": 12,
+          "type3": 11
+        },
+        "roots": [],
+        "moss": [
+          8,
+          9,
+          10,
+          16,
+          17,
+          18,
+          24,
+          25,
+          26,
+          32,
+          33,
+          40
+        ],
+        "beacons": [],
+        "starters": []
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "一只脚踩进去，拔出来，泥巴袜子留在了河边。",
+      "failHint": "洗掉泥巴，找小橙。"
+    },
+    {
+      "id": "r57-elephantbend-03",
+      "region": "elephantbend",
+      "ordinal": 3,
+      "name": "一脚踩进云里",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        10462,
+        10459,
+        10473
+      ],
+      "config": {
+        "moves": 23,
+        "goals": {
+          "beacons": 3,
+          "type4": 9,
+          "type5": 11
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          30,
+          24,
+          17
+        ],
+        "starters": [
+          {
+            "index": 23,
+            "special": "row"
+          }
+        ],
+        "runnel": [
+          17,
+          18,
+          25,
+          32,
+          31,
+          30,
+          23,
+          16
+        ]
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "小象低头看，自己的脚印里有半朵云。",
+      "failHint": "接三滴雨，找蓝蝶和白莲。"
+    },
+    {
+      "id": "r57-elephantbend-04",
+      "region": "elephantbend",
+      "ordinal": 4,
+      "name": "芭蕉叶小船",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "combine",
+      "seedBank": [
+        10501,
+        10503,
+        10504
+      ],
+      "config": {
+        "moves": 24,
+        "goals": {
+          "deliveries": 1,
+          "parcels": 3,
+          "type1": 10
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [],
+        "starters": [],
+        "post": {
+          "boxes": [
+            {
+              "index": 22,
+              "layers": 2
+            },
+            {
+              "index": 26,
+              "layers": 1
+            },
+            {
+              "index": 37,
+              "layers": 1
+            }
+          ],
+          "routes": [
+            [
+              39,
+              32,
+              31,
+              24,
+              23,
+              16,
+              15,
+              8,
+              1
+            ]
+          ],
+          "route": [
+            39,
+            32,
+            31,
+            24,
+            23,
+            16,
+            15,
+            8,
+            1
+          ]
+        }
+      },
+      "rules": {
+        "chimes": []
+      },
+      "tool": null,
+      "note": "我把一片叶子卷起来。小水沟里有了第一只船。",
+      "failHint": "送一片芭蕉叶，开木匣，找竹节。"
+    },
+    {
+      "id": "r57-elephantbend-05",
+      "region": "elephantbend",
+      "ordinal": 5,
+      "name": "搭一程",
+      "contentRevision": "wind-shelter-1",
+      "intendedBand": "story",
+      "seedBank": [
+        10558,
+        10554,
+        10553
+      ],
+      "config": {
+        "moves": 27,
+        "goals": {
+          "deliveries": 2,
+          "beacons": 3,
+          "chimes": 2
+        },
+        "roots": [],
+        "moss": [],
+        "beacons": [
+          17,
+          24,
+          31
+        ],
+        "starters": [],
+        "post": {
+          "boxes": [],
+          "routes": [
+            [
+              37,
+              30,
+              29,
+              22,
+              15,
+              16,
+              9,
+              2
+            ],
+            [
+              39,
+              32,
+              33,
+              26,
+              19,
+              18,
+              11,
+              4
+            ]
+          ],
+          "route": [
+            37,
+            30,
+            29,
+            22,
+            15,
+            16,
+            9,
+            2
+          ]
+        },
+        "runnel": [
+          31,
+          24,
+          17,
+          10,
+          3
+        ]
+      },
+      "rules": {
+        "chimes": [
+          {
+            "index": 8,
+            "mate": 12,
+            "hits": 2
+          },
+          {
+            "index": 12,
+            "mate": 8,
+            "hits": 2
+          }
+        ]
+      },
+      "tool": null,
+      "note": "阿嚏。蓝蝴蝶飞起来，轻轻落在小船上。顺着溪水走，会不会到海边？",
+      "failHint": "送两片芭蕉叶，接雨，摇铃。"
     }
   ]
 }

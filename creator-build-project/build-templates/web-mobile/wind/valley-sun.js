@@ -62,7 +62,7 @@ function* gather(o){
  const k=o.s.sun,sun=[.694-.298*k,.337+.214*k];
  // Two projections of the same sun. Spend the texels on the frame,
  // sill and the playable surface. 384 x 640 fits under the old 512².
- const close=!!(o.s.waxValley||o.s.flowerclock||o.s.firclock);
+ const close=!!(o.s.shelter||o.s.waxValley||o.s.flowerclock||o.s.firclock);
  const width=close?384:n,height=close?640:n,countTexels=width*height;
  const startFar=close?width*width:0;
  const map=new Float32Array(countTexels-startFar);map.fill(-8);
@@ -143,6 +143,37 @@ function shade(cc,own,art,water){
    const board=art.summer[name]=own(new cc.Material());
    board.initialize({effectAsset:fx});bind(board);
    board.setProperty('paperDay',new cc.Vec4(1,0,id,0))
+  }
+ }
+ if(art.summer.bambooyard&&cc.utils?.MeshUtils?.createDynamicMesh){
+  const print=art.summer.printSilk=own(new cc.Material());
+  print.initialize({effectAsset:fx});bind(print);
+  print.setProperty('paperDay',new cc.Vec4(1,0,0,2))
+ }
+ if(art.summer.shelter){
+  const bank=art.summer.wetBank=own(new cc.Material());
+  bank.initialize({effectAsset:fx});bind(bank);
+  bank.setProperty('paperDay',new cc.Vec4(1,0,3,0));
+  const origin=art.summer.elephantbend?W.streamside.delta:[0,0,0];
+  bank.setProperty('sunPatch',new cc.Vec4(origin[0],origin[2],0,0));
+  const cloth=art.summer.workLight=own(new cc.Material());
+  cloth.initialize({effectAsset:fx});bind(cloth);
+  cloth.setProperty('paperDay',new cc.Vec4(1,art.summer.elephantbend?4:3,0,0));
+  if(art.summer.bambooyard){
+   const s=art.summer,axis=new cc.Vec4(),p=W.rainCraft.top;
+   const a=W.parasol.label(W.parasol.flat);
+   const slopeX=(-2.684-p[0]-a[0])/(p[1]+a[1]),slopeZ=(-3.436-p[2]-a[2])/(p[1]+a[1]);
+   let mask=-1,drift=0;
+   s.aperture=()=>{
+    const silk=s.silk;
+    if(mask===silk.pulse&&drift===silk.lean)return;
+    mask=silk.pulse;drift=silk.lean;
+    const q=W.parasol.label(silk.pose),b=drift*Math.PI/180;
+    const h=p[1]+q[1]*cos(b)-q[2]*sin(b),z=p[2]+q[1]*sin(b)+q[2]*cos(b);
+    axis.set(p[0]+q[0]+h*slopeX,z+h*slopeZ,silk.turn,silk.opening);
+    cloth.setProperty('sunPatch',axis)
+   };
+   s.aperture()
   }
  }
  if(art.summer.waxValley){

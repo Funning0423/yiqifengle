@@ -19,7 +19,7 @@ function windowMasonry(p:number[]){
 }
 const names:Record<number,string>={89:'env_interior_props_merged',90:'env_interior_shell',91:'env_island_main',92:'env_island_props_merged',98:'env_lighthouse_ext'};
 type Surface={r:MeshRenderer;was:Mesh;before:Material;mesh:Mesh;mounted?:Material};
-type Chart={cast?:boolean;name:string;mat:Material;lantern?:Material;land?:Material;moon?:boolean;parts:Surface[];tex:Texture2D|null;epoch:number};
+type Chart={cast?:boolean;chair?:Vec4;name:string;mat:Material;lantern?:Material;land?:Material;moon?:boolean;parts:Surface[];tex:Texture2D|null;epoch:number};
 // Wet sand was folded into the lit island. An inactive strip only counts
 // when this exact owner replaced it and the live renderer still wears
 // both the UV mesh and the lit shader. Weak keys never pin a closed island.
@@ -68,6 +68,23 @@ export class IslandLightAtlas {
   const left=find('foot.R'),right=find('foot.L'),hips=find('hips'),head=find('head');
   if(!left||!right||!hips||!head)return;
   const heights=new Vec4(),L=new Vec4(),R=new Vec4(),body=new Vec4();
+  // Use the actual independent stool and the original mesh pivot. Follow
+  // its lifetime even while the character is walking toward the door.
+  const fitting=(globalThis as any).__windApricot===true;
+  const stool=fitting?this.owner.scene?.getChildByPath('IsolatedWorldComposition/StationaryReferenceRoundStool'):null;
+  function seat(chart:Chart,mat:Material){
+   const state=chart.chair||(chart.chair=new Vec4());
+   if(!stool||!isValid(stool,true)||!stool.activeInHierarchy){
+    if(state.z||state.w){state.set(0,0,0,0);mat.setProperty('seatFrame',state)}
+    return;
+   }
+   // Axis pair maps one world metre back to the unscaled reading_chair.
+   const m=stool.worldMatrix,k=m.m00*m.m00+m.m02*m.m02;
+   if(k<.00001)return;
+   const x=m.m12-.087*m.m08,z=m.m14-.087*m.m10,ax=m.m00/k,az=m.m02/k;
+   if(Math.abs(x-state.x)+Math.abs(z-state.y)+Math.abs(ax-state.z)+Math.abs(az-state.w)<.0001)return;
+   state.set(x,z,ax,az);mat.setProperty('seatFrame',state);
+  }
   const toe=new Vec3(),heel=new Vec3();
   const shoe=(n:Node,k:number,v:Vec4)=>{
    const m=n.worldMatrix;
@@ -85,6 +102,7 @@ export class IslandLightAtlas {
    for(const chart of this.groups){
     const mat=chart.land,inside=chart.name==='room';
     if(!mat)continue;
+    if(fitting&&inside)seat(chart,mat);
     const live=p&&hips.activeInHierarchy&&p.y<2.1&&p.y>-.09&&
       (inside?p.z<.93&&p.z> -5.98&&Math.abs(p.x)<3.2:p.z>-.66&&p.z<12.6&&Math.abs(p.x)<11.8);
     let active=false;
@@ -192,7 +210,8 @@ export class IslandLightAtlas {
    if(!g.land){
     try{g.land=evening();}catch(e){console.warn('[WindLight] path fallback',String(e))}
    }
-   g.land?.setProperty('surface',new Vec4(g.name==='room'?-1:1,moon?1:0,0,0));
+   const windowStudy=g.name==='room'&&(globalThis as any).__windApricot===true;
+   g.land?.setProperty('surface',new Vec4(g.name==='room'?-1:1,moon?1:0,windowStudy?1:0,0));
    g.land?.setProperty('mainTexture',tex);
    g.mat.setProperty('mainTexture',tex);
    g.lantern?.setProperty('mainTexture',tex);

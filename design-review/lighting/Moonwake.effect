@@ -13,6 +13,8 @@ CCEffect %{
         island: { value: [1.49, -14.73, 4.196, 3.884] }
         echo: { value: [0, 0, 0, 0] }
         mirrorLens: { value: [0, 0, 0, 0] }
+        riverShift: { value: [0, 0, 0, 0] }
+        twinHull: { value: [0, 0, 0, 0] }
 }%
 CCProgram cape-wind %{
   uniform Sea {
@@ -21,6 +23,8 @@ CCProgram cape-wind %{
     vec4 island;
     vec4 echo;
     vec4 mirrorLens;
+    vec4 riverShift;
+    vec4 twinHull;
   };
   // Phase is the same in the vertex and fragment programs. The shallow
   // arc around the ledge breaks in a different direction from the swell.
@@ -51,7 +55,9 @@ CCProgram wake-vs %{
     // to wet stone, depth shading, and shelter under the bridge.
     strand=a_color.rgb;
     if(island.w<0.) surf=1.-smoothstep(16.,42.,length(p.xz-vec2(-9.,-12.)));
-    p.y+=ripples(p.xz,tide.x).x*surf;
+    vec2 reach=p.xz+riverShift.xy;
+    if(riverShift.z>.5)surf=1.-smoothstep(24.,49.,length(reach-vec2(-11.,-10.)));
+    p.y+=ripples(reach,tide.x).x*surf;
     float dt=tide.x-echo.z;
     if(echo.w>.0&&dt>=.0&&dt<1.51){
       float crest=length(p.xz-echo.xy)-2.101*dt;
@@ -82,10 +88,11 @@ CCProgram wake-fs %{
     vec2 p=world.xz;
     float t=tide.x, night=tide.y;
     vec3 eye=normalize(cc_cameraPos.xyz-world.xyz);
-    vec3 q=ripples(p,t);
+    vec2 bend=p+riverShift.xy;
+    vec3 q=ripples(bend,t);
     float dist=length(cc_cameraPos.xyz-world.xyz);
-    vec3 ripple=texture(swellMap,vec2(.036,.084)*p+vec2(.003,-.012)*t).rgb-.5;
-    vec3 small=texture(swellMap,vec2(.077,.138)*p.yx-vec2(.011,.002)*t).rgb-.5;
+    vec3 ripple=texture(swellMap,vec2(.036,.084)*bend+vec2(.003,-.012)*t).rgb-.5;
+    vec3 small=texture(swellMap,vec2(.077,.138)*bend.yx-vec2(.011,.002)*t).rgb-.5;
     float reach=1.-smoothstep(30.,74.,dist);
     vec2 slope=q.yz*(.286+.601*world.w)+(.085*ripple.xy+.04*small.xy)*reach;
     // Local wave at a real tap in the unoccupied bay.
@@ -95,6 +102,32 @@ CCProgram wake-fs %{
     float tail=r-radius+.343;
     float ring=echo.w*(exp(-abs(r-radius)*8.52)+.361*exp(-abs(tail)*9.47))*(1.-smoothstep(.2,1.412,dt));
     slope+=.129*ring*sin(29.*(r-radius))*v/max(.001,r);
+    float hullShade=0.;
+    float hullSpark=0.;
+    if(twinHull.w>.002){
+      // xz of the crossbar, yaw and displacement. Work in its local
+      // coordinates so that two wet rims turn with the two real leaves.
+      vec2 across=vec2(cos(twinHull.z),-sin(twinHull.z));
+      vec2 astern=vec2(-across.y,across.x);
+      vec2 here=p-twinHull.xy;
+      float beam=dot(here,across);
+      float side=abs(beam)-.454;
+      float back=dot(here,astern);
+      float signedBeam=abs(side);
+      float speed=sat(twinHull.w-.923);
+      float afloat=smoothstep(.01,.924,twinHull.w);
+      float hull=length(vec2(side,.578*back))+.014*ripple.b;
+      float rim=1.-smoothstep(.011,.054,abs(hull-.197));
+      hullShade=afloat*(1.-smoothstep(.086,.317,hull));
+      float bow=1.-smoothstep(-.347,.345,back);
+      float tail=smoothstep(.024,.472,back)*(1.-smoothstep(.492,2.32,back));
+      float wave=signedBeam-.208-.171*max(back,0.)+.034*small.b;
+      float pluck=.5+.5*cos(39.*wave+5.34*back-4.713*t+1.861*small.g);
+      float trace=tail*exp(-13.*abs(wave))*pluck*speed;
+      float lip=afloat*rim*(.326+.512*bow+.349*speed);
+      hullSpark=lip*(.43+.154*small.b)+trace*.617;
+      slope+=.093*(lip+trace)*sign(side*beam)*across-.075*lip*bow*astern;
+    }
     vec3 ray=reflect(-eye,normalize(vec3(-slope.x,1.,-slope.y)));
     vec3 dir=normalize(disk.xyz-world.xyz);
     float fresnel=.048+.867*pow(1.-sat(eye.y),3.32);
@@ -194,9 +227,31 @@ CCProgram wake-fs %{
         float silt=sat(.085+.671*strand.g+.355*small.b+.184*ripple.b);
         vec3 gravel=mix(vec3(.508,.537,.325),vec3(.824,.854,.587),silt);
         tone=mix(gravel,tone,.063+.937*shallowsToLake);
-        float edge=.117+.054*sin(1.63*t+1.277*p.x+.46*p.y)+.115*ripple.b;
+        float edge=.117+.054*sin(1.63*t+1.277*bend.x+.46*bend.y)+.115*ripple.b;
         float curl=1.-smoothstep(.014,.114,abs(d-edge));
         froth=sat(.834*curl+.156*froth)*smoothstep(.115,.722,silt+.21);
+        if(riverShift.z>.5){
+          // Short golden arcs on stones give way to cooler, darker
+          // water under the boat. Use the existing two swell samples.
+          float shallow=1.-smoothstep(.38,6.316,d);
+          float pool=smoothstep(.09,1.501,d);
+          vec2 arc=bend+1.65*q.yz+.316*ripple.xy;
+          vec2 thread=sin(arc*vec2(5.23,4.12)+vec2(.81,-1.31)*t);
+          float light=abs(thread.x+thread.y*.851+1.122*small.b);
+          float refraction=(1.-smoothstep(.02,.211,light))*.157*shallow*pool;
+          vec3 stones=mix(vec3(.418,.476,.319),vec3(.861,.736,.429),silt);
+          vec3 body=mix(vec3(.048,.295,.361),vec3(.163,.698,.602),sat(shallow-.05+.426*ripple.b));
+          vec3 bed=mix(stones,body,smoothstep(-.084,1.35,d));
+          float glimmer=smoothstep(.26,.518,.664*small.b+.779*ripple.b+.27*q.y);
+          vec3 lightOnStones=vec3(1.,.931,.643)*refraction;
+          float sheen=alive*sat(.246+.669*fresnel);
+          tone=mix(bed+lightOnStones,sky,sheen)*(.862+.155*strand.b);
+          tone+=reach*strand.b*vec3(1.,.973,.871)*
+            (sun*(.368+.83*fleck)+glimmer*(.369+.286*fresnel));
+          tone*=1.-.29*hullShade;
+          tone=mix(tone,vec3(.863,.999,.901),sat(hullSpark));
+          froth*=.572;
+        }
       }
       tone=mix(tone,vec3(.867,1.,.954),sat(froth*diff+.561*ring));
       return vec4(mix(tone,haze,smoothstep(38.,86.,dist)*.768),1.);
